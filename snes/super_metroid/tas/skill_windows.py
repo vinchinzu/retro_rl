@@ -122,12 +122,13 @@ def extract(movie: Path, series: Path, edge: Sequence[int], occurrence: int, off
         if parsed.has_subframes:
             raise ValueError("room extraction requires a frame-aligned LSMV")
         frames = parsed.frames
-
+        resets = parsed.resets
     else:
         frames = load_movie_frames(movie)
+        resets = []
     if not 0 <= start < stop <= len(frames):
         raise ValueError(f"invalid input window [{start}, {stop}) for {len(frames)} inputs")
-    if movie.suffix.lower() == ".lsmv" and any(parsed.resets[start:stop]):
+    if any(resets[start:stop]):
         raise ValueError("TAS window contains a reset")
     poses = trace[visit.start.frame - trace[0].frame : visit.end.frame - trace[0].frame + 1]
     pad_samples = [

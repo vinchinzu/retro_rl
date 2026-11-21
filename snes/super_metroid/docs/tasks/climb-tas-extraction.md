@@ -137,11 +137,17 @@ The short-hop candidate passed both replays through row 72 in
 Kraid entry had 251 energy, zero Missiles and one Super. The
 quick-kill controller requires two Missiles and three Supers.
 
-The adapted kick build passed the guarded replay and independent
-audit through the Green Brinstar elevator at row 38 in 37,100 frames,
-92 ahead of the original. It stopped in the Early Supers handoff.
-The stock row-39 controller reaches (300, 437) after missing the far
-mockball ledge on the shifted entry.
+The adapted kick build first reached the Green Brinstar elevator
+at row 38 in 37,100 frames, 92 ahead of the original. On the shifted
+entry the stock Early Supers controller missed the far mockball ledge
+at (300, 437). Increasing the runway hold from 40 to 42 frames and
+ending the roll at 87 frames reached the right chute and kept the
+row-39 total at 4,460. The existing Charge Beam controller then
+rejoined Green Hill Zone. The guarded replay and independent ROM
+audit passed through Noob Bridge entry at row 48 in **48,142 frames**
+versus **48,260**. All 39 room transitions matched the source. The
+room-order-compatible Noob Bridge controller died on the 33-energy
+arrival at row 49.
 
 Use the verified two-row override to build the adapted kick on a
 compatible frontier. The policy runs Flyway and Bomb Torizo with their
@@ -165,9 +171,33 @@ uv run python -m super_metroid.splice policy build climb_tas_kick   --source-ste
 ```
 
 The recorded split is 901 Pit frames. Use the verification report's
-entry frame and row boundary to split a newly adapted seed. Measure
-the rebuilt successor rooms and audit the final prefix before promoting
-either candidate.
+entry frame and row boundary to split a newly adapted seed. For the
+recorded V7 prefix, the local session archive contains the verified
+row-39 replacement `repair-row39.npz`. Apply it as an override for
+row 39 (Main Shaft → Dachora), then run `charge_to_ghz_r41` from
+`v7_early_supers` over rows 41–47. Resume from the actual row-48
+leave. Keep the active frontier's later rooms and resource gates.
+
+The short-hop branch advanced past Kraid after inserting an idle at
+zero-based row-63 offset 853, trimming the redundant last door input,
+and adding a 10-frame delay in Baby Kraid. Moving the Bat Cave X
+pulse at row-99 offset 44 two frames later restored the ammo for
+Single Chamber. The existing `play_single_to_bubble` controller
+then repaired row 106. The guarded power-on replay and independent
+ROM audit through Phantoon entry at row 139 took **130,569 frames**
+versus **130,753**.
+All 134 ordered room transitions matched V7. It arrived with
+72 energy, zero Missiles, zero Supers, and one Power Bomb.
+The V5 and V7 charge-fight bodies died on this arrival at every
+tested entry delay from zero through 41 frames. Further promotion
+depends on retiming the charge fight and loot exit at row 140.
+
+The local session archive under `recordings/tas_skill_windows/session`
+contains the source trace, proof JSON, audit logs and the rebuilt
+prefixes. The adapted kick stem is `tas_kick_verified_row48_clean`.
+The short-hop stem is `short_hops_verified_row139_clean`. Both are
+ordinary power-on tape pairs and can be passed to `splice chain
+--replay` or the ROM audit at their recorded boundaries.
 
 ## Next extraction targets on this route
 
