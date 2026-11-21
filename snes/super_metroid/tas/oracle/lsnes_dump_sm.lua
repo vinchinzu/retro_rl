@@ -7,6 +7,9 @@
 --   out_dir=...  early_exit=1  max_frames=60000  series_stride=0
 --   playback_speed=turbo  (use 1 for the native-speed sync diagnostic)
 
+local ADDR_CONTROLLER_1 = 0x008B
+local ADDR_DOOR_DEF_PTR = 0x078D
+local ADDR_DOOR_TRANSITION = 0x0797
 local ADDR_ROOM_ID = 0x079B
 local ADDR_AREA_INDEX = 0x079F
 local ADDR_GAME_STATE = 0x0998
@@ -255,6 +258,8 @@ local function snapshot()
     game_state = ru16(ADDR_GAME_STATE),
     items = ru16(ADDR_COLLECTED_ITEMS),
     beams = ru16(ADDR_COLLECTED_BEAMS),
+    door = ru16(ADDR_DOOR_DEF_PTR),
+    door_transition = ru16(ADDR_DOOR_TRANSITION),
     energy = ru16(ADDR_HEALTH),
     max_energy = ru16(ADDR_MAX_HEALTH),
     max_missiles = ru16(ADDR_MAX_MISSILES),
@@ -502,8 +507,9 @@ local function tick()
   local projectiles = live_projectiles()
   if series_fh and series_stride > 0 and f % series_stride == 0 then
     series_fh:write(string.format(
-      '{"frame":%d,"room_id":%d,"area":%d,"gs":%d,"pose":%d,"facing":%d,"movement_type":%d,"x":%d,"x_sub":%d,"y":%d,"y_sub":%d,"velocity_x":%d,"velocity_x_sub":%d,"momentum_x":%d,"momentum_x_sub":%d,"velocity_y":%d,"velocity_y_sub":%d,"vertical_direction":%d,"speed_flag":%d,"speed_counter":%d,"invincibility_timer":%d,"knockback_timer":%d,"timer_type":%d,"timer_frames":%d,"timer_seconds":%d,"timer_minutes":%d,"projectiles":%d,"items":%d,"beams":%d,"energy":%d}\n',
-      f, s.room_id, s.area, s.game_state, s.pose, s.facing, s.movement_type,
+      '{"frame":%d,"room_id":%d,"area":%d,"gs":%d,"pad":%d,"door":%d,"door_transition":%d,"pose":%d,"facing":%d,"movement_type":%d,"x":%d,"x_sub":%d,"y":%d,"y_sub":%d,"velocity_x":%d,"velocity_x_sub":%d,"momentum_x":%d,"momentum_x_sub":%d,"velocity_y":%d,"velocity_y_sub":%d,"vertical_direction":%d,"speed_flag":%d,"speed_counter":%d,"invincibility_timer":%d,"knockback_timer":%d,"timer_type":%d,"timer_frames":%d,"timer_seconds":%d,"timer_minutes":%d,"projectiles":%d,"items":%d,"beams":%d,"energy":%d}\n',
+      f, s.room_id, s.area, s.game_state, ru16(ADDR_CONTROLLER_1), s.door, s.door_transition, s.pose,
+      s.facing, s.movement_type,
       s.x, s.x_sub, s.y, s.y_sub, s.velocity_x, s.velocity_x_sub,
       s.momentum_x, s.momentum_x_sub, s.velocity_y, s.velocity_y_sub,
       s.vertical_direction, s.speed_flag, s.speed_counter,
