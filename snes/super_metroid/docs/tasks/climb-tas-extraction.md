@@ -38,6 +38,80 @@ left to the existing first ledge and rejoins the platform route.
 [Reactive short-hop skill](../../routes/kpdr/crateria/climb_descent.py) ·
 [Opt-in short-hop policy](../../policies/route_profiles/climb_short_hops.json)
 
+## Coupled V7 return
+
+The [opt-in `v7_fast_climb_return` policy](../../policies/route_profiles/v7_fast_climb_return.json)
+plays one button stream for V7 rows 26–28, from the settled Blue Brinstar
+elevator to the first controllable frame in Parlor. It preserves the V7
+room order, item pickups, and doors. The stream starts after the exact
+24,068-frame V7 power-on prefix. Use the source tape and digest in
+[Reproduce](#reproduce).
+
+| Settled room to settled room | V7 | Opt-in | Frames saved |
+|---|---:|---:|---:|
+| Blue Brinstar elevator → Pit | 373 | 371 | 2 |
+| Pit → Climb | 909 | 529 | 380 |
+| Climb → Parlor | 2,001 | 772 | 1,229 |
+| **Rows 26–28** | **3,283** | **1,672** | **1,611** |
+| Parlor → Flyway | 1,863 | 1,873 | −10 |
+| Flyway → Bomb Torizo | 484 | 487 | −3 |
+| **Power-on through row 30** | **29,698** | **28,100** | **1,598** |
+
+Samus enters Pit in pose `$0C` at x `728+9000`. The first playable
+input moves her left by 4.75 px versus 2.875 px on V7. The Pit inputs
+kill all five enemies to open the locked hatch and retain 99 energy.
+At first control in Climb, Samus is in rising spin with x `472+8000`,
+y `2156+2BFF`, pose `$19`, and vertical velocity −4.109375 px/frame.
+She moves left by 2.6875 px on the first playable input despite the
+right-facing entry. The single-direction drift lands on y1387, and
+the next jump kicks upward at y1329. The rest of the right-side
+slope chain reaches the ceiling hatch, opens it with the beam,
+and crosses in rising spin. The 772 frames include 606 in Climb
+and 166 from hatch trigger to settled Parlor.
+
+The climb's right-side exit shifts the first controllable Parlor
+position from x366 to x410. The row 29 override replaces 28 frames of
+Left with 38 frames of Left+B, then rejoins the same V7 buttons.
+Row 30 uses the existing five-Missile Flyway controller and takes
+three extra frames. Both routes enter
+Bomb Torizo's room at (39, 139), pose `$09`, with Morph Ball, five
+Missile capacity and zero Missiles. The candidate arrives with 89/99
+energy, ten more than V7.
+
+Both tapes passed guarded power-on replay and the independent ROM audit
+through row 30 on stable-retro 0.9.8 and the vanilla ROM. A separate
+read-only trace confirmed the same prefix snapshot, the same 26
+ordered room crossings and door pointers, and zero death frames
+on each tape. The candidate's
+independent endpoint SHA-256 was
+`5c65377b2b24a7311343727e031b0855f09698a9faac866970ed7de40f2e1906`.
+Commit `7285aa58` preserves a verified fallback with the 772-frame
+Climb and the longer Pit approach. It saves 1,221 frames through
+row 30. The emergency bank in `a1c4c033` used the 1,906-frame Climb
+and saved 101 frames through the same boundary.
+
+```bash
+game=snes/super_metroid
+stem="$game/recordings/speed_benchmarks/master_tape_grapple_skip_v7_row204_clean"
+out="$(mktemp -d "$PWD/$game/recordings/v7_return.XXXXXX")"
+mkdir -p "$out"/{tmp,cache,config,data,runtime}
+chmod 700 "$out/runtime"
+export TMPDIR="$out/tmp" UV_CACHE_DIR="$out/uv-cache"
+export XDG_CACHE_HOME="$out/cache" XDG_CONFIG_HOME="$out/config"
+export XDG_DATA_HOME="$out/data" XDG_RUNTIME_DIR="$out/runtime"
+export PYTHONPYCACHEPREFIX="$out/pycache"
+export PYTHONPATH="$PWD:$PWD/snes"
+export SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy QT_QPA_PLATFORM=offscreen
+
+uv run --no-sync python -m super_metroid.splice policy build v7_fast_climb_return \
+  --source-stem "$stem" --through-row 30 --max-delay 8 --no-checkpoint-seed \
+  --stem "$out/v7_fast_return_row30_clean"
+uv run --no-sync python -m super_metroid.splice chain --replay --through-row 30 \
+  --stem "$out/v7_fast_return_row30_clean"
+uv run --no-sync python "$game/scripts/tools/audit_master_tape.py" \
+  --stem "$out/v7_fast_return_row30_clean"
+```
+
 ## Native TAS reference
 
 The local `tas/ref/sniq_100_4010M.lsmv` runs through both Climb visits in
