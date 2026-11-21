@@ -153,6 +153,10 @@ power-on tape frames; 60 frames is one second.
   the climb and westward crossing in Colosseum.
 - **Early Climb (`0x96BA`):** the visit at **31,964** lasts 2,315 frames;
   assess it against the newer reactive opening, which is not part of v4.
+  The [V7 Climb TAS case study](tasks/climb-tas-extraction.md) verifies a
+  faster return through the Bomb Torizo entry. Remaining work is to port
+  the right-side wall-jump chain and carry the faster return through
+  the later V7 resource gates.
 
 For a first-pass jump inventory, count rising edges of **A** (the route's jump
 button) during ordinary game state with at least 20 frames remaining in the

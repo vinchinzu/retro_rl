@@ -7,6 +7,10 @@ HappyLee-style **button-press movies** for Super Metroid, vendored under
 watches are listed as skips. Another agent owns moonfall policy — this
 tree only vendors inputs for later skill parse.
 
+The [Climb case study](../docs/tasks/climb-tas-extraction.md) shows how
+`skill_windows` extracts a visit from an authored trace and verifies
+the adapted inputs from a Clean master tape's natural entry.
+
 ## Ref movies
 
 | File | Source | Frames | Format |
