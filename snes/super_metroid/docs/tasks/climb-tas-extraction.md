@@ -1,5 +1,9 @@
 # Climb TAS extraction
 
+The [movement study](climb-movement/README.md) follows every jump in the
+757-frame native return, compares natural V7 entries, and tests input
+changes from power-on on the authoring core.
+
 The committed V7 route at `72a229d9` visits Climb (`0x96BA`) twice before
 Bomb Torizo. Outbound row 15 goes Parlor → Climb → Pit. Return row 28
 goes Pit → Climb → Parlor, then continues to Flyway and Bomb Torizo.
@@ -59,10 +63,11 @@ The return window has 592/592 matching controller samples at offset
 The verified route's descent takes 449 frames. The authored descent
 and full authored return both fail to leave Climb when played directly
 from the V7 entries. The natural outbound entry also differs in pose
-and position. On return, the Pit retime makes the first wall kick
-available. The subsequent TAS shelf and wall-jump sequence still
-diverges on the route emulator. The 757-frame reference (12.62s at
-60 frames/s) remains a target. The 1,906-frame adapted clear is 31.77s.
+and position. The natural V7 return can kick from too low to reach the
+first TAS shelf. The Pit retime puts the kick at a usable height. The full
+return overlay on that retimed entry matches the early shelf sequence
+before the Snes9x stack drops Left from the first Left+Right input. The
+757-frame native return remains a target for the V7 route.
 
 ## Reproduce
 

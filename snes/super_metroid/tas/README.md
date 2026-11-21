@@ -9,6 +9,9 @@ watches are listed as skips.
 The [Climb case study](../docs/tasks/climb-tas-extraction.md) shows how
 `skill_windows` extracts a visit from an authored trace and verifies
 the adapted inputs from a Clean master tape's natural entry.
+The [movement study](../docs/tasks/climb-movement/README.md) documents
+per-input WRAM alignment, maneuver reports, and how to run power-on
+counterfactuals on the movie's own core.
 
 ## Ref movies
 

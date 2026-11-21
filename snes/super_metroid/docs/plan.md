@@ -154,9 +154,11 @@ power-on tape frames; 60 frames is one second.
 - **Early Climb (`0x96BA`):** the visit at **31,964** lasts 2,315 frames;
   assess it against the newer reactive opening, which is not part of v4.
   The [V7 Climb TAS case study](tasks/climb-tas-extraction.md) verifies a
-  faster return through the Bomb Torizo entry. Remaining work is to port
-  the right-side wall-jump chain and carry the faster return through
-  the later V7 resource gates.
+  faster return through the Bomb Torizo entry. The [movement study](tasks/climb-movement/README.md)
+  locates the first missing controller bit on the adapted entry. Develop
+  a single-direction approach from the y1443 shelf to the y1387 slope,
+  then verify the next jump from distinct natural entries. Carry the
+  faster return through the later V7 resource gates.
 
 For a first-pass jump inventory, count rising edges of **A** (the route's jump
 button) during ordinary game state with at least 20 frames remaining in the
