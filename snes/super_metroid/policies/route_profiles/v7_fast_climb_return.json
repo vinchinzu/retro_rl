@@ -1,0 +1,18 @@
+{
+  "policy_id": "v7_fast_climb_return",
+  "route_variant": "early_ice",
+  "description": "V7 Blue Brinstar elevator, Pit and Climb return through settled Parlor",
+  "rules": [
+    {
+      "rule_id": "elevator_to_parlor_r26_r28",
+      "name": "Blue Brinstar elevator through Pit and Climb to Parlor",
+      "start_row": 26,
+      "end_row": 28,
+      "from_room": "0x97B5",
+      "to_room": "0x92FD",
+      "mode": "override",
+      "target": "tas/bodies/v7_fast_climb_return.npz",
+      "follow_rows": 2
+    }
+  ]
+}
