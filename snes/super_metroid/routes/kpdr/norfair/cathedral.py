@@ -752,8 +752,172 @@ def play_cathedral_to_rising_tide(
     )
 
 
+def play_cathedral_entrance_no_hijump(
+    session: ControllerSession,
+) -> SuperMetroidState:
+    """Cross Cathedral Entrance (0xA7B3 -> 0xA788) without Hi-Jump via mid-shelf IBJ."""
+    label = "cathedral_entrance_no_hj"
+    require_room(session, ROOM_CATHEDRAL_ENTRANCE, label)
+    if session.state.selected_item:
+        hold(session, 1, "Y", reason=f"{label}_beam")
+    if session.state.super_missiles < 1 and session.state.missiles < 5:
+        raise RuntimeError(f"{label}: need 1 Super or 5 Missiles for red door")
+
+    _cath_entrance_land(session, label)
+    _cath_entrance_bomb_drop(session, label)
+    select_weapon(session, 0)
+
+    # Cross the floor to x>=585 grounded, jumping over floor Sovas and shooting ahead.
+    for frame in range(220):
+        s = session.state
+        if s.samus_x >= 585 and s.velocity_y == 0 and s.vertical_direction == 0:
+            break
+        keys: list[str] = ["RIGHT", "B"]
+        if 220 <= s.samus_x <= 260 or 440 <= s.samus_x <= 480:
+            keys.append("A")
+        if frame % 8 == 0:
+            keys.append("X")
+        hold(session, 1, *keys, reason=f"{label}_floor")
+
+    # Spin-jump from x=585 onto the mid platform (663, 299), with a retry if short.
+    for _attempt in range(3):
+        if session.state.samus_x > 595:
+            for _ in range(40):
+                if session.state.samus_x <= 565:
+                    break
+                hold(session, 1, "LEFT", reason=f"{label}_mid_back")
+            for _ in range(40):
+                s = hold(session, 1, "RIGHT", "B", reason=f"{label}_mid_runup")
+                if s.samus_x >= 585:
+                    break
+        for frame in range(60):
+            s = hold(session, 1, "RIGHT", "B", *(("A",) if frame < 42 else ()), reason=f"{label}_mid_jump")
+            if frame > 20 and s.velocity_y == 0 and s.vertical_direction == 0:
+                break
+        if session.state.samus_y <= 315:
+            break
+    if session.state.samus_y > 315:
+        raise RuntimeError(f"{label}: missed mid platform: {session.state}")
+
+    # Align under the chimney at x<=655, morph, and IBJ up to the top-right door ledge.
+    for _ in range(25):
+        if session.state.samus_x <= 655:
+            break
+        hold(session, 1, "LEFT", reason=f"{label}_align_chimney")
+    hold(session, 2, "DOWN", reason=f"{label}_m1")
+    hold(session, 2, reason=f"{label}_m1s")
+    hold(session, 2, "DOWN", reason=f"{label}_m2")
+    hold(session, 4, reason=f"{label}_m2s")
+
+    bomb_frames = {0, 1, 45, 46}
+    for k in range(1, 20):
+        bf = 45 + k * 26
+        bomb_frames.add(bf)
+        bomb_frames.add(bf + 1)
+    for frame in range(440):
+        if session.state.samus_y <= 150:
+            break
+        if frame in bomb_frames:
+            hold(session, 1, "X", reason=f"{label}_ibj_bomb")
+        else:
+            hold(session, 1, reason=f"{label}_ibj_wait")
+    else:
+        raise TimeoutError(f"{label}: chimney IBJ failed: {session.state}")
+
+    for _ in range(50):
+        if session.state.samus_x >= 695:
+            break
+        hold(session, 1, "RIGHT", reason=f"{label}_ledge_roll")
+    hold(session, 2, "UP", reason=f"{label}_u1")
+    hold(session, 2, reason=f"{label}_u1s")
+    hold(session, 2, "UP", reason=f"{label}_u2")
+    hold(session, 4, reason=f"{label}_u2s")
+    for _ in range(10):
+        s = hold(session, 1, "RIGHT", reason=f"{label}_face_door")
+        if s.pose in (1, 9, 137):
+            break
+
+    select_weapon(session, 2)
+    hold(session, 2, "RIGHT", "X", reason=f"{label}_open_red")
+    hold(session, 1, "Y", reason=f"{label}_reset_beam")
+    for frame in range(280):
+        st = session.state
+        if st.room_id == ROOM_CATHEDRAL and st.game_state == 8 and not st.door_transition:
+            return st
+        if st.room_id == ROOM_CATHEDRAL or st.door_transition:
+            hold(session, 1, reason=f"{label}_settle_cath")
+        else:
+            keys = ("RIGHT", "B", "X") if frame % 8 == 0 else ("RIGHT", "B")
+            hold(session, 1, *keys, reason=f"{label}_enter_cath")
+    raise TimeoutError(f"{label}: Cathedral did not settle: {session.state}")
+
+
+def play_cathedral_no_hijump(session: ControllerSession) -> SuperMetroidState:
+    """Cross Cathedral (0xA788 -> 0xAFA3) without Hi-Jump, spending 1 Super."""
+    label = "cathedral_no_hj"
+    require_room(session, ROOM_CATHEDRAL, label)
+    if session.state.selected_item:
+        hold(session, 1, "Y", reason=f"{label}_beam")
+    if session.state.super_missiles < 1:
+        raise RuntimeError(f"{label}: need 1 Super for the green exit door")
+
+    prev_x = -1
+    stuck = 0
+    door_opened = False
+    for frame in range(1100):
+        s = session.state
+        if s.room_id == ROOM_RISING_TIDE and s.game_state == 8 and not s.door_transition:
+            return s
+        if s.room_id == ROOM_RISING_TIDE or s.door_transition:
+            hold(session, 1, reason=f"{label}_settle_rt")
+            continue
+        if s.samus_x >= 710 and 295 <= s.samus_y <= 320 and s.velocity_y == 0:
+            hold(session, 12, "LEFT", reason=f"{label}_drop_shelf")
+            continue
+        if s.samus_x >= 680 and s.samus_y >= 350 and s.velocity_y == 0 and s.vertical_direction == 0:
+            if not door_opened:
+                hold(session, 3, "RIGHT", reason=f"{label}_face_door")
+                select_weapon(session, 2)
+                hold(session, 2, "RIGHT", "X", reason=f"{label}_super_door")
+                hold(session, 2, "Y", reason=f"{label}_beam_reset")
+                door_opened = True
+            else:
+                keys = ("RIGHT", "B", "X") if frame % 8 == 0 else ("RIGHT", "B")
+                hold(session, 1, *keys, reason=f"{label}_enter_rt")
+            continue
+        stuck = stuck + 1 if (s.samus_x == prev_x and s.samus_x < 710) else 0
+        prev_x = s.samus_x
+        if s.samus_x < 680 and (s.pose == 83 or (stuck >= 3 and s.velocity_y != 0)):
+            if s.pose != 83:
+                hold(session, 2, "LEFT", reason=f"{label}_wj_latch")
+            hold(session, 2, "LEFT", "A", reason=f"{label}_wj_kick")
+            hold(session, 14, "RIGHT", "B", "A", reason=f"{label}_wj_rise")
+            stuck = 0
+            prev_x = -1
+            continue
+        if s.velocity_y == 0 and s.vertical_direction == 0:
+            if stuck >= 6 and s.samus_x < 680:
+                hold(session, 8, "LEFT", reason=f"{label}_back")
+                hold(session, 3, "RIGHT", reason=f"{label}_turn")
+                hold(session, 22, "RIGHT", "B", "A", reason=f"{label}_rejump")
+                stuck = 0
+                prev_x = -1
+                continue
+            if (70 <= s.samus_x <= 150) or (200 <= s.samus_x <= 370) or (460 <= s.samus_x <= 630):
+                hold(session, 1, "RIGHT", "B", "A", reason=f"{label}_jump")
+            else:
+                keys = ("RIGHT", "B", "X") if frame % 10 == 0 else ("RIGHT", "B")
+                hold(session, 1, *keys, reason=f"{label}_run")
+        else:
+            keys = ("RIGHT", "B", "A") if s.vertical_direction == 1 else ("RIGHT", "B")
+            hold(session, 1, *keys, reason=f"{label}_air")
+    raise TimeoutError(f"{label}: Rising Tide did not settle: {session.state}")
+
+
 __all__ = [
     "play_business_to_cathedral_entrance",
+    "play_cathedral_entrance_no_hijump",
     "play_cathedral_entrance_to_cathedral",
+    "play_cathedral_no_hijump",
     "play_cathedral_to_rising_tide",
 ]

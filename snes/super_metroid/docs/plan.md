@@ -52,6 +52,58 @@ Tourian ammo budget. V7 already has Early Supers and Bridge Missile on
 the Brinstar return. Promote after a full power-on replay and independent
 ROM audit through credits.
 
+#### V7 No-Hi-Jump Rebuild — Handoff Snapshot (2026-11-21)
+
+**Current status:** Rebuilding V7 cleanly with **Kraid first, no Spore Spawn, and no Hi-Jump Boots** (never collected) using restore-free RAM-driven Skills registered in `splice/route_policy.py`.
+
+**Verified Skills added & registered (`restores=0` on all 8):**
+
+| Rows | Skill ID | Module | Frames | V5 Frames | Delta vs V5 | Verification scope |
+|---:|---|---|---:|---:|---:|---|
+| 72 | `kraid.eye_door_direct` | `routes/kpdr/kraid/to_kraid.py` | 823 | 635 | -188f | Continuous from `v7_no_hijump_row71_clean.state` (shave ~250f later via `wait=0` on eye open `0xD846`) |
+| 73 | `kraid.quick_kill_no_hijump` | `combat/kraid.py` | 1,752 | 1,595 | -157f | Continuous; replaces rollout controller row 73 (0 restores, Charge+Spazer + 3S + 1M Phase-1 kill -> Varia) |
+| 79 | `kraid.kihunter_return` | `routes/kpdr/kraid/to_kraid.py` | 888 | 1,626 | **+738f** | Continuous; left-wall WJ + IBJ (`t1=45, t2=26`) + floor hatch |
+| 82 | `kraid.zeela_return` | `routes/kpdr/kraid/to_kraid.py` | 465 | 457 | -8f | Continuous -> `0xA6A1` with `E=299/299 M=5 S=5 items=0x1005` (Varia+Morph+Bombs, no Hi-Jump) |
+| 85 | `norfair.cathedral_entrance_no_hijump` | `routes/kpdr/norfair/cathedral.py` | 1,178 | 732 | -446f | Natural checkpoint `scratch/v7_no_hijump_stop_r85.state` -> `0xA788` `E=299/299 M=3 S=3` |
+| 86 | `norfair.cathedral_no_hijump` | `routes/kpdr/norfair/cathedral.py` | 995 | 1,139 | **+144f** | Natural checkpoint `scratch/v7_no_hijump_stop_r86.state` -> `0xAFA3` `E=184/299 M=3 S=2` |
+| 87 | `norfair.rising_tide_no_hijump` | `routes/kpdr/norfair/rising_tide.py` | 865 | 879 | **+14f** | Natural checkpoint `scratch/v7_no_hijump_stop_r87.state` -> `0xACB3` `E=115/299 M=3 S=2` |
+| 88–93 | `norfair.bubble_to_bat_no_hijump` | `routes/kpdr/norfair/to_bat_cave.py` | 1,666 | 2,913 | **+1,247f** | Natural checkpoint `scratch/v7_no_hijump_r87_leave.state` -> `0xB07A` `E=115/299 M=3 S=1` (skips r88–92 Save Room loop!) |
+
+**Time diffs tracked against V5 (`master_tape_grapple_skip_v5_clean`):**
+- **Rows 1–71** (power-on verified in `recordings/speed_benchmarks/v7_no_hijump_row71_clean.{json,npz}`): **60,705f** vs V5 **94,500f** → **+33,795f (+563.25s / 9m 23s ahead)**.
+- **Rows 72–82** (continuous from `v7_no_hijump_row71_clean.state`, including automatic `_rejoin_row` passes on r74–78 & r80–81; note Baby Kraid return r78 alone saves **+2,451f / 40.85s**): **8,939f** vs V5 **11,863f** → **+2,924f (+48.73s)**.
+- **Cumulative through row 82** (Varia + Warehouse E-Tank, no Hi-Jump): **69,644f** vs V5 **106,363f** → **+36,719f (+611.98s / 10m 12s ahead of V5)** (not yet re-verified via full `policy build` from power-on — see bugs below).
+- **Rows 85–94** (verified across local checkpoints, ending at settled Bat Cave entry `0xB07A` in `scratch/v7_no_hijump_stop_r95.state`): **4,722f** vs V5 **5,681f** → **+959f (+15.98s)** (driven by Bubble Mountain **+1,247f** Save-loop skip).
+
+**Saved handoff checkpoints (`custom_integrations/SuperMetroid-Snes/scratch/`):**
+- `v7_no_hijump_row71_clean.state` — power-on verified prefix leave at Kraid Eye Door Room (`0xA56B`, `60,705f`).
+- `v7_no_hijump_stop_r82.state` / `v7_no_hijump_stop_r85.state` / `v7_no_hijump_stop_r86.state` / `v7_no_hijump_stop_r87.state` / `v7_no_hijump_r87_leave.state` / `v7_no_hijump_r93_leave.state` / `v7_no_hijump_stop_r95.state` — natural checkpoints along rows 82–95.
+
+**Open bugs, blockers & issues to finish next:**
+1. **Row 83 (`Warehouse Entrance`, `0xA6A1 -> 0xA7DE`) continuous join blocker:** Replaying V5 row 83 after `kraid.zeela_return` stalls at `(309, 251)` below the `col 19` 1-tile chimney (`y=176` breakable `35` blocks) because V5's jump up `col 19` requires Hi-Jump. **Fix:** write a ~30-line `kraid.warehouse_to_business` Skill in `routes/kpdr/kraid/to_kraid.py` (drop to `(309, 251)`, `UP+X` to open `col 19` row 11, wall-jump or short IBJ up `col 19` to `y=139`, open `col 15` green gate from the right with beam, walk to elevator at `col 7..8 / x=128`, press `DOWN` → `0xA7DE`). Should also shave ~450f off V5's 955f and immediately link rows 72–82 to rows 85–94.
+2. **Row 95 (`Bat Cave`, `0xB07A -> 0xACF0`) current frontier (`scratch/v7_no_hijump_stop_r95.state`, `E=115/299 M=3 S=1`):** Bank `$7F` tilemap shows a 2-stage shot-block chimney: `col 9` (`x=144..159`, rows 17–19) → open cavity (`col 9..10`, rows 13–15) → `col 10` (`x=160..175`, rows 10–12) → Speed Booster Hall door shelf (`y=139`). **Bug seen in probe:** standing alignment stopped at `x=136` instead of `x=151` (`col 9`), so `UP+X` did not break the `col 9` `C`/`D` blocks and IBJ bonked `y=324`. **Fix:** align strictly to `x=151` (`col 9`), verify `col 9` rows 17–19 tiles clear to `0`, climb to cavity (`y=235`), shift to `x=168` (`col 10`), break rows 10–12, climb to `y=139`, exit to `0xACF0`. Implement as `norfair.bat_cave_no_hijump` in `routes/kpdr/norfair/to_speed.py`, then probe rows 96–126 with `_rejoin_row`.
+3. **Power-on replay / `v7_early_supers.json` wiring still pending:** `policies/route_profiles/v7_early_supers.json` has **not** yet been updated with the 8 new no-Hi-Jump Skills (it still lists the old Hi-Jump-era overrides for rows 72 and 93+). Also note: a standalone raw `retro.make(state=NONE)` replay of `v7_no_hijump_row71_clean.npz` + `r72–82` hit Game Over (`0x91F8`) even though `v7_no_hijump_row71_clean.json` carries `proof.success: true` and replaying `r72–82` from `row71.state` deterministically hits `0xA6A1` — investigate whether `v7_no_hijump_row71_clean.npz` depends on a specific `splice chain --replay` env setup or has a frame boundary shift before promoting, and always validate via `splice policy build` + `splice chain --replay` + `audit_master_tape.py`.
+4. **Row 127 (`Red Tower` first ascent) hard-asserts Hi-Jump:** `routes/kpdr/red_tower/red_ice_climb.py:257-310` (`_has_ice_hi_jump`) checks `HI_JUMP_MASK` on all 10 attach gates. Needs a no-Hi-Jump Red Tower wall-jump + frozen-Ripper ascent (keeping the Sloaters energy refill).
+5. **Resource budget without Hi-Jump detour:** Skipping rows 61–68 omits the Hi-Jump Energy Tank (`-100 max E`, currently `299 max E`) and Hi-Jump Missile pack (`-5 max M`). Track energy/Super/Missile stock through Speed Booster, Wave, Ice, Wrecked Ship (Phantoon/Attic/Bowling Alley), Maridia, and Tourian.
+6. **Row 206 (`Full Halfie` / `Halfie Climb`):** `routes/kpdr/maridia/halfie_climb.py` (`play_halfie_climb_walljump`) was tuned with Hi-Jump (`hold(16)` return) and needs verification/retuning without Hi-Jump to reach Space Jump (row 211), after which existing Space Jump Skills cover late-game aerial movement.
+7. **Row 310 (`Brinstar Reserve + Early Supers + Missile detour`, `10,469f` in V5):** V7 already collects Early Supers + Bridge Missile at row 39; recompute the Mother Brain `82 Missile-eq` + Rainbow Beam survival budget to trim or skip row 310.
+8. **Engine traps to keep in mind:**
+   - `moonwalk=1` is active in V6/V7: always press `LEFT`/`RIGHT` **without `B`** for 2–4f to turn before spin-jumping.
+   - Wall-latch poses are decimal **`131`/`132`** (`0x83`/`0x84`, `is_wall_latch`), entered on `2f AWAY` + `1f AWAY+A` (not decimal `83`/`84` — watch `halfie_climb.py` which checks 83/84 too).
+   - Use Bank `$7F` tilemap X-Ray (`read_bank7e_wram(env)[0x10000:]`, dims at `$07A5`/`$07A7`) to inspect solid geometry/slopes/shot blocks before probing any blocked room.
+   - Clean vertical IBJ without Hi-Jump uses `t1=45, t2=26` (2f `X` at `0, 1, 45, 46, 45+26k, 45+26k+1`).
+
+**Best rooms to work on next (ranked by speedrun ROI + V7 unblock order):**
+- **Immediate V7 no-Hi-Jump unblocks:** `r83` Warehouse Entrance (`0xA6A1`, ~450f gain + links chain), `r95` Bat Cave (`0xB07A`, ~300–400f gain), `r102` Double Chamber (`0xADAD`, 1,970f in V5), `r107` Bubble Mountain exit (`0xACB3`, 1,716f in V5), `r114/r117–119` Ice Beam Snake/Tutorial/Gate (`4,896f` combined in V5), `r127` Red Tower no-Hi-Jump ascent (`7,070f` in V5).
+- **Highest-ROI full-run speedrun hotspots (V5 rows 95–339):**
+  1. `r140` Phantoon (`11,144f` / 185.7s) — already have 9,798f V7 charge fight (`+1,346f`), room for fast 2-round / Doppler Skill (`+4,000–5,500f`).
+  2. `r310` Brinstar Reserve/ammo detour (`10,469f` / 174.5s) — major cut/skip once V7 Early Supers inventory reaches Tourian (`+5,000–10,000f`).
+  3. `r158` Red Tower PB/return (`9,184f` / 153.1s) & `r127` Red Tower first ascent (`7,070f` / 117.8s) — huge Skill conversion targets (`+4,000–7,000f`).
+  4. `r210` Draygon (`6,876f` / 114.6s) — replace rollout controller with reactive grapple-less / quick-kill Skill (`+2,000–3,500f`).
+  5. `r271` Ridley (`5,546f` / 92.4s) & `r279` Red Kihunter return (`4,176f` / 69.6s) & `r251` Golden Torizo (`3,664f` / 61.1s) — Lower Norfair combat + movement Skills.
+  6. `r215` Colosseum (`3,346f`), `r220` Plasma Spark (`2,979f`), `r217` East Cactus Alley (`2,600f`), `r284` Bubble floor exit (`2,500f`), `r135` Moat (`2,402f`) — clean Space Jump / shinespark Skills.
+  7. Quick polish on new Skill `kraid.eye_door_direct` (`r72`, `823f` → ~`570f` by firing on first eye-open frame `0xD846`).
+
 ### V6 speed candidates
 
 - **Moonfall and one-pack opening.** Use the verified V6 opening as the

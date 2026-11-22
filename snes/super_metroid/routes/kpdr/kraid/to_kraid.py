@@ -337,3 +337,386 @@ def play_warehouse_hijump_kraid(session: ControllerSession) -> SuperMetroidState
     play_warehouse_to_hijump(session)
     play_hijump_to_warehouse(session)
     return play_warehouse_to_kraid_with_hijump(session)
+
+
+def play_eye_to_kraid_no_hijump(session: ControllerSession) -> SuperMetroidState:
+    """Cross Kraid Eye Door Room without Hi-Jump and open the eye with one Super."""
+    from super_metroid.ram import read_wram_u16
+
+    label = "eye_to_kraid_no_hijump"
+    require_room(session, ROOM_KRAID_EYE, label)
+    if session.state.super_missiles < 1:
+        raise RuntimeError(f"{label}: need at least one Super for the eye door")
+    if session.state.selected_item:
+        hold(session, 1, "Y", reason=f"{label}_beam")
+
+    # Cross the three pillars hitlessly from the settled left doorway (39, 395).
+    hold(session, 2, "X", reason=f"{label}_clear_shot")
+    hold(session, 11, reason=f"{label}_settle")
+    hold(session, 5, "RIGHT", reason=f"{label}_step")
+    hold(session, 12, "RIGHT", "B", reason=f"{label}_run1")
+    hold(session, 56, "RIGHT", "B", "A", reason=f"{label}_jump1")
+    hold(session, 1, "RIGHT", "B", reason=f"{label}_land1")
+    hold(session, 4, "RIGHT", reason=f"{label}_step2")
+    hold(session, 12, "RIGHT", "A", reason=f"{label}_jump2")
+    hold(session, 37, "RIGHT", reason=f"{label}_run2")
+    hold(session, 3, "A", reason=f"{label}_hop3a")
+    hold(session, 4, "RIGHT", "A", reason=f"{label}_hop3b")
+    hold(session, 26, "RIGHT", "B", reason=f"{label}_run3")
+    hold(session, 28, reason=f"{label}_brake3")
+    hold(session, 12, "RIGHT", "B", "A", reason=f"{label}_jump4")
+    hold_until(
+        session,
+        lambda s: s.samus_x >= 423 and s.velocity_y == 0 and s.vertical_direction == 0,
+        "RIGHT",
+        "B",
+        timeout=60,
+        reason=f"{label}_pillar_base",
+    )
+
+    # Select Supers, hop onto the eye-door platform, and shoot when the eye is open.
+    select_weapon(session, 2)
+    hold(session, 6, "A", reason=f"{label}_ledge_jump")
+    hold(session, 16, "RIGHT", "B", reason=f"{label}_ledge_land")
+    for _ in range(30):
+        st = session.state
+        if st.pose == 1 and st.velocity_y == 0:
+            break
+        hold(session, 1, reason=f"{label}_ledge_stand")
+
+    # Find the eye-door PLM slot (0xDB56) and fire 1 Super when open (0xD846).
+    eye_slot = next(
+        (slot for slot in range(40) if read_wram_u16(session.env, 0x1C37 + slot * 2) == 0xDB56),
+        None,
+    )
+    start_supers = session.state.super_missiles
+    for _ in range(220):
+        if eye_slot is None or read_wram_u16(session.env, 0x1D27 + eye_slot * 2) == 0xD846:
+            hold(session, 1, "RIGHT", reason=f"{label}_face_eye")
+            hold(session, 2, "RIGHT", "X", reason=f"{label}_fire_super")
+            if session.state.super_missiles < start_supers:
+                break
+        hold(session, 1, reason=f"{label}_wait_eye")
+
+    # Wait for the eye to die (PLM instr >= 0xD870 or slot cleared), then open blue shell.
+    for _ in range(60):
+        if eye_slot is None:
+            break
+        pid = read_wram_u16(session.env, 0x1C37 + eye_slot * 2)
+        instr = read_wram_u16(session.env, 0x1D27 + eye_slot * 2)
+        if pid != 0xDB56 or instr >= 0xD870:
+            break
+        hold(session, 1, reason=f"{label}_eye_die")
+
+    hold(session, 1, "Y", reason=f"{label}_beam_reset")
+    for frame in range(360):
+        st = session.state
+        if st.room_id == ROOM_KRAID and st.game_state == 8 and not st.door_transition:
+            return st
+        if st.room_id == ROOM_KRAID or st.door_transition:
+            hold(session, 1, reason=f"{label}_settle_kraid")
+            continue
+        keys = ("RIGHT", "B", "X") if frame % 8 == 0 else ("RIGHT", "B")
+        hold(session, 1, *keys, reason=f"{label}_enter_kraid")
+    raise TimeoutError(f"{label}: Kraid room did not settle: {session.state}")
+
+
+def play_kihunter_return_no_hijump(session: ControllerSession) -> SuperMetroidState:
+    """Return through Warehouse Kihunter Room (0xA4DA -> 0xA471) via WJ + IBJ."""
+    label = "kihunter_return_no_hijump"
+    require_room(session, ROOM_WAREHOUSE_KIHUNTER, label)
+    if session.state.selected_item:
+        hold(session, 1, "Y", reason=f"{label}_beam")
+
+    # Run left to the lower shaft corner and wall-jump right onto the (379, 299) ledge.
+    hold_until(
+        session,
+        lambda s: s.samus_x <= 390 and s.samus_y >= 390,
+        "LEFT",
+        "B",
+        timeout=90,
+        reason=f"{label}_approach",
+    )
+    hold_until(
+        session,
+        lambda s: s.samus_x <= 359 and s.samus_y <= 345,
+        "LEFT",
+        "B",
+        "A",
+        timeout=50,
+        reason=f"{label}_wall_jump_in",
+    )
+    hold(session, 2, "RIGHT", reason=f"{label}_wj_latch")
+    hold(session, 1, "RIGHT", "A", "B", reason=f"{label}_wj_kick")
+    hold_until(
+        session,
+        lambda s: s.samus_x >= 365 and s.samus_y <= 305 and s.velocity_y == 0 and s.vertical_direction == 0,
+        "RIGHT",
+        "B",
+        "A",
+        timeout=65,
+        reason=f"{label}_ledge_land",
+    )
+
+    # Morph under the 1-tile shaft at (379, 313) and IBJ cleanly up to y <= 185.
+    hold(session, 2, "DOWN", reason=f"{label}_m1")
+    hold(session, 2, reason=f"{label}_m1s")
+    hold(session, 2, "DOWN", reason=f"{label}_m2")
+    hold(session, 4, reason=f"{label}_m2s")
+    hold_until(
+        session,
+        lambda s: s.samus_x >= 379 and s.samus_y >= 310,
+        "RIGHT",
+        timeout=45,
+        reason=f"{label}_shaft_align",
+    )
+
+    bomb_frames = {0, 1, 45, 46}
+    for k in range(1, 20):
+        bf = 45 + k * 26
+        bomb_frames.add(bf)
+        bomb_frames.add(bf + 1)
+    for frame in range(460):
+        if session.state.samus_y <= 185:
+            break
+        if frame in bomb_frames:
+            hold(session, 1, "X", reason=f"{label}_ibj_bomb")
+        else:
+            hold(session, 1, reason=f"{label}_ibj_wait")
+    else:
+        raise TimeoutError(f"{label}: IBJ shaft climb failed: {session.state}")
+
+    # Roll left to the floor hatch at x=145, bomb it open, and drop into Zeela Room.
+    hold_until(
+        session,
+        lambda s: s.samus_x <= 150 and s.samus_y >= 180,
+        "LEFT",
+        timeout=190,
+        reason=f"{label}_roll_to_hatch",
+    )
+    for frame in range(360):
+        st = session.state
+        if st.room_id == ROOM_ZEELA and st.game_state == 8 and not st.door_transition:
+            return st
+        if st.room_id != ROOM_WAREHOUSE_KIHUNTER or st.door_transition:
+            hold(session, 1, reason=f"{label}_settle_zeela")
+        elif st.samus_x > 148:
+            hold(session, 1, "LEFT", reason=f"{label}_hatch_l")
+        elif st.samus_x < 142:
+            hold(session, 1, "RIGHT", reason=f"{label}_hatch_r")
+        else:
+            hold(session, 1, "X" if frame % 40 < 2 else "DOWN", reason=f"{label}_hatch_bomb")
+    raise TimeoutError(f"{label}: Zeela room did not settle: {session.state}")
+
+
+def play_zeela_return_no_hijump(session: ControllerSession) -> SuperMetroidState:
+    """Climb Warehouse Zeela Room (0xA471 -> 0xA6A1) without Hi-Jump via wall kick."""
+    label = "zeela_return_no_hijump"
+    require_room(session, ROOM_ZEELA, label)
+    if session.state.selected_item:
+        hold(session, 1, "Y", reason=f"{label}_beam")
+    if session.state.super_missiles < session.state.max_super_missiles:
+        hold(session, 3, reason=f"{label}_drop_align")
+
+    # Hop up the right-side steps to the (50, 219) shelf below the top-left door.
+    hold(session, 20, "RIGHT", "B", reason=f"{label}_step1")
+    hold(session, 4, "RIGHT", "B", "A", reason=f"{label}_jump1a")
+    hold(session, 19, "RIGHT", "A", reason=f"{label}_jump1b")
+    hold(session, 10, "RIGHT", reason=f"{label}_land1")
+    hold(session, 6, reason=f"{label}_settle1")
+    hold(session, 16, "A", reason=f"{label}_jump2a")
+    hold(session, 7, "LEFT", "A", reason=f"{label}_jump2b")
+    hold(session, 11, "LEFT", "A", "X", reason=f"{label}_jump2_shot")
+    hold(session, 15, "LEFT", "X", reason=f"{label}_land2_shot")
+    hold(session, 5, "LEFT", reason=f"{label}_land2")
+    hold(session, 1, "LEFT", "X", reason=f"{label}_clear_shot")
+    hold(session, 5, "UP", "LEFT", "X", reason=f"{label}_up_shot1")
+    hold(session, 5, "UP", "LEFT", reason=f"{label}_up_move1")
+    hold(session, 9, "UP", "LEFT", "X", reason=f"{label}_up_shot2")
+    hold(session, 4, "UP", "LEFT", reason=f"{label}_up_move2")
+    hold(session, 4, "UP", "LEFT", "A", reason=f"{label}_hop3a")
+    hold(session, 7, "LEFT", "A", reason=f"{label}_hop3b")
+    hold(session, 22, "LEFT", reason=f"{label}_shelf_land")
+    # Clear the ceiling shot blocks and both Zeelas above the shelf, then wall-kick up.
+    hold(session, 1, "UP", "LEFT", reason=f"{label}_ceil_aim1")
+    hold(session, 1, "UP", reason=f"{label}_ceil_aim2")
+    for shots, gap in ((6, 4), (7, 2), (6, 3), (6, 3), (13, 4), (6, 3)):
+        hold(session, shots, "UP", "X", reason=f"{label}_ceil_shot")
+        hold(session, gap, "UP", reason=f"{label}_ceil_gap")
+    hold(session, 15, reason=f"{label}_stand_settle")
+
+    # Step right slightly, turn left, spin-jump into x=37, wall-kick to the top-left door.
+    hold(session, 10, "RIGHT", reason=f"{label}_wj_step")
+    hold(session, 3, "LEFT", "B", reason=f"{label}_wj_turn")
+    hold_until(
+        session,
+        lambda s: s.samus_x <= 38 and s.samus_y <= 178,
+        "LEFT",
+        "B",
+        "A",
+        timeout=45,
+        reason=f"{label}_wj_wall",
+    )
+    hold(session, 2, "RIGHT", reason=f"{label}_wj_latch")
+    hold(session, 1, "RIGHT", "A", "B", reason=f"{label}_wj_kick")
+    for frame in range(260):
+        st = session.state
+        if st.room_id == ROOM_WAREHOUSE and st.game_state == 8 and not st.door_transition:
+            return st
+        if st.room_id == ROOM_WAREHOUSE or st.door_transition:
+            hold(session, 1, reason=f"{label}_settle_wh")
+        elif frame < 4:
+            hold(session, 1, "RIGHT", "B", "A", reason=f"{label}_wj_rise")
+        elif frame < 22:
+            hold(session, 1, "LEFT", "B", "A", reason=f"{label}_wj_steer")
+        else:
+            keys = ("LEFT", "B", "X") if frame % 6 == 0 else ("LEFT", "B")
+            hold(session, 1, *keys, reason=f"{label}_enter_wh")
+    raise TimeoutError(f"{label}: Warehouse room did not settle: {session.state}")
+
+
+def play_warehouse_etank(session: ControllerSession) -> SuperMetroidState:
+    """Clear Warehouse Energy Tank Room (0xA4B1 -> 0xA471) using bombs only (0 M, 0 S)."""
+    label = "warehouse_etank"
+    require_room(session, 0xA4B1, label)
+    if session.state.selected_item:
+        hold(session, 1, "Y", reason=f"{label}_beam")
+    select_weapon(session, 0)
+
+    # 1. Morph on the right floor and bomb-kill all 4 Beetoms hitlessly without spending ammo.
+    ensure_morph(session)
+    for frame in range(440):
+        st = session.state
+        if st.enemies_killed >= st.num_enemies:
+            break
+        direction = (
+            "LEFT"
+            if (frame // 50) % 2 == 0 and st.samus_x > 140
+            else ("RIGHT" if st.samus_x < 195 else "LEFT")
+        )
+        keys = (direction, "X") if frame % 18 < 2 else (direction,)
+        hold(session, 1, *keys, reason=f"{label}_bomb_beetoms")
+    if session.state.enemies_killed < session.state.num_enemies:
+        raise TimeoutError(f"{label}: Beetoms not cleared: {session.state}")
+
+    # 2. Unmorph, hop onto col 7 step (y=139), align under col 5 (x=88..94), break shot block & grab E-Tank.
+    unmorph(session)
+    hold(session, 3, "LEFT", reason=f"{label}_face_l")
+    max_hp0 = session.state.max_health
+    for frame in range(140):
+        st = session.state
+        if st.samus_x <= 94 and st.samus_y <= 142 and st.velocity_y == 0:
+            break
+        if st.samus_y > 142 and frame % 24 < 12:
+            hold(session, 1, "LEFT", "B", "A", reason=f"{label}_hop_step")
+        else:
+            hold(session, 1, "LEFT", "B", reason=f"{label}_to_c5")
+
+    # Align to x=88..94, aim UP and break ceiling shot block (col 5, row 4), then jump straight up into E-Tank.
+    for _ in range(30):
+        x = session.state.samus_x
+        if 86 <= x <= 93:
+            break
+        hold(session, 1, "LEFT" if x > 93 else "RIGHT", reason=f"{label}_align_c5")
+    hold(session, 6, "UP", reason=f"{label}_aim_up")
+    hold(session, 3, "UP", "X", reason=f"{label}_break_ceil")
+    hold(session, 4, "UP", reason=f"{label}_aim_gap")
+    hold(session, 3, "UP", "X", reason=f"{label}_break_ceil2")
+    for frame in range(140):
+        st = session.state
+        if st.max_health > max_hp0:
+            break
+        if frame % 34 < 24:
+            keys = ("UP", "A", "X") if frame % 6 == 0 else ("UP", "A")
+        else:
+            keys = ("LEFT",) if st.samus_x > 92 else (("RIGHT",) if st.samus_x < 86 else ())
+        hold(session, 1, *keys, reason=f"{label}_grab_etank")
+    if session.state.max_health <= max_hp0:
+        raise RuntimeError(f"{label}: Warehouse E-Tank not collected: {session.state}")
+
+    # 3. Wait out fanfare, face right, hop onto right door sill (y=139), shoot & exit to Zeela Room.
+    hold(session, 350, reason=f"{label}_fanfare")
+    hold(session, 3, "RIGHT", reason=f"{label}_face_r")
+    for frame in range(260):
+        st = session.state
+        if st.room_id == ROOM_ZEELA:
+            return wait_ordinary_room(session, ROOM_ZEELA, settle_frames=240, label=label)
+        keys = ["RIGHT", "B"]
+        if st.samus_x >= 185 and st.samus_y > 142 and frame % 16 < 8:
+            keys.append("A")
+        if frame % 6 == 0:
+            keys.append("X")
+        hold(session, 1, *keys, reason=f"{label}_exit")
+    raise TimeoutError(f"{label}: Zeela exit did not settle: {session.state}")
+
+
+def play_warehouse_to_business_no_hijump(session: ControllerSession) -> SuperMetroidState:
+    """Warehouse Entrance right-ledge return -> Business Center (0xA6A1 -> 0xA7DE) without Hi-Jump."""
+    label = "warehouse_to_business_no_hj"
+    require_room(session, ROOM_WAREHOUSE, label)
+    if session.state.selected_item:
+        hold(session, 1, "Y", reason=f"{label}_beam")
+    if session.state.super_missiles < 1:
+        raise RuntimeError(f"{label}: need at least 1 Super for col 15 block")
+
+    # 1. Drop from Zeela ledge onto the col 19..20 shelf (y=251).
+    hold_until(
+        session,
+        lambda s: s.samus_x <= 322 and s.samus_y >= 245 and s.velocity_y == 0,
+        "LEFT",
+        "B",
+        timeout=180,
+        reason=f"{label}_drop",
+    )
+    for _ in range(15):
+        if session.state.samus_x >= 318:
+            break
+        hold(session, 1, "RIGHT", reason=f"{label}_step_r")
+    hold(session, 3, "LEFT", reason=f"{label}_turn_l")
+
+    # 2. Spin-jump LEFT into col 18 wall and wall-kick onto the upper lip (y=139).
+    for frame in range(45):
+        st = hold(session, 1, "LEFT", "B", "A", reason=f"{label}_sj_c18")
+        if frame > 5 and st.samus_x <= 310 and st.samus_y <= 215 and st.movement_type == 3:
+            break
+    else:
+        raise RuntimeError(f"{label}: missed col 18 wall: {session.state}")
+    hold(session, 2, "RIGHT", reason=f"{label}_wj_latch")
+    hold(session, 1, "RIGHT", "A", "B", reason=f"{label}_wj_kick")
+    for frame in range(60):
+        keys = ("RIGHT", "A") if frame < 4 else ("LEFT", "A")
+        st = hold(session, 1, *keys, reason=f"{label}_wj_steer")
+        if st.samus_x <= 300 and st.samus_y <= 145 and st.velocity_y == 0:
+            break
+    for _ in range(30):
+        if session.state.samus_y == 139 and session.state.velocity_y == 0:
+            break
+        hold(session, 1, "LEFT", reason=f"{label}_land_c18")
+
+    # 3. Crouch, break col 15 row 9 with 1 Super, cancel to beam, morph and roll to elevator.
+    select_weapon(session, 2)
+    hold(session, 3, "LEFT", reason=f"{label}_face_l")
+    hold(session, 8, "DOWN", reason=f"{label}_crouch")
+    hold(session, 2, "X", reason=f"{label}_super")
+    hold(session, 2, "Y", reason=f"{label}_beam_reset")
+    hold(session, 14, reason=f"{label}_super_wait")
+    ensure_morph(session)
+    hold_until(session, lambda s: s.samus_x <= 132, "LEFT", timeout=140, reason=f"{label}_roll_elev")
+
+    # 4. Stand cleanly on the elevator pad (x=127..129, pose 1/2) and ride down to Business Center.
+    for _ in range(20):
+        if session.state.pose in (1, 2) and session.state.samus_y == 139:
+            break
+        hold(session, 2, "UP", reason=f"{label}_stand_up")
+        hold(session, 4, reason=f"{label}_stand_gap")
+    for _ in range(30):
+        x = session.state.samus_x
+        if 127 <= x <= 129:
+            break
+        hold(session, 1, "LEFT" if x > 129 else "RIGHT", reason=f"{label}_elev_align")
+    hold(session, 6, reason=f"{label}_elev_settle")
+    for _ in range(400):
+        st = hold(session, 1, "DOWN", reason=f"{label}_elev_down")
+        if st.room_id == ROOM_BUSINESS:
+            return wait_ordinary_room(session, ROOM_BUSINESS, settle_frames=320, label=label)
+    raise TimeoutError(f"{label}: Business Center elevator failed: {session.state}")

@@ -696,3 +696,185 @@ def play_business_to_warehouse(session: ControllerSession) -> SuperMetroidState:
         hold(session, 1, "LEFT", reason="warehouse_elevator_exit")
     hold(session, 30, reason="warehouse_elevator_exit_settle")
     return session.state
+
+
+def _wait_ground_y(session: ControllerSession, y: int, *, timeout: int = 50, reason: str = "ground") -> SuperMetroidState:
+    for _ in range(timeout):
+        st = session.state
+        if st.samus_y == y and st.velocity_y == 0 and st.vertical_direction == 0:
+            return st
+        hold(session, 1, reason=reason)
+    raise TimeoutError(f"{reason}: expected grounded y={y}, got ({session.state.samus_x},{session.state.samus_y})")
+
+
+def play_business_hijump_to_cathedral(session: ControllerSession) -> SuperMetroidState:
+    """Post-Kraid Business Center -> Hi-Jump Boots (+E-Tank +Missile) -> Cathedral Entrance (0xA7DE -> 0xA7B3).
+
+    Standard Any% KPDR post-Kraid Hi-Jump pickup:
+      1. Settle arriving elevator at y=680 and fast-drop Business Center to floor (y>=1405).
+      2. Open lower-left red door to 0xAA41 (uses 5 Missiles when available to preserve Supers, else 1 Super).
+      3. Collect Hi-Jump Energy Tank (+100 max E -> 399), Hi-Jump Boots (0x0100), and Hi-Jump Missile (+5 max M).
+      4. Fast Hi-Jump climb up Business Center from y=1419 to Cathedral Entrance door ledge (y=907) -> 0xA7B3.
+    """
+    from super_metroid.routes.controller_common import hold_until, select_weapon
+    from super_metroid.routes.kpdr.kraid.collect_hijump import (
+        play_hj_room_collect,
+        play_hj_shaft_to_hj_room,
+    )
+    from super_metroid.routes.kpdr.kraid.return_hijump import (
+        play_hj_room_to_shaft,
+        play_hj_shaft_to_business,
+    )
+    from super_metroid.routes.kpdr.rooms import ROOM_CATHEDRAL_ENTRANCE, ROOM_HJ_SHAFT
+
+    label = "business_hijump_to_cathedral"
+    require_room(session, ROOM_BUSINESS, label)
+
+    # 1. Settle incoming elevator at y=680, step right off pad, and fast-drop to floor (y>=1405).
+    stable = 0
+    for _ in range(600):
+        st = hold(session, 1, reason=f"{label}_elev_in")
+        if st.samus_y == 680:
+            stable += 1
+            if stable >= 6:
+                break
+        else:
+            stable = 0
+    else:
+        raise TimeoutError(f"{label}: elevator did not settle: {session.state}")
+
+    hold_until(session, lambda s: s.samus_y >= 720, "RIGHT", "B", timeout=100, reason=f"{label}_off_elev")
+    for _ in range(420):
+        st = session.state
+        if st.samus_y >= 1405 and st.velocity_y == 0:
+            break
+        y, x = st.samus_y, st.samus_x
+        if y < 772:
+            direction = "LEFT"
+        elif y < 800:
+            direction = "RIGHT"
+        elif y < 860:
+            direction = "LEFT" if x > 106 else ""
+        elif y < 930:
+            direction = "RIGHT" if x < 116 else ("LEFT" if x > 148 else "")
+        elif y < 1100:
+            direction = "RIGHT" if x < 172 else ""
+        elif y < 1250:
+            direction = "LEFT" if x > 175 else ("RIGHT" if x < 156 else "")
+        elif y < 1315:
+            direction = "LEFT" if x > 128 else ""
+        else:
+            direction = "RIGHT" if (x < 120 and y < 1360) else ""
+        hold(session, 1, *((direction, "B") if direction else ()), reason=f"{label}_drop")
+    else:
+        raise TimeoutError(f"{label}: floor descent timed out: {session.state}")
+
+    # 2. Open lower-left red door to Hi-Jump Energy Tank Room (0xAA41), preserving Supers if M >= 5.
+    hold_until(session, lambda s: s.samus_x <= 72, "LEFT", "B", timeout=180, reason=f"{label}_hj_door_approach")
+    hold(session, 3, "LEFT", reason=f"{label}_hj_face")
+    if session.state.missiles >= 5:
+        select_weapon(session, 1)
+        for _ in range(5):
+            hold(session, 2, "LEFT", "X", reason=f"{label}_hj_door_m")
+            hold(session, 10, reason=f"{label}_hj_door_mg")
+    else:
+        select_weapon(session, 2)
+        hold(session, 2, "LEFT", "X", reason=f"{label}_hj_door_s")
+    hold(session, 2, "Y", reason=f"{label}_hj_beam_reset")
+    for _ in range(260):
+        st = hold(session, 1, "LEFT", "B", reason=f"{label}_enter_hj_shaft")
+        if st.room_id == ROOM_HJ_SHAFT:
+            break
+    else:
+        raise TimeoutError(f"{label}: red door into 0xAA41 failed: {session.state}")
+    wait_ordinary_room(session, ROOM_HJ_SHAFT, settle_frames=240, label=f"{label}_hj_shaft")
+
+    # 3. Collect Hi-Jump E-Tank (+100 max E), Hi-Jump Boots (0x0100), Hi-Jump Missile (+5 max M), return to 0xA7DE.
+    play_hj_shaft_to_hj_room(session)
+    play_hj_room_collect(session)
+    play_hj_room_to_shaft(session)
+    play_hj_shaft_to_business(session)
+
+    # 4. Fast Hi-Jump climb from Business Center floor (y=1419) to Cathedral Entrance door ledge (y=907).
+    hold_until(session, lambda s: s.samus_x <= 64, "LEFT", "B", timeout=60, reason=f"{label}_l1339")
+    hold(session, 4, reason=f"{label}_s1339")
+    for frame in range(65):
+        keys = ("A",) if frame < 16 else ("RIGHT", "A")
+        st = hold(session, 1, *keys, reason=f"{label}_to1339")
+        if frame > 25 and st.samus_y == 1339 and st.velocity_y == 0 and st.vertical_direction == 0:
+            break
+    if session.state.samus_y != 1339:
+        _setup_business_to_1339(session, bound_floor_left=True)
+    _wait_ground_y(session, 1339, reason=f"{label}_g1339")
+
+    for _ in range(40):
+        if session.state.samus_x <= 84:
+            break
+        hold(session, 1, "LEFT", reason=f"{label}_p1339")
+    hold(session, 4, "RIGHT", reason=f"{label}_b1339")
+    hold(session, 6, reason=f"{label}_r1339")
+    for frame in range(110):
+        keys = ("LEFT", "A") if frame < 14 else (("A",) if frame < 24 else ("RIGHT", "A"))
+        st = hold(session, 1, *keys, reason=f"{label}_to1227")
+        if frame > 45 and st.samus_y == 1227 and st.samus_x >= 115 and st.velocity_y == 0 and st.vertical_direction == 0:
+            break
+    hold(session, 3, "LEFT", reason=f"{label}_b1227")
+    _wait_ground_y(session, 1227, reason=f"{label}_g1227")
+
+    for _ in range(40):
+        if session.state.samus_x <= 105:
+            break
+        hold(session, 1, "LEFT", reason=f"{label}_p1227")
+    hold(session, 4, "RIGHT", reason=f"{label}_b1227b")
+    hold(session, 4, reason=f"{label}_r1227")
+    hold(session, 8, "RIGHT", "B", reason=f"{label}_run1227")
+    for frame in range(130):
+        keys = ("RIGHT", "B", "A") if frame < 85 else ("LEFT", "A")
+        st = hold(session, 1, *keys, reason=f"{label}_to1147")
+        if frame > 50 and st.samus_y == 1147 and st.samus_x >= 192 and st.velocity_y == 0 and st.vertical_direction == 0:
+            break
+    hold(session, 3, "LEFT", reason=f"{label}_b1147")
+    _wait_ground_y(session, 1147, reason=f"{label}_g1147")
+
+    hold(session, 6, reason=f"{label}_r1147")
+    for frame in range(130):
+        keys = ("LEFT", "B", "A") if frame < 80 else ("RIGHT", "A")
+        st = hold(session, 1, *keys, reason=f"{label}_to1067_or_907")
+        if frame > 50 and st.velocity_y == 0 and st.vertical_direction == 0:
+            if (st.samus_y <= 915 and st.samus_x >= 165) or (st.samus_y == 1067 and 95 <= st.samus_x <= 160):
+                break
+
+    if session.state.samus_y > 920:
+        _wait_ground_y(session, 1067, reason=f"{label}_g1067")
+        for _ in range(40):
+            if session.state.samus_x <= 92:
+                break
+            hold(session, 1, "LEFT", reason=f"{label}_p1067")
+        hold(session, 4, "RIGHT", reason=f"{label}_b1067")
+        hold(session, 6, reason=f"{label}_r1067")
+        for frame in range(95):
+            keys = ("A",) if frame < 14 else ("RIGHT", "B", "A")
+            st = hold(session, 1, *keys, reason=f"{label}_to987")
+            if frame > 25 and st.samus_y == 987 and st.velocity_y == 0 and st.vertical_direction == 0:
+                break
+        hold(session, 6, "RIGHT", reason=f"{label}_n987")
+        _wait_ground_y(session, 987, reason=f"{label}_g987")
+        for _ in range(20):
+            if session.state.samus_x >= 126:
+                break
+            hold(session, 1, "RIGHT", reason=f"{label}_p987")
+        hold(session, 4, reason=f"{label}_s987")
+        for frame in range(90):
+            keys = ("A",) if frame < 20 else ("RIGHT", "A")
+            st = hold(session, 1, *keys, reason=f"{label}_to907")
+            if frame > 30 and st.samus_y <= 915 and st.samus_x >= 165 and st.velocity_y == 0 and st.vertical_direction == 0:
+                break
+
+    # 5. Shoot right blue door at y=907 -> settle ordinary Cathedral Entrance (0xA7B3).
+    select_weapon(session, 0)
+    for frame in range(260):
+        st = session.state
+        if st.room_id == ROOM_CATHEDRAL_ENTRANCE:
+            return wait_ordinary_room(session, ROOM_CATHEDRAL_ENTRANCE, settle_frames=240, label=label)
+        hold(session, 1, "RIGHT", "B", *(("X",) if frame % 6 == 0 else ()), reason=f"{label}_enter_cath")
+    raise TimeoutError(f"{label}: Cathedral Entrance door missed: {session.state}")

@@ -196,6 +196,86 @@ def play_rising_tide_to_bubble(session: ControllerSession) -> SuperMetroidState:
     )
 
 
+def play_rising_tide_no_hijump(session: ControllerSession) -> SuperMetroidState:
+    """Cross Rising Tide (0xAFA3 -> 0xACB3) without Hi-Jump via the morph tunnel."""
+    label = "rising_tide_no_hj"
+    require_room(session, ROOM_RISING_TIDE, label)
+    if session.state.selected_item:
+        hold(session, 1, "Y", reason=f"{label}_beam")
+
+    # Drop into the bottom morph tunnel before the lava rises, roll to x>=945, unmorph.
+    hold(session, 6, "RIGHT", "B", reason=f"{label}_step")
+    hold(session, 2, "DOWN", reason=f"{label}_m1")
+    hold(session, 2, reason=f"{label}_m1s")
+    hold(session, 2, "DOWN", reason=f"{label}_m2")
+    hold(session, 2, reason=f"{label}_m2s")
+    for _ in range(460):
+        if hold(session, 1, "RIGHT", reason=f"{label}_tunnel").samus_x >= 945:
+            break
+    for _ in range(4):
+        hold(session, 2, "UP", reason=f"{label}_unmorph")
+        hold(session, 2, reason=f"{label}_unmorph_gap")
+        if session.state.pose not in (29, 30, 31, 32, 49, 50, 55, 56, 65):
+            break
+
+    # Cross the exit steps onto the blue door ledge (1243, 139).
+    has_hj = bool(session.state.collected_items & 0x0100)
+    for _ in range(6):
+        for _ in range(60):
+            s = session.state
+            if s.velocity_y == 0 and s.vertical_direction == 0:
+                break
+            hold(session, 1, "RIGHT", "B", reason=f"{label}_land")
+        s = session.state
+        if s.samus_x >= (1210 if has_hj else 1215) and s.samus_y <= 150:
+            break
+        if has_hj:
+            if s.samus_y <= 160 and s.samus_x < 1030:
+                for _ in range(30):
+                    s = hold(session, 1, "RIGHT", "B", reason=f"{label}_edge")
+                    if s.samus_x >= 1030 or s.velocity_y != 0:
+                        break
+            if s.samus_y > 160 and (1075 <= s.samus_x <= 1087 or 1138 <= s.samus_x <= 1152 or s.samus_x >= 1190):
+                if s.samus_x >= 1190:
+                    for _ in range(15):
+                        if session.state.samus_x <= 1184:
+                            break
+                        hold(session, 1, "LEFT", reason=f"{label}_clear_lip")
+                    hold(session, 2, "RIGHT", reason=f"{label}_face_door")
+                hold(session, 14, "A", reason=f"{label}_up_clear")
+                hold(session, 24, "RIGHT", "B", "A", reason=f"{label}_over")
+            else:
+                hold(session, 2, "RIGHT", "B", reason=f"{label}_runup")
+                hold(session, 26, "RIGHT", "B", "A", reason=f"{label}_hop")
+            for _ in range(45):
+                s = hold(session, 1, "RIGHT", "B", reason=f"{label}_arc")
+                if s.samus_x >= 1210 and s.samus_y <= 150:
+                    break
+                if s.velocity_y == 0 and s.vertical_direction == 0:
+                    break
+        else:
+            hold(session, 2, "RIGHT", "B", reason=f"{label}_runup")
+            hold(session, 34, "RIGHT", "B", "A", reason=f"{label}_hop")
+            for _ in range(50):
+                s = hold(session, 1, "RIGHT", "B", reason=f"{label}_arc")
+                if s.samus_x >= 1215 and s.samus_y <= 150:
+                    break
+                if s.velocity_y == 0 and s.vertical_direction == 0:
+                    break
+
+    for frame in range(260):
+        st = session.state
+        if st.room_id == ROOM_BUBBLE and st.game_state == 8 and not st.door_transition:
+            return st
+        if st.room_id == ROOM_BUBBLE or st.door_transition:
+            hold(session, 1, reason=f"{label}_settle_bm")
+        else:
+            keys = ("RIGHT", "B", "X") if frame % 6 == 0 else ("RIGHT", "B")
+            hold(session, 1, *keys, reason=f"{label}_enter_bm")
+    raise TimeoutError(f"{label}: Bubble Mountain did not settle: {session.state}")
+
+
 __all__ = [
+    "play_rising_tide_no_hijump",
     "play_rising_tide_to_bubble",
 ]

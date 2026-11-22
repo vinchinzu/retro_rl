@@ -67,13 +67,83 @@
     },
     {
       "rule_id": "kraid_eye_r72",
-      "name": "Cancel item selection before Kraid\u2019s eye-door approach",
+      "name": "Kraid Eye Door Room crossing and one-Super eye open without Hi-Jump",
       "start_row": 72,
       "end_row": 72,
       "from_room": "0xA56B",
       "to_room": "0xA59F",
-      "mode": "override",
-      "target": "recordings/speed_benchmarks/v7_early_supers_overrides/kraid_eye.npz"
+      "mode": "skill",
+      "target": "kraid.eye_door_direct"
+    },
+    {
+      "rule_id": "kraid_fight_r73",
+      "name": "Restore-free Phase-1 Kraid quick kill without Hi-Jump",
+      "start_row": 73,
+      "end_row": 73,
+      "from_room": "0xA59F",
+      "to_room": "0xA6E2",
+      "mode": "skill",
+      "target": "kraid.quick_kill_no_hijump"
+    },
+    {
+      "rule_id": "kihunter_return_r79",
+      "name": "Warehouse Kihunter Room return via wall-jump and fast IBJ",
+      "start_row": 79,
+      "end_row": 79,
+      "from_room": "0xA4DA",
+      "to_room": "0xA471",
+      "mode": "skill",
+      "target": "kraid.kihunter_return"
+    },
+    {
+      "rule_id": "warehouse_etank_r81",
+      "name": "Warehouse Energy Tank Room bomb-clear preserving Supers",
+      "start_row": 81,
+      "end_row": 81,
+      "from_room": "0xA4B1",
+      "to_room": "0xA471",
+      "mode": "skill",
+      "target": "kraid.warehouse_etank"
+    },
+    {
+      "rule_id": "zeela_return_r82",
+      "name": "Warehouse Zeela Room return climb without Hi-Jump",
+      "start_row": 82,
+      "end_row": 82,
+      "from_room": "0xA471",
+      "to_room": "0xA6A1",
+      "mode": "skill",
+      "target": "kraid.zeela_return"
+    },
+    {
+      "rule_id": "warehouse_to_business_r83",
+      "name": "Warehouse Entrance return to Business Center without Hi-Jump",
+      "start_row": 83,
+      "end_row": 83,
+      "from_room": "0xA6A1",
+      "to_room": "0xA7DE",
+      "mode": "skill",
+      "target": "kraid.warehouse_to_business"
+    },
+    {
+      "rule_id": "business_hijump_r84",
+      "name": "Post-Kraid Hi-Jump Boots (+E-Tank +Missile) pickup to Cathedral Entrance",
+      "start_row": 84,
+      "end_row": 84,
+      "from_room": "0xA7DE",
+      "to_room": "0xA7B3",
+      "mode": "skill",
+      "target": "norfair.business_hijump_to_cathedral"
+    },
+    {
+      "rule_id": "rising_tide_r87",
+      "name": "Rising Tide morph-tunnel crossing to Bubble Mountain",
+      "start_row": 87,
+      "end_row": 87,
+      "from_room": "0xAFA3",
+      "to_room": "0xACB3",
+      "mode": "skill",
+      "target": "norfair.rising_tide_no_hijump"
     },
     {
       "rule_id": "bubble_bat_r93",
@@ -87,13 +157,13 @@
     },
     {
       "rule_id": "bat_ammo_r99",
-      "name": "Bat Cave farm timed for Missiles and a Super",
+      "name": "Bat Cave return Gamet farm for Missiles and Supers",
       "start_row": 99,
       "end_row": 99,
       "from_room": "0xB07A",
       "to_room": "0xACB3",
-      "mode": "override",
-      "target": "recordings/speed_benchmarks/v7_early_supers_overrides/bat_ammo_shots.npz"
+      "mode": "skill",
+      "target": "norfair.bat_cave_return"
     },
     {
       "rule_id": "frog_refill_r109",

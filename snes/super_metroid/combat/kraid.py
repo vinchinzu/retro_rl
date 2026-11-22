@@ -331,6 +331,111 @@ def play_clean_kraid_leave(session: ControllerSession) -> KraidCleanLeaveEvidenc
     raise RuntimeError("Kraid rear exit did not settle in Varia")
 
 
+def play_kraid_quick_kill_no_hijump(session: ControllerSession) -> SuperMetroidState:
+    """Restore-free Phase-1 Kraid quick kill and Varia exit without Hi-Jump.
+
+    Uses Charge+Spazer to open Kraid's mouth for zero ammo, then three Supers
+    and one Missile (or a fourth Super if Missiles are empty) during the
+    extended half-open mouth window, leaving a spare Super when entering with
+    4 Supers and 1 Missile.
+    """
+    label = "kraid_qk_no_hj"
+    st = session.state
+    if st.room_id != ROOM_KRAID:
+        raise RuntimeError(f"{label}: expected room 0x{ROOM_KRAID:04X}, got 0x{st.room_id:04X}")
+    if st.super_missiles < 3 or (st.super_missiles < 4 and st.missiles < 1):
+        raise RuntimeError(
+            f"{label}: need >=3 Supers + 1 Missile (or 4 Supers), got M={st.missiles} S={st.super_missiles}"
+        )
+
+    if st.selected_item != WEAPON_BEAM:
+        hold(session, 1, "Y", reason=f"{label}_beam")
+
+    # Step onto the blue-block entry ledge while pre-charging Charge+Spazer.
+    for _ in range(35):
+        if session.state.samus_x >= 59:
+            break
+        hold(session, 1, "RIGHT", "X", reason=f"{label}_ledge")
+    for _ in range(1500):
+        if read_wram_u16(session.env, KRAID_FUNCTION) == KRAID_PHASE_ONE_THINKING:
+            break
+        hold(session, 1, "X", reason=f"{label}_rise_charge")
+    else:
+        raise RuntimeError(f"{label}: Kraid never reached phase one")
+
+    # Hit Kraid's eye with Charge+Spazer (0 ammo) and switch to Supers while mouth opens.
+    hold(session, 14, "X", reason=f"{label}_eye_delay")
+    need_two_selects = session.state.missiles > 0
+    for f in range(105):
+        keys: list[str] = []
+        if f < 16:
+            keys.append("A")
+        if f < 14:
+            keys.append("X")
+        if f == 20 or (need_two_selects and f == 24):
+            keys.append("SELECT")
+        hold(session, 1, *keys, reason=f"{label}_eye_open")
+
+    def _hop_shot(delay: int, jump: int, shot: int, *, to_missile: bool = False) -> None:
+        if delay:
+            hold(session, delay, reason=f"{label}_hop_wait")
+        for f in range(16):
+            keys = []
+            if f < jump:
+                keys.append("A")
+            if f == shot:
+                keys.append("X")
+            if to_missile and f == shot + 2:
+                keys.append("Y")
+            if to_missile and f == shot + 4:
+                keys.append("SELECT")
+            hold(session, 1, *keys, reason=f"{label}_volley")
+
+    use_missile_finish = session.state.missiles >= 1
+    _hop_shot(0, jump=8, shot=4)
+    _hop_shot(6, jump=10, shot=5)
+    _hop_shot(8, jump=10, shot=5, to_missile=use_missile_finish)
+
+    # Finishing 100-damage Missile (or 4th Super) into the extended mouth window.
+    hold(session, 6, reason=f"{label}_finish_wait")
+    for f in range(35):
+        keys = []
+        if f < (4 if use_missile_finish else 10):
+            keys.append("A")
+        if f == (3 if use_missile_finish else 5):
+            keys.append("X")
+        hold(session, 1, *keys, reason=f"{label}_finish_shot")
+        if body_hp(session.state) == 0:
+            break
+    if body_hp(session.state) != 0:
+        raise RuntimeError(f"{label}: Kraid survived volley with HP={body_hp(session.state)}")
+
+    for _ in range(KraidStrategy().boss_bit_grace_frames):
+        if kraid_defeated(session.env):
+            break
+        hold(session, 1, "RIGHT", "B", reason=f"{label}_boss_bit")
+    else:
+        raise RuntimeError(f"{label}: Kraid boss bit did not set")
+
+    # Switch to beam, reach the rear ledge base, and clear the lip without Hi-Jump.
+    hold(session, 1, "Y", reason=f"{label}_rear_beam")
+    for _ in range(250):
+        st = hold(session, 1, "RIGHT", "B", reason=f"{label}_rear_run")
+        if st.samus_x >= 427 and st.velocity_y == 0 and st.vertical_direction == 0:
+            break
+    for f in range(350):
+        st = session.state
+        if st.room_id == ROOM_VARIA and st.game_state == 8 and not st.door_transition:
+            return st
+        if st.room_id == ROOM_VARIA or st.door_transition:
+            hold(session, 1, reason=f"{label}_rear_settle")
+        elif f < 40:
+            hold(session, 1, "RIGHT", "B", "A", reason=f"{label}_rear_jump")
+        else:
+            hold(session, 1, "RIGHT", "X" if f % 6 == 0 else "B", reason=f"{label}_rear_door")
+    raise RuntimeError(f"{label}: Varia room did not settle: {session.state}")
+
+
 def play_kraid_fight(
     session: ControllerSession,
     *,

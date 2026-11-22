@@ -475,6 +475,162 @@ def play_bubble_to_bat_cave_clean(session: ControllerSession) -> SuperMetroidSta
     return top_super_door(session, track, policy=P, single_super=True)
 
 
+def play_bubble_to_bat_no_hijump(session: ControllerSession) -> SuperMetroidState:
+    """Restore-free Bubble Mountain → Bat Cave without Hi-Jump Boots.
+
+    Climbs directly from Rising Tide entry ``(39, 651)`` onto the col-6 shelf
+    ``(91, 472)``, performs a clean vertical IBJ (``t1=45, t2=26``) up open
+    air to ``y <= 122``, crosses the upper ledges via reactive wall-jump onto
+    the mid-top pillar, hops onto the Bat Cave door sill, and spends 1 Super
+    to enter ``0xB07A`` (skipping the V5 double Save Room loop).
+    """
+    from super_metroid.routes.controller_common import wait_ordinary_room
+
+    label = "bubble_no_hj"
+    require_room(session, ROOM_BUBBLE, label)
+    unmorph(session)
+    select_weapon(session, 0)
+
+    ground_poses = frozenset({1, 2, 9, 10, 11, 12, 37, 38, 137, 138, 165, 166})
+    morph_poses = frozenset({29, 30, 31, 32, 49, 50, 51, 52})
+
+    # 1. Hop onto col 9..12 (140, 555) then back left onto col 6 (91, 472).
+    hold(session, 10, "RIGHT", "B", reason=f"{label}_j1_run")
+    hold(session, 28, "RIGHT", "B", "A", reason=f"{label}_j1_jump")
+    hold(session, 12, "RIGHT", "B", reason=f"{label}_j1_land")
+    hold(session, 4, "LEFT", reason=f"{label}_j2_face")
+    hold(session, 34, "LEFT", "B", "A", reason=f"{label}_j2_jump")
+    for _ in range(25):
+        st = session.state
+        if st.velocity_y == 0 and st.pose in (1, 2, 9, 10, 37, 38):
+            break
+        hold(session, 1, "LEFT", reason=f"{label}_j2_land")
+
+    # 2. Morph cleanly on col 6 and vertical IBJ (t1=45, t2=26) up open air.
+    for _ in range(15):
+        if session.state.pose in morph_poses:
+            break
+        hold(session, 2, "DOWN", reason=f"{label}_morph_tap")
+        hold(session, 2, reason=f"{label}_morph_gap")
+
+    for t in range(950):
+        st = session.state
+        if st.room_id != ROOM_BUBBLE:
+            break
+        if st.samus_y <= 122:
+            break
+        fire = (t in (0, 1, 45, 46)) or (t >= 45 and ((t - 45) % 26) in (0, 1))
+        if fire:
+            hold(session, 1, "X", reason=f"{label}_ibj_bomb")
+        else:
+            hold(session, 1, reason=f"{label}_ibj_wait")
+
+    # 3. Roll left onto top-left ledge (col 0..3), unmorph, clear Geruta.
+    for _ in range(50):
+        st = session.state
+        if st.samus_x <= 52 and st.velocity_y == 0 and st.samus_y <= 165:
+            break
+        hold(session, 1, "LEFT", reason=f"{label}_top_roll")
+    for _ in range(20):
+        if session.state.pose in (1, 2, 9, 10):
+            break
+        hold(session, 2, "UP", reason=f"{label}_unmorph_tap")
+        hold(session, 2, reason=f"{label}_unmorph_gap")
+    for _ in range(30):
+        if session.state.samus_x <= 36:
+            break
+        hold(session, 1, "LEFT", reason=f"{label}_runup_back")
+    for _ in range(4):
+        if session.state.facing == 8:
+            break
+        hold(session, 1, "RIGHT", reason=f"{label}_face_right")
+    for i in range(20):
+        if i % 4 == 0:
+            hold(session, 1, "RIGHT", "X", reason=f"{label}_clear_shot")
+        else:
+            hold(session, 1, reason=f"{label}_clear_wait")
+
+    def _cross_gap(launch_x: int, land_x_min: int, wall_x_min: int) -> None:
+        for _ in range(30):
+            st = session.state
+            if st.samus_x >= launch_x or st.velocity_y != 0:
+                break
+            hold(session, 1, "RIGHT", "B", reason=f"{label}_gap_run")
+        prev_x = -1
+        same = 0
+        away_t = 0
+        for _ in range(220):
+            st = session.state
+            if (
+                st.samus_x >= land_x_min
+                and 130 <= st.samus_y <= 165
+                and st.velocity_y == 0
+                and st.pose in ground_poses
+            ):
+                return
+            if st.samus_y > 380:
+                raise RuntimeError(f"{label}: fell crossing upper gap at ({st.samus_x},{st.samus_y})")
+            if away_t > 0:
+                away_t -= 1
+                if st.samus_y <= 125:
+                    away_t = 0
+                    hold(session, 1, "RIGHT", "B", "A", reason=f"{label}_wj_top")
+                else:
+                    hold(session, 1, "LEFT", "A", reason=f"{label}_wj_rise")
+                prev_x = st.samus_x
+                same = 0
+                continue
+            if (
+                st.samus_x == prev_x
+                and st.samus_x >= wall_x_min
+                and 150 < st.samus_y < 330
+                and st.movement_type == 3
+            ):
+                same += 1
+            else:
+                same = 0
+            prev_x = st.samus_x
+            if same >= 1:
+                hold(session, 2, "LEFT", reason=f"{label}_wj_latch")
+                hold(session, 1, "LEFT", "A", reason=f"{label}_wj_kick")
+                away_t = 16
+                same = 0
+                continue
+            hold(session, 1, "RIGHT", "B", "A", reason=f"{label}_gap_jump")
+        raise TimeoutError(f"{label}: gap crossing timed out at ({session.state.samus_x},{session.state.samus_y})")
+
+    # 4. Cross gap 1 onto mid-top pillar (col 16..19), then gap 2 onto right shelf.
+    _cross_gap(68, 250, 244)
+    for _ in range(12):
+        if session.state.samus_x <= 290:
+            break
+        hold(session, 1, "LEFT", reason=f"{label}_g2_back")
+    for _ in range(4):
+        if session.state.facing == 8:
+            break
+        hold(session, 1, "RIGHT", reason=f"{label}_g2_face")
+    _cross_gap(312, 405, 385)
+
+    # 5. Hop up the 1-tile step onto the Bat Cave door sill (x>=452, y=139),
+    # fire 1 Super, cancel back to beam, and enter ordinary Bat Cave (0xB07A).
+    hold(session, 2, "RIGHT", reason=f"{label}_sill_release")
+    hold(session, 14, "RIGHT", "B", "A", reason=f"{label}_sill_hop")
+    for _ in range(40):
+        st = session.state
+        if st.samus_x >= 452 and st.samus_y <= 145 and st.velocity_y == 0:
+            break
+        hold(session, 1, "RIGHT", "B", reason=f"{label}_sill_walk")
+    select_weapon(session, 2)
+    hold(session, 2, "RIGHT", "X", reason=f"{label}_super_door")
+    hold(session, 2, "Y", reason=f"{label}_cancel_beam")
+    for _ in range(200):
+        st = session.state
+        if st.room_id == ROOM_BAT_CAVE:
+            return wait_ordinary_room(session, ROOM_BAT_CAVE, label=label)
+        hold(session, 1, "RIGHT", "B", reason=f"{label}_door_enter")
+    raise TimeoutError(f"{label}: failed to enter Bat Cave from ({session.state.samus_x},{session.state.samus_y})")
+
+
 def play_bubble_from_top_door(session: ControllerSession) -> SuperMetroidState:
     """Dev: skip to Super door pressure."""
     track = _new_track(session)

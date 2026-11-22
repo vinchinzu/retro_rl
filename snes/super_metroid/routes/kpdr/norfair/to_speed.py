@@ -685,7 +685,100 @@ def play_speed_hall_to_speed(session: ControllerSession) -> SuperMetroidState:
     return session.state
 
 
+def play_bat_cave_return_farm(session: ControllerSession) -> SuperMetroidState:
+    """Bat Cave return (0xB07A -> 0xACB3): farm upper Gamets for M>=6 & S>=1, descend, exit left."""
+    from super_metroid.routes.controller_common import ensure_morph
+    from super_metroid.routes.kpdr.rooms import ROOM_BUBBLE
+
+    label = "bat_cave_return"
+    require_room(session, ROOM_BAT_CAVE, label)
+    if session.state.selected_item:
+        hold(session, 1, "Y", reason=f"{label}_beam")
+    select_weapon(session, 0)
+
+    # 1. Farm Gamets emerging at x=96 on upper shelf until M >= 6 and S >= 1 (usually ~85f).
+    hold(session, 3, "LEFT", reason=f"{label}_turn_l")
+    for frame in range(420):
+        st = session.state
+        if st.missiles >= 6 and st.super_missiles >= 1:
+            break
+        cycle = frame % 70
+        if cycle < 40:
+            if st.samus_x > 135:
+                keys = ("LEFT", "X") if frame % 6 < 2 else ("LEFT",)
+            elif st.samus_x < 120:
+                keys = ("RIGHT",)
+            else:
+                keys = ("LEFT", "X") if frame % 6 < 2 else ("LEFT",)
+        elif cycle < 55:
+            keys = ("LEFT", "B", "X") if frame % 6 < 2 else ("LEFT", "B")
+        else:
+            keys = ("RIGHT", "B") if st.samus_x < 135 else ("LEFT",)
+        hold(session, 1, *keys, reason=f"{label}_farm")
+
+    # 2. Hop out of x=96 dip, align to col 10 (x=168), morph + bomb into cavity (y>=210).
+    hold(session, 3, "RIGHT", reason=f"{label}_face_r")
+    morph_poses = frozenset({29, 30, 31, 32, 49, 50, 51, 52, 65})
+    for frame in range(240):
+        st = session.state
+        if st.samus_y >= 210:
+            break
+        if st.samus_x < 164:
+            if st.samus_y > 142 and frame % 18 < 10:
+                hold(session, 1, "RIGHT", "B", "A", reason=f"{label}_hop_dip")
+            else:
+                hold(session, 1, "RIGHT", "B", reason=f"{label}_to_c10")
+        elif st.samus_x > 172:
+            hold(session, 1, "LEFT", reason=f"{label}_to_c10l")
+        elif st.pose not in morph_poses:
+            ensure_morph(session)
+        elif frame % 20 < 2:
+            hold(session, 1, "X", reason=f"{label}_bomb1")
+        else:
+            hold(session, 1, reason=f"{label}_bw1")
+
+    # 3. Align to col 9 (x=152), bomb row 17 col 9, drop into bottom chamber (y>=340).
+    for frame in range(220):
+        st = session.state
+        if st.samus_y >= 340:
+            break
+        if st.samus_x > 156:
+            hold(session, 1, "LEFT", reason=f"{label}_to_c9")
+        elif st.samus_x < 148:
+            hold(session, 1, "RIGHT", reason=f"{label}_to_c9r")
+        elif frame % 20 < 2:
+            hold(session, 1, "X", reason=f"{label}_bomb2")
+        else:
+            hold(session, 1, reason=f"{label}_bw2")
+
+    # 4. Land on mid floor (cols 5..10, y=395), unmorph, jump over col-4 lava gap (x=64..79) to blue door!
+    for _ in range(30):
+        st = session.state
+        if st.samus_y >= 390 and st.velocity_y == 0:
+            break
+        hold(session, 1, "LEFT" if st.samus_x > 130 else "", reason=f"{label}_drop_mid") if st.samus_x > 130 else hold(session, 1, reason=f"{label}_drop_mid")
+    for _ in range(10):
+        if session.state.pose not in morph_poses:
+            break
+        hold(session, 2, "UP", reason=f"{label}_u")
+        hold(session, 2, reason=f"{label}_ug")
+    hold(session, 3, "LEFT", reason=f"{label}_face_door")
+    for frame in range(280):
+        st = session.state
+        if st.room_id == ROOM_BUBBLE:
+            return wait_ordinary_room(session, ROOM_BUBBLE, settle_frames=240, label=label)
+        if st.samus_y > 410:
+            hold(session, 1, "LEFT", "B", "A", reason=f"{label}_lava_out")
+        elif 64 <= st.samus_x <= 116:
+            hold(session, 1, "LEFT", "B", "A", *(("X",) if frame % 6 == 0 else ()), reason=f"{label}_gap_jump")
+        else:
+            keys = ("LEFT", "B", "X") if frame % 6 == 0 else ("LEFT", "B")
+            hold(session, 1, *keys, reason=f"{label}_exit")
+    raise TimeoutError(f"{label}: Bubble Mountain exit missed: {session.state}")
+
+
 __all__ = [
+    "play_bat_cave_return_farm",
     "play_bat_cave_to_speed_hall",
     "play_speed_hall_to_speed",
     "ROOM_BAT_CAVE",
