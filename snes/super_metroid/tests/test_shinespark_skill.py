@@ -443,3 +443,28 @@ def test_store_then_spin_unspin_recipe(
     assert "hop_carry_hop" in joined
     assert "hop_carry_unspin" in joined
     assert "hop_carry_micro_run" in joined
+
+
+def test_west_ocean_late_spark_constants_and_guards() -> None:
+    from super_metroid.routes.kpdr.wrecked_ship import west_ocean as wo
+
+    assert wo.ADDR_SAMUS_MOVE_HANDLER == 0x0A58
+    assert wo.MVH_SPARK_WINDUP == 0xD068
+    assert wo.MVH_SPARK_HORIZ == 0xD106
+    assert wo.DEFAULT_LATE_LIP_X == 385
+    assert wo.DEFAULT_LATE_APEX_Y == 1095
+    assert wo.DEFAULT_LATE_LAUNCH_MIN_X == 665
+    assert wo.DEFAULT_LATE_CORRIDOR_Y == (1146, 1170)
+
+    # Rejects wrong room cleanly.
+    wrong = _FakeSession(_state(room_id=0x95FF, samus_x=100, samus_y=1163))
+    with pytest.raises(RuntimeError, match="wo_late_spark"):
+        wo.play_west_ocean_late_spark(wrong)
+
+    # Exported in module __all__ and resolvable from route_policy SKILL_REGISTRY.
+    assert "play_west_ocean_late_spark" in wo.__all__
+    from super_metroid.splice.route_policy import resolve_skill
+
+    fn, resolved = resolve_skill("wrecked_ship.west_ocean_late_spark")
+    assert fn is wo.play_west_ocean_late_spark
+    assert resolved == "wrecked_ship.west_ocean_late_spark"

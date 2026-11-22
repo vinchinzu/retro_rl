@@ -196,14 +196,24 @@
       "target": "recordings/speed_benchmarks/v7_early_supers_overrides/waver_supers.npz"
     },
     {
+      "rule_id": "west_ocean_r136",
+      "name": "West Ocean spin-carry late shinespark into Wrecked Ship Entrance",
+      "start_row": 136,
+      "end_row": 136,
+      "from_room": "0x93FE",
+      "to_room": "0xCA08",
+      "mode": "skill",
+      "target": "wrecked_ship.west_ocean_late_spark"
+    },
+    {
       "rule_id": "phantoon_r140",
-      "name": "Phantoon charge fight and loot exit",
+      "name": "Phantoon Clean reactive fight and loot exit",
       "start_row": 140,
       "end_row": 140,
       "from_room": "0xCD13",
       "to_room": "0xCC6F",
-      "mode": "override",
-      "target": "recordings/speed_benchmarks/v7_early_supers_overrides/phantoon_defeat_exit.npz"
+      "mode": "skill",
+      "target": "wrecked_ship.phantoon_clean"
     },
     {
       "rule_id": "ws_ascent_r142",

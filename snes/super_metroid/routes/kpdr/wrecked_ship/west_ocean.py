@@ -32,11 +32,12 @@ from __future__ import annotations
 
 from typing import Sequence
 
-from super_metroid.ram import SuperMetroidState
+from super_metroid.ram import SuperMetroidState, read_wram_u16
 from super_metroid.routes.controller_common import hold, require_room, select_weapon
 from super_metroid.routes.runtime import ControllerSession
 from super_metroid.routes.skills import shinespark as spark
 from super_metroid.routes.skills.shinespark import ChargeMode
+from super_metroid.routes.skills.shinespark_plans import short_charge_plan
 
 
 ROOM_WEST_OCEAN = 0x93FE
@@ -55,6 +56,26 @@ DEFAULT_OCEAN_HOP_FRAMES = 4
 DEFAULT_OCEAN_PRE_STAND = 4
 DEFAULT_OCEAN_SPARK_TRAVEL = 500
 DEFAULT_SUPER_DOOR_BUDGET = 280
+# Late-launch spin-carry over-ocean knobs (saves 31 HP vs stock 136 HP).
+ADDR_SAMUS_MOVE_HANDLER = 0x0A58
+MVH_SPARK_WINDUP = 0xD068
+MVH_SPARK_HORIZ = 0xD106
+MVH_SPARK_CRASH = 0xD346
+MVH_SPARK_RECOVER_A = 0xD3F3
+MVH_SPARK_RECOVER_B = 0xD40D
+SPARK_RECOVERY_HANDLERS = frozenset(
+    {
+        MVH_SPARK_WINDUP,
+        MVH_SPARK_HORIZ,
+        MVH_SPARK_CRASH,
+        MVH_SPARK_RECOVER_A,
+        MVH_SPARK_RECOVER_B,
+    }
+)
+DEFAULT_LATE_LIP_X = 385
+DEFAULT_LATE_APEX_Y = 1095
+DEFAULT_LATE_LAUNCH_MIN_X = 665
+DEFAULT_LATE_CORRIDOR_Y = (1146, 1170)
 # Ocean-floor free-place (optional); natural Moat handoff needs no place.
 OCEAN_FLOOR_PLACE_XY = (48, 1140)
 
@@ -238,6 +259,189 @@ def play_west_ocean_to_ws(
     )
 
 
+def _move_handler(session: ControllerSession) -> int:
+    env = getattr(session, "env", None)
+    if env is None:
+        return 0
+    try:
+        return int(read_wram_u16(env, ADDR_SAMUS_MOVE_HANDLER))
+    except Exception:  # noqa: BLE001
+        return 0
+
+
+def play_west_ocean_late_spark(
+    session: ControllerSession,
+    *,
+    lip_x: int = DEFAULT_LATE_LIP_X,
+    apex_y: int = DEFAULT_LATE_APEX_Y,
+    launch_min_x: int = DEFAULT_LATE_LAUNCH_MIN_X,
+    corridor_y: tuple[int, int] = DEFAULT_LATE_CORRIDOR_Y,
+    cancel_to_beam: bool = True,
+    label: str = "wo_late_spark",
+) -> SuperMetroidState:
+    """Reactive spin-carry late shinespark across West Ocean into ``0xCA08``.
+
+    Saves 31 HP vs stock early-launch spark (105 HP cost vs 136 HP; 20 HP
+    healthier than Hermes's x≈357 launch):
+      1. Settle door-entry momentum on Island 1 and run a reactive NTSC
+         stutter short-charge until grounded ``speed_boosting`` (echoes≥4).
+      2. Crouch-store (``$0A68 > 0``), stand, run to Island 1's right lip
+         (``x ≥ lip_x``), and spin-jump across the water gap with controlled
+         apex ``y ≤ apex_y`` so the descent clears beneath the hanging pillar.
+      3. Once ``x ≥ launch_min_x`` inside the clear air corridor ``corridor_y``,
+         unspin (``UP``) and activate a horizontal shinespark (``RIGHT+A``).
+      4. Pre-select Supers during horizontal flight (``$0A58 == 0xD106``) and
+         crash recovery (``$0A58 ∈ SPARK_RECOVERY_HANDLERS``), fire 1 Super
+         on the first actionable frame without wall-bonking, cancel to Beam,
+         and settle into Wrecked Ship Entrance ``0xCA08``.
+    """
+    require_room(session, ROOM_WEST_OCEAN, label)
+
+    if int(session.state.selected_item) != 0:
+        hold(session, 1, "Y", reason=f"{label}_cancel_init")
+
+    # Wait for door-entry momentum to clear so stutter-charge aligns across
+    # arbitrary entry delays and incoming poses.
+    for _ in range(12):
+        st = session.state
+        if int(st.pose) == 1 and int(st.velocity_x) == 0 and int(st.momentum_x) == 0:
+            break
+        hold(session, 1, reason=f"{label}_settle_entry")
+
+    # Reactive stutter short-charge, stopping as soon as grounded speed_boosting.
+    plan = short_charge_plan(
+        "NTSC",
+        stutter=True,
+        store_on_last=False,
+        direction="RIGHT",
+        dash_button="B",
+    )
+    for i, btns in enumerate(plan):
+        st = session.state
+        if bool(st.speed_boosting) and int(st.velocity_y) == 0:
+            break
+        hold(session, 1, *btns, reason=f"{label}_stutter_{i}")
+    for i in range(15):
+        st = session.state
+        if bool(st.speed_boosting) and int(st.velocity_y) == 0:
+            break
+        hold(session, 1, "RIGHT", "B", reason=f"{label}_stutter_pad_{i}")
+    if not bool(session.state.speed_boosting):
+        raise TimeoutError(
+            f"{label}: stutter charge failed (x={session.state.samus_x} "
+            f"sc={session.state.speed_counter}): {session.state}"
+        )
+
+    # Crouch-store until $0A68 arms.
+    for i in range(16):
+        hold(session, 1, "DOWN", reason=f"{label}_store_{i}")
+        if int(session.state.shinespark_timer) > 0:
+            break
+    if int(session.state.shinespark_timer) <= 0:
+        raise TimeoutError(f"{label}: crouch-store did not arm $0A68: {session.state}")
+
+    # Stand up and dash to Island 1's right lip.
+    hold(session, 1, "UP", reason=f"{label}_stand")
+    for i in range(100):
+        if int(session.state.samus_x) >= lip_x:
+            break
+        hold(session, 1, "RIGHT", "B", reason=f"{label}_run_lip_{i}")
+
+    # Spin-jump carry over water gap, releasing A at apex_y to pass cleanly
+    # underneath the hanging pillar (cols 37..41, y≤1104).
+    for jf in range(36):
+        hold(session, 1, "RIGHT", "B", "A", reason=f"{label}_spin_up_{jf}")
+        if int(session.state.samus_y) <= apex_y:
+            break
+
+    # Coast in spin until inside the clear horizontal corridor at x ≥ launch_min_x.
+    corridor_lo, corridor_hi = corridor_y
+    launched = False
+    for i in range(90):
+        st = session.state
+        if int(st.shinespark_timer) <= 4 or int(st.samus_y) > 1220:
+            break
+        if int(st.samus_x) >= launch_min_x and corridor_lo <= int(st.samus_y) <= corridor_hi:
+            hold(session, 1, "UP", reason=f"{label}_unspin")
+            for k in range(6):
+                hold(session, 1, "RIGHT", "A", reason=f"{label}_activate_{k}")
+                if spark.is_spark_pose(int(session.state.pose)) or _move_handler(session) in (
+                    MVH_SPARK_WINDUP,
+                    MVH_SPARK_HORIZ,
+                ):
+                    launched = True
+                    break
+            break
+        hold(session, 1, "RIGHT", "B", reason=f"{label}_coast_{i}")
+    if not launched:
+        st = session.state
+        raise TimeoutError(
+            f"{label}: late spark launch missed (xy=({st.samus_x},{st.samus_y}) "
+            f"timer={st.shinespark_timer}): {st}"
+        )
+
+    # Fly horizontally across ocean, pre-selecting Supers during flight.
+    for i in range(160):
+        st = session.state
+        mvh = _move_handler(session)
+        if mvh == MVH_SPARK_CRASH or int(st.samus_x) >= 2008:
+            break
+        if mvh == MVH_SPARK_HORIZ and int(st.selected_item) != 2 and i % 2 == 0:
+            hold(session, 1, "RIGHT", "SELECT", reason=f"{label}_fly_sel")
+        else:
+            hold(session, 1, "RIGHT", "A", reason=f"{label}_fly")
+
+    # Crash recovery → 1 Super into green door → optional cancel to Beam → settle 0xCA08.
+    supers_before = int(session.state.super_missiles)
+    fired = False
+    for i in range(380):
+        st = session.state
+        if (
+            int(st.room_id) == ROOM_WS_ENTRANCE
+            and int(st.game_state) == 8
+            and int(st.door_transition) == 0
+        ):
+            return st
+        if (
+            int(st.room_id) == ROOM_WS_ENTRANCE
+            or int(st.game_state) != 8
+            or int(st.door_transition) != 0
+        ):
+            hold(session, 1, reason=f"{label}_trans")
+            continue
+        mvh = _move_handler(session)
+        if mvh in SPARK_RECOVERY_HANDLERS:
+            if int(st.selected_item) != 2 and i % 2 == 0:
+                hold(session, 1, "SELECT", reason=f"{label}_rec_sel")
+            else:
+                hold(session, 1, reason=f"{label}_rec")
+            continue
+        if not fired and int(st.super_missiles) < supers_before:
+            fired = True
+        if not fired:
+            if int(st.selected_item) != 2:
+                if i % 2 == 0:
+                    hold(session, 1, "SELECT", reason=f"{label}_sel")
+                else:
+                    hold(session, 1, reason=f"{label}_sel_wait")
+            else:
+                if i % 3 == 0:
+                    hold(session, 1, "X", reason=f"{label}_fire_super")
+                else:
+                    hold(session, 1, reason=f"{label}_fire_wait")
+        else:
+            if cancel_to_beam and int(st.selected_item) != 0:
+                hold(session, 1, "Y", "RIGHT", "B", reason=f"{label}_cancel_enter")
+            else:
+                hold(session, 1, "RIGHT", "B", reason=f"{label}_enter")
+
+    st = session.state
+    raise TimeoutError(
+        f"{label}: did not settle in 0xCA08 (room=0x{st.room_id:04X} "
+        f"xy=({st.samus_x},{st.samus_y}) gs={st.game_state} dt={st.door_transition}): {st}"
+    )
+
+
 def play_west_ocean_edge_spark(
     session: ControllerSession,
     *,
@@ -357,6 +561,7 @@ __all__ = [
     "SPIT_PLACE_XY",
     "open_green_super_ws",
     "play_west_ocean_edge_spark",
+    "play_west_ocean_late_spark",
     "play_west_ocean_over_ocean_spark",
     "play_west_ocean_to_ws",
     "run_to_water_edge",

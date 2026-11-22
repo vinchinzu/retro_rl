@@ -142,6 +142,18 @@ def test_route_policy_inheritance_and_rollback_toggles() -> None:
         r.rule_id for r in v2.with_toggles(use_tape=["metroid_rooms_r316"]).active_rules()
     ]
     assert "maridia.halfie_climb_wj" in SKILL_REGISTRY
+    assert "wrecked_ship.west_ocean_late_spark" in SKILL_REGISTRY
+    assert "wrecked_ship.phantoon_clean" in SKILL_REGISTRY
+
+    v7 = load_policy("v7_early_supers")
+    wo_rule = v7.rule_by_id("west_ocean_r136")
+    assert wo_rule is not None
+    assert wo_rule.mode == "skill"
+    assert wo_rule.target == "wrecked_ship.west_ocean_late_spark"
+    ph_rule = v7.rule_by_id("phantoon_r140")
+    assert ph_rule is not None
+    assert ph_rule.mode == "skill"
+    assert ph_rule.target == "wrecked_ship.phantoon_clean"
 
 
 def test_overlapping_active_rules_fail_closed() -> None:

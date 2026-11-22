@@ -52,6 +52,32 @@ Tourian ammo budget. V7 already has Early Supers and Bridge Missile on
 the Brinstar return. Promote after a full power-on replay and independent
 ROM audit through credits.
 
+#### V7 Post-Kraid Hi-Jump — West Ocean & Phantoon Reactive Advance (2026-11-22)
+
+**Baseline distinction (from commit `6a91d19f`):**
+- **`agy` post-Kraid Hi-Jump frontier (`v7_post_kraid_hj_probe5_clean`):** Kraid-first + post-Kraid Hi-Jump (`v7_early_supers.json`), power-on verified through **row 139** (`0xCD13` Phantoon entry) in **`126,139f`** (`-4,614f` / `-76.90s` ahead of stock V7), `E=54/399, M=8/20, S=0/5, PB=1/5, items=0x3105, beams=0x1007`. Blocked at row 140 because static `override:phantoon_defeat_exit.npz` died at `f=1570` on RNG divergence.
+- **Stock V7 (`master_tape_grapple_skip_v7_row204_clean`):** Hi-Jump before Kraid, enters Phantoon at `130,753f` (`E=72, M=2`), clears via static `phantoon_defeat_exit.npz` (`9,798f`) to `0xCC6F` at `140,551f` (`E=62, M=8`), reaches Attic entry `0xCA52` at `144,202f` (`E=62`), verified through row 204 Botwoon (`177,723f`).
+- **Big Climb (`bd3150a8`, read-only reference — not merged):** 772f Climb ascent (`28,100f` vs `29,698f` at row 30, `-1,598f`), kept as a separate future opening integration reference.
+
+**New reactive RAM-driven Skills registered in `splice/route_policy.py` and wired into `policies/route_profiles/v7_early_supers.json` (`restores=0`):**
+
+| Row | Skill ID | Module | Frames | Delta vs Stock V7 | Delta vs `probe5` / V5 | Verified Natural Robustness |
+|---:|---|---|---:|---:|---:|---|
+| 136 | `wrecked_ship.west_ocean_late_spark` | `routes/kpdr/wrecked_ship/west_ocean.py` | **634f** | `+21f`, **`+11 HP` vs Hermes / `+31 HP` vs stock spark cost** (`105` vs `136` HP) | `+21f`, **`+31 HP`** (`E=85` vs `54`) | **6/6** entry delays (`0,1,2,5,10,20`) + `play_moat_cross` chain (`628f`, 105 HP cost) |
+| 140 | `wrecked_ship.phantoon_clean` | `combat/phantoon.py` + `routes/kpdr/wrecked_ship/phantoon_fight.py` | **6,340f** | **`-3,458f` (`-57.63s`)**, **`+13 HP`** exit (`75` vs `62`), `-3 M` (`5` vs `8`) | **`-4,804f` (`-80.07s`) vs V5** (`11,144f`); unblocks `probe5` row 140 | **8/10** entry delays (`0,1,3,4,5,7,15,20`) on `E=85` natural entry |
+
+**Power-on proofs & independent zero-harness audits (0 state loads, 0 RAM writes, 0 deaths, vanilla ROM `da957f0d...`):**
+- **Row 140 (Phantoon exit `0xCC6F`, `(1240,139)`):** `recordings/speed_benchmarks/v7_post_kraid_hj_phantoon_clean.{json,npz}` — **`132,502f`** (`-8,049f` / **`-2:14.15`** ahead of stock V7's `140,551f`), `E=75/399 (+13 HP), M=5/20, S=0/5, PB=1/5`, audit SHA-256 `610b55c8d4ee5fc3...` (`PASS`).
+- **Row 142 (Attic entry `0xCA52`, `(1153,184)`):** `recordings/speed_benchmarks/v7_post_kraid_hj_row142_clean.{json,npz}` — **`136,165f`** (`-8,037f` / **`-2:13.95`** ahead of stock V7's `144,202f`), `E=75/399 (+13 HP), M=5/20, S=0/5, PB=1/5`, `policy_coverage` (`button_diff`): **controller 44.0%** (`59,851f`, up from `42.4%`), `searched_buttons 32.8%`, `human_verbatim 23.2%`; audit SHA-256 `81e4e42bec5c6eaf...` (`PASS`), `splice chain --replay` (`all_planned_crossings_match: true`, `transition_timeline_matches: true`).
+
+**Next frontier & ranked reactive Skill conversions:**
+1. **Row 143 (`Attic`, `0xCA52 -> 0x93FE`, current frontier blocker):** static `attic_west_ocean.npz` dies (`E=0`, 3/21 kills) under new RNG; existing `play_attic_to_west_ocean` clears in `1,956f` (`-85f`) but spends our only Power Bomb (`PB: 1→0`) and exits at `E=43` (too low for Bowling Alley's ~90 HP spike cost) with grounded entry that misses `r144` West Ocean tape momentum. Convert row 143 to a beam-only Attic clear + drop-sweep Skill exiting `E>=150, PB=1`, then carry `r144–148` (Gravity Suit) and `r152–205`.
+2. **Row 135 (`The Moat`, `0x95FF -> 0x93FE`, `2,395f`, `-87 HP`, `runway-detour`):** high energy loss & time; reactive short-charge Moat crossing can save `~1,500–1,800f` and enter West Ocean healthier (`E>220`).
+3. **Row 109–110 (`Frog Speedway`, `0xB106 -> 0xA7DE`, `2,377f`, `override:frog_farm_business.npz`):** replace fragile static Beetom farm override with reactive farm/exit Skill.
+4. **Row 142 (`WS Main Shaft Ascent`, `0xCAF6 -> 0xCA52`, `2,235f`, `override:ws_ascent_rejoin.npz`):** replace static override with reactive `ws_main_climb.py` ascent (`~300–500f` upside).
+5. **Row 102 (`Double Chamber`, `0xADAD -> 0xADDE`, `1,970f`, `-90 HP`, `tape+idle:0`)** and **Row 134 (`Crateria Kihunter/Wavers`, `1,675f`, `-40 HP`, `override:waver_supers.npz`)**: largest remaining mid-route HP losses and static overrides.
+6. **Row 26–29 (`Climb` + `Parlor`, `~3,800f`):** port the read-only `bd3150a8` 772f Big Climb Skill (`-1,598f` through row 30) once post-Gravity frontier stabilizes.
+
 #### V7 No-Hi-Jump Rebuild — Handoff Snapshot (2026-11-21)
 
 **Current status:** Rebuilding V7 cleanly with **Kraid first, no Spore Spawn, and no Hi-Jump Boots** (never collected) using restore-free RAM-driven Skills registered in `splice/route_policy.py`.

@@ -24,8 +24,17 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Any
 
-from super_metroid.combat.primitives import ensure_weapon, settle_standing
-from super_metroid.ram import GameplayPhase, SuperMetroidState
+from super_metroid.combat.primitives import (
+    ADDR_PROJ_ID,
+    ADDR_PROJ_ILIST,
+    ADDR_PROJ_X,
+    ADDR_PROJ_Y,
+    N_ENEMY_PROJECTILES,
+    PICKUP_PROJ_ID,
+    ensure_weapon,
+    settle_standing,
+)
+from super_metroid.ram import GameplayPhase, SuperMetroidState, read_bank7e_wram
 from super_metroid.routes.controller_common import is_morph, unmorph
 from super_metroid.routes.runtime import ControllerSession, hold
 
@@ -380,12 +389,480 @@ def _go_to_seat(session: ControllerSession, strategy: PhantoonStrategy) -> None:
             pass
 
 
+def _boss_bit_set(session: ControllerSession) -> bool:
+    """True when Wrecked Ship ``$7E:D82B`` bit 0 (Phantoon) is set."""
+    env = getattr(session, "env", None)
+    if env is not None:
+        try:
+            ram = read_bank7e_wram(env)
+            return bool(int(ram[ADDR_WS_BOSS_BITS]) & PHANTOON_BOSS_BIT)
+        except Exception:
+            pass
+    bits = getattr(session.state, "boss_bits", ())
+    return len(bits) > 3 and bool(int(bits[3]) & PHANTOON_BOSS_BIT)
+
+
+# ---------------------------------------------------------------------------
+# Clean reactive Phantoon fight (right-wall curtain + short-beam dash + drops)
+# ---------------------------------------------------------------------------
+
+CLEAN_RIGHT_WALL_X = 216
+CLEAN_RIGHT_WALL_ANCHOR = 217
+PHANTOON_IGNORED_PROJ_ID = 0xF345
+QUIET_PRECHARGE_FUNCS: frozenset[int] = frozenset(
+    {0xD6B9, 0xD6D4, 0xD72D, FUNC_RAIN_MOVE, FUNC_RAIN_HIDE, FUNC_RAIN_NEXT}
+)
+
+
+@dataclass(frozen=True)
+class CleanPhantoonConfig:
+    """Tuning parameters for the Clean reactive Phantoon fight."""
+
+    dash_chg: int = 44
+    dash_max_adx: int = 150
+    dash_min_hp: int = 45
+    missile_reserve: int = 2
+    tap_mod: int = 4
+    hold_charge_threshold: int = 50
+    grab_max_dx: int = 52
+    grab_flame_y: int = 115
+    short_beam_range: int = 90
+    max_fight_frames: int = 16_000
+    boss_bit_grace_frames: int = 1_500
+
+
+@dataclass(frozen=True)
+class PhantoonCleanResult:
+    """Outcome summary of :func:`play_phantoon_clean_fight`."""
+
+    outcome: str
+    frames: int
+    kill_frame: int | None
+    health: int
+    missiles: int
+    super_missiles: int
+    power_bombs: int
+    hits_landed: int
+    damage_taken_events: int
+    heal_events: int
+
+
+def read_phantoon_projectiles(
+    env: Any,
+) -> tuple[tuple[tuple[int, int, int], ...], tuple[tuple[int, int, int], ...]]:
+    """Split live enemy projectiles into ``(flames, pickups)`` from WRAM.
+
+    Pickups use projectile header ``0xF337`` (``PICKUP_PROJ_ID``); separating
+    them from active Phantoon flames (``0x9C29``, ``0x9C37``) prevents treating
+    health/missile drops as hazards.
+    """
+    ram = _ram(env)
+    need = ADDR_PROJ_ILIST + N_ENEMY_PROJECTILES * 2
+    if ram is None or len(ram) < need:
+        return (), ()
+    flames: list[tuple[int, int, int]] = []
+    pickups: list[tuple[int, int, int]] = []
+    for slot in range(N_ENEMY_PROJECTILES):
+        pid = _u16(ram, ADDR_PROJ_ID + slot * 2)
+        if not pid or pid == PHANTOON_IGNORED_PROJ_ID:
+            continue
+        px = _u16(ram, ADDR_PROJ_X + slot * 2)
+        py = _u16(ram, ADDR_PROJ_Y + slot * 2)
+        if pid == PICKUP_PROJ_ID:
+            ilist = _u16(ram, ADDR_PROJ_ILIST + slot * 2)
+            pickups.append((ilist, px, py))
+        else:
+            flames.append((pid, px, py))
+    return tuple(flames), tuple(pickups)
+
+
+def clean_phantoon_step_action(
+    state: SuperMetroidState,
+    *,
+    func: int,
+    func_vuln: bool,
+    charge: int,
+    eye_x: int,
+    eye_y: int,
+    flames: tuple[tuple[int, int, int], ...],
+    pickups: tuple[tuple[int, int, int], ...],
+    fight_frame: int,
+    last_shot_frame: int,
+    a_prev: bool,
+    config: CleanPhantoonConfig | None = None,
+) -> tuple[tuple[str, ...], str, bool]:
+    """Pure one-frame reactive decision for the Clean Phantoon fight.
+
+    Returns ``(buttons, reason, fired_ammo_shot)``. Designed for No-Long-Beam
+    Charge+Wave+Ice+Spazer + Missiles/Supers with zero state loads or assist.
+    """
+    cfg = config or CleanPhantoonConfig()
+    tap_fire = (fight_frame % cfg.tap_mod) < 2
+    sx = int(state.samus_x)
+    sy = int(state.samus_y)
+    sel = int(state.selected_item)
+    ehp = int(state.enemy0_hp)
+    ex0 = int(state.enemy0_x)
+    ey0 = int(state.enemy0_y)
+    vdir = int(state.vertical_direction)
+
+    # Death explosion: keep UP+X curtain up until $D82B bit 0 sets so lingering
+    # flames cannot kill Samus post-kill, and leave Beam selected for exit.
+    if ehp == 0:
+        if sel != WEAPON_BEAM:
+            return ("Y",), "phan_clean_death_cancel", False
+        if flames:
+            return (("UP", "X") if tap_fire else ("UP",)), "phan_clean_death_curtain", False
+        return (), "phan_clean_death_wait", False
+
+    if not func_vuln and sel != WEAPON_BEAM:
+        return ("Y",), "phan_clean_cancel_beam", False
+
+    # === VULNERABLE OPEN-EYE WINDOW ===
+    if func_vuln:
+        tx_eye = int(eye_x) or ex0
+        ty_eye = int(eye_y) or ey0
+        adx = abs(tx_eye - sx)
+        gun_y = sy - 20
+
+        want_super = ehp <= 600 and int(state.super_missiles) > 0
+        use_charged = (not want_super) and sel == WEAPON_BEAM and charge >= CHARGE_FULL
+        use_msl = (
+            (not want_super)
+            and (not use_charged)
+            and (
+                int(state.missiles) > cfg.missile_reserve
+                or (ehp <= 400 and int(state.missiles) > 0)
+            )
+        )
+
+        # Without Long Beam, Charge+Wave+Ice+Spazer dissipates past ~90 px.
+        # Safely dash into short-beam range only when floor and boss body clear.
+        if (
+            (not want_super)
+            and (not use_msl)
+            and sel == WEAPON_BEAM
+            and charge >= cfg.dash_chg
+            and 74 < adx <= cfg.dash_max_adx
+            and int(state.health) >= cfg.dash_min_hp
+        ):
+            tx = max(38, min(218, tx_eye + 62 if sx > tx_eye else tx_eye - 62))
+            lo, hi = min(sx, tx), max(sx, tx)
+            path_blocked = any(lo - 14 <= fx <= hi + 14 and fy > 136 for _, fx, fy in flames)
+            body_blocked = ty_eye > 115 and lo - 22 <= tx_eye <= hi + 22
+            if not path_blocked and not body_blocked:
+                direction = "RIGHT" if tx > sx else "LEFT"
+                return (direction, "B", "X"), "phan_clean_dash_range", False
+
+        if use_msl or want_super or charge < cfg.dash_chg:
+            if sx < CLEAN_RIGHT_WALL_X:
+                if sel != WEAPON_BEAM and not use_msl and not want_super:
+                    return ("Y",), "phan_clean_vuln_cancel", False
+                btns = ("RIGHT", "B", "X") if (sel == WEAPON_BEAM and charge >= 15) else ("RIGHT", "B")
+                return btns, "phan_clean_vuln_wall", False
+
+        if adx < 42:
+            if want_super:
+                if sel != WEAPON_SUPERS:
+                    return (("UP", "SELECT") if fight_frame % 2 == 0 else ("UP",)), "phan_clean_up_sel_super", False
+                if fight_frame - last_shot_frame >= 11:
+                    return ("UP", "X"), "phan_clean_up_super", True
+                return ("UP",), "phan_clean_up_super_wait", False
+            if use_charged:
+                return ("UP",), "phan_clean_up_release", False
+            if use_msl:
+                if sel != WEAPON_MISSILES:
+                    return (("UP", "SELECT") if fight_frame % 2 == 0 else ("UP",)), "phan_clean_up_sel_msl", False
+                if fight_frame - last_shot_frame >= 10:
+                    return ("UP", "X"), "phan_clean_up_msl", True
+                return ("UP",), "phan_clean_up_msl_wait", False
+            if sel != WEAPON_BEAM:
+                return ("Y",), "phan_clean_up_cancel", False
+            return ("UP", "X"), "phan_clean_up_charge", False
+
+        want_face = 8 if tx_eye > sx else 4
+        if int(state.facing) != want_face:
+            turn = "RIGHT" if want_face == 8 else "LEFT"
+            btns = (turn, "X") if (sel == WEAPON_BEAM and charge >= 15) else (turn,)
+            return btns, "phan_clean_face_eye", False
+
+        if ty_eye < 82 and adx < 120:
+            aim_r = True
+            target_gun_y = ty_eye + adx
+            aligned = abs(gun_y - target_gun_y) <= 18
+        else:
+            aim_r = False
+            target_gun_y = ty_eye
+            aligned = abs(gun_y - ty_eye) <= 16
+
+        if (not want_super) and (not use_charged) and (not use_msl):
+            if sel != WEAPON_BEAM:
+                return ("Y",), "phan_clean_chg_cancel", False
+            if charge < 52:
+                flame_vc = any(abs(fx - sx) < 26 and fy > 130 for _, fx, fy in flames)
+                if flame_vc and charge < 25:
+                    return (("UP", "X") if tap_fire else ("UP",)), "phan_clean_chg_guard", False
+                return ("X",), "phan_clean_chg_hold", False
+            grounded = sy >= 186 and vdir == 0
+            need_jump = (gun_y > target_gun_y + 4) and ((grounded and not a_prev) or vdir == 1)
+            btns_l = ["X"]
+            if need_jump:
+                btns_l.append("A")
+            if aim_r:
+                btns_l.append("R")
+            return tuple(btns_l), "phan_clean_chg_prehop", False
+
+        flame_over_head = any(abs(fx - sx) < 26 and 120 < fy < 185 for _, fx, fy in flames)
+        if flame_over_head and sy >= 186 and not use_charged:
+            if sel == WEAPON_BEAM and tap_fire:
+                return ("UP", "X"), "phan_clean_head_guard", False
+            return (), "phan_clean_head_wait", False
+
+        grounded = sy >= 186 and vdir == 0
+        need_jump = (gun_y > target_gun_y + 4) and ((grounded and not a_prev) or vdir == 1)
+        btns_l = []
+        if need_jump:
+            btns_l.append("A")
+        if aim_r:
+            btns_l.append("R")
+
+        if want_super:
+            if sel != WEAPON_SUPERS:
+                if fight_frame % 2 == 0:
+                    btns_l.append("SELECT")
+                return tuple(btns_l), "phan_clean_sel_super", False
+            if aligned and fight_frame - last_shot_frame >= 11:
+                btns_l.append("X")
+                return tuple(btns_l), "phan_clean_fire_super", True
+            return tuple(btns_l), "phan_clean_aim_super", False
+
+        if use_charged:
+            in_range = adx <= cfg.short_beam_range
+            lo_x, hi_x = min(sx, tx_eye), max(sx, tx_eye)
+            flame_blocking = any(
+                lo_x + 8 < fx < hi_x - 8 and abs(fy - (sy - 16)) < 22
+                for _, fx, fy in flames
+            )
+            if aligned and in_range and not flame_blocking:
+                return tuple(btns_l), "phan_clean_release_charged", False
+            btns_l.append("X")
+            return tuple(btns_l), "phan_clean_hold_charged", False
+
+        if sel != WEAPON_MISSILES:
+            if fight_frame % 2 == 0:
+                btns_l.append("SELECT")
+            return tuple(btns_l), "phan_clean_sel_msl", False
+        if aligned and fight_frame - last_shot_frame >= 10:
+            btns_l.append("X")
+            return tuple(btns_l), "phan_clean_fire_msl", True
+        return tuple(btns_l), "phan_clean_aim_msl", False
+
+    # === EYE CLOSED: SAFE DROP HARVEST + PINNED RIGHT-WALL DEFENSE ===
+    if pickups and sy >= 186:
+        cand = [p for p in pickups if abs(p[1] - CLEAN_RIGHT_WALL_ANCHOR) <= cfg.grab_max_dx and p[2] >= 165]
+        if cand:
+            px_t = min(cand, key=lambda p: abs(p[1] - sx))[1]
+            lo, hi = min(sx, px_t), max(sx, px_t)
+            path_flames = any(lo - 22 <= fx <= hi + 22 and fy > cfg.grab_flame_y for _, fx, fy in flames)
+            body_danger = ey0 > 120 and lo - 28 <= ex0 <= hi + 28
+            if not path_flames and not body_danger and abs(px_t - sx) > 5:
+                direction = "RIGHT" if px_t > sx else "LEFT"
+                btns = (direction, "B", "X") if charge >= 15 else (direction, "B")
+                return btns, "phan_clean_grab_drop", False
+
+    if sx < CLEAN_RIGHT_WALL_X:
+        ahead = any(sx < fx <= sx + 34 and fy >= 152 for _, fx, fy in flames)
+        over = any(abs(fx - sx) < 22 and 115 < fy < 180 for _, fx, fy in flames)
+        if over and charge < 40:
+            return (("UP", "X") if tap_fire else ("UP",)), "phan_clean_retreat_up", False
+        if ahead and charge < 40:
+            return (("RIGHT", "X") if tap_fire else ("RIGHT",)), "phan_clean_retreat_shot", False
+        btns = ("RIGHT", "B", "X") if charge >= 15 else ("RIGHT", "B")
+        return btns, "phan_clean_retreat_wall", False
+
+    if int(state.facing) != 4:
+        btns = ("LEFT", "X") if charge >= 15 else ("LEFT",)
+        return btns, "phan_clean_wall_face", False
+
+    flame_overhead = any(abs(fx - sx) < 30 and 50 < fy < 170 for _, fx, fy in flames)
+    flame_low_side = any(18 <= abs(fx - sx) <= 58 and fy >= 156 for _, fx, fy in flames)
+    flame_near = any(abs(fx - sx) < 56 and fy > 50 for _, fx, fy in flames)
+    flame_danger = any(abs(fx - sx) < 34 and fy > 105 for _, fx, fy in flames)
+    rain_quiet = func in QUIET_PRECHARGE_FUNCS
+
+    if flame_low_side and not flame_overhead and charge < 50:
+        return (("X",) if tap_fire else ()), "phan_clean_clear_low", False
+    if (not flame_near) or (
+        (not flame_danger)
+        and (charge >= cfg.hold_charge_threshold or (rain_quiet and not flame_overhead))
+    ):
+        return ("UP", "X"), "phan_clean_precharge", False
+    return (("UP", "X") if tap_fire else ("UP",)), "phan_clean_curtain", False
+
+
+def play_phantoon_clean_fight(
+    session: ControllerSession,
+    *,
+    config: CleanPhantoonConfig | None = None,
+) -> PhantoonCleanResult:
+    """Clean reactive Phantoon fight (zero state loads, zero assist).
+
+    Holds the right wall with an ``UP+X`` flame curtain and low-flame horizontal
+    clearing, harvests safe nearby ``0xF337`` drops, safely dashes into short-
+    beam range (no Long Beam) for 300-dmg charged shots while checking flame
+    line-of-sight, mixes 100-dmg Missiles (with reserve) and <=600 HP Super
+    finishers, and keeps the curtain active through the death explosion until
+    Wrecked Ship boss bit ``$7E:D82B & 1`` is set.
+    """
+    cfg = config or CleanPhantoonConfig()
+    env = getattr(session, "env", None)
+    st0 = session.state
+    last_hp = int(st0.health)
+    last_ehp = int(st0.enemy0_hp)
+    hits = 0
+    dmgs = 0
+    heals = 0
+    last_shot_frame = -99
+    a_prev = False
+    kill_frame: int | None = None
+    death_frames = 0
+
+    for fight_frame in range(cfg.max_fight_frames):
+        st = session.state
+        if int(st.room_id) != ROOM_PHANTOON:
+            return PhantoonCleanResult(
+                outcome="left_room",
+                frames=fight_frame,
+                kill_frame=kill_frame,
+                health=int(st.health),
+                missiles=int(st.missiles),
+                super_missiles=int(st.super_missiles),
+                power_bombs=int(st.power_bombs),
+                hits_landed=hits,
+                damage_taken_events=dmgs,
+                heal_events=heals,
+            )
+        if _dead(session):
+            return PhantoonCleanResult(
+                outcome="samus_died",
+                frames=fight_frame,
+                kill_frame=kill_frame,
+                health=0,
+                missiles=int(st.missiles),
+                super_missiles=int(st.super_missiles),
+                power_bombs=int(st.power_bombs),
+                hits_landed=hits,
+                damage_taken_events=dmgs,
+                heal_events=heals,
+            )
+
+        if int(st.door_transition) != 0 or int(st.game_state) != 8:
+            a_prev = False
+            hold(session, 1, reason="phan_clean_door_settle")
+            continue
+
+        if is_morph(int(st.pose)):
+            a_prev = False
+            try:
+                unmorph(session)
+            except Exception:
+                hold(session, 1, reason="phan_clean_unmorph_idle")
+            continue
+
+        if int(st.health) != last_hp:
+            if int(st.health) < last_hp:
+                dmgs += 1
+            else:
+                heals += 1
+            last_hp = int(st.health)
+        if int(st.enemy0_hp) != last_ehp:
+            if int(st.enemy0_hp) < last_ehp:
+                hits += 1
+            last_ehp = int(st.enemy0_hp)
+
+        if int(st.enemy0_hp) == 0:
+            if kill_frame is None:
+                kill_frame = fight_frame
+            if _boss_bit_set(session):
+                return PhantoonCleanResult(
+                    outcome="phantoon_defeated",
+                    frames=fight_frame,
+                    kill_frame=kill_frame,
+                    health=int(st.health),
+                    missiles=int(st.missiles),
+                    super_missiles=int(st.super_missiles),
+                    power_bombs=int(st.power_bombs),
+                    hits_landed=hits,
+                    damage_taken_events=dmgs,
+                    heal_events=heals,
+                )
+            death_frames += 1
+            if death_frames > cfg.boss_bit_grace_frames:
+                return PhantoonCleanResult(
+                    outcome="boss_bit_timeout",
+                    frames=fight_frame,
+                    kill_frame=kill_frame,
+                    health=int(st.health),
+                    missiles=int(st.missiles),
+                    super_missiles=int(st.super_missiles),
+                    power_bombs=int(st.power_bombs),
+                    hits_landed=hits,
+                    damage_taken_events=dmgs,
+                    heal_events=heals,
+                )
+
+        extra = enemy_extra(env) if env is not None else {}
+        fn = int(str(extra.get("func", "0x0")), 16) if extra else 0
+        fv = bool(extra.get("func_vuln", False)) if extra else eye_open(st)
+        chg = int(extra.get("charge", 0)) if extra else 0
+        ex_x = int(extra.get("eye_x", 0)) if extra else int(st.enemy0_x)
+        ex_y = int(extra.get("eye_y", 0)) if extra else int(st.enemy0_y)
+        flames, pickups = read_phantoon_projectiles(env)
+
+        btns, reason, fired_ammo = clean_phantoon_step_action(
+            st,
+            func=fn,
+            func_vuln=fv,
+            charge=chg,
+            eye_x=ex_x,
+            eye_y=ex_y,
+            flames=flames,
+            pickups=pickups,
+            fight_frame=fight_frame,
+            last_shot_frame=last_shot_frame,
+            a_prev=a_prev,
+            config=cfg,
+        )
+        if fired_ammo:
+            last_shot_frame = fight_frame
+        a_prev = "A" in btns
+        hold(session, 1, *btns, reason=reason)
+
+    st = session.state
+    return PhantoonCleanResult(
+        outcome="timeout",
+        frames=cfg.max_fight_frames,
+        kill_frame=kill_frame,
+        health=int(st.health),
+        missiles=int(st.missiles),
+        super_missiles=int(st.super_missiles),
+        power_bombs=int(st.power_bombs),
+        hits_landed=hits,
+        damage_taken_events=dmgs,
+        heal_events=heals,
+    )
+
+
 __all__ = [
     "CHARGE_FULL",
+    "CLEAN_RIGHT_WALL_ANCHOR",
+    "CLEAN_RIGHT_WALL_X",
     "FLOOR_Y_MAX",
     "FLOOR_Y_MIN",
     "ADDR_WS_BOSS_BITS",
     "PHANTOON_BOSS_BIT",
+    "PHANTOON_IGNORED_PROJ_ID",
+    "QUIET_PRECHARGE_FUNCS",
     "ROOM_PHANTOON",
     "SEAT_X",
     "SEAT_X_MAX",
@@ -394,15 +871,20 @@ __all__ = [
     "WEAPON_BEAM",
     "WEAPON_MISSILES",
     "WEAPON_SUPERS",
+    "CleanPhantoonConfig",
+    "PhantoonCleanResult",
     "PhantoonStrategy",
     "charge_window_ok",
+    "clean_phantoon_step_action",
     "enemy_extra",
     "eye_ilist_open",
     "eye_open",
     "func_vulnerable",
+    "play_phantoon_clean_fight",
     "rain_charge_ok",
     "rain_phase",
     "rain_vulnerable",
+    "read_phantoon_projectiles",
     "right_park",
     "seated",
 ]

@@ -203,3 +203,201 @@ def test_require_phantoon_defeated_after_hook() -> None:
     require_phantoon_defeated(ok, [], None)
     with pytest.raises(RuntimeError, match=r"\$D82B"):
         require_phantoon_defeated(_Session(_state()), [], None)
+
+
+def test_read_phantoon_projectiles_separates_pickups_from_flames() -> None:
+    from super_metroid.combat.phantoon import read_phantoon_projectiles
+    from super_metroid.combat.primitives import (
+        ADDR_PROJ_ID,
+        ADDR_PROJ_ILIST,
+        ADDR_PROJ_X,
+        ADDR_PROJ_Y,
+        ILIST_BIG_ENERGY,
+        PICKUP_PROJ_ID,
+    )
+
+    ram = np.zeros(0x2000, dtype=np.uint8)
+
+    def _put(slot: int, pid: int, x: int, y: int, ilist: int = 0) -> None:
+        for base, val in (
+            (ADDR_PROJ_ID, pid),
+            (ADDR_PROJ_X, x),
+            (ADDR_PROJ_Y, y),
+            (ADDR_PROJ_ILIST, ilist),
+        ):
+            ram[base + slot * 2] = val & 0xFF
+            ram[base + slot * 2 + 1] = (val >> 8) & 0xFF
+
+    _put(0, 0x9C29, 180, 140)
+    _put(1, PICKUP_PROJ_ID, 192, 186, ILIST_BIG_ENERGY)
+    _put(2, 0xF345, 100, 100)  # ignored helper projectile
+
+    class _Env:
+        def get_ram(self):
+            return ram
+
+    flames, pickups = read_phantoon_projectiles(_Env())
+    assert flames == ((0x9C29, 180, 140),)
+    assert pickups == ((ILIST_BIG_ENERGY, 192, 186),)
+
+
+def test_clean_phantoon_step_action_reactive_predicates() -> None:
+    from super_metroid.combat.phantoon import (
+        WEAPON_BEAM,
+        WEAPON_SUPERS,
+        clean_phantoon_step_action,
+    )
+
+    # 1. Death-animation curtain keeps UP+X active when flames linger & cancels non-beam.
+    btns, reason, fired = clean_phantoon_step_action(
+        _state(enemy0_hp=0, selected_item=WEAPON_BEAM, samus_x=217, samus_y=187),
+        func=0,
+        func_vuln=False,
+        charge=0,
+        eye_x=120,
+        eye_y=100,
+        flames=((0x9C29, 210, 120),),
+        pickups=(),
+        fight_frame=0,
+        last_shot_frame=-99,
+        a_prev=False,
+    )
+    assert btns == ("UP", "X")
+    assert reason == "phan_clean_death_curtain"
+    assert not fired
+
+    # 2. Eye closed: low floor-skimming flame triggers horizontal clear when overhead is clear.
+    btns, reason, _ = clean_phantoon_step_action(
+        _state(selected_item=WEAPON_BEAM, samus_x=217, samus_y=187, facing=4),
+        func=0xD5E7,
+        func_vuln=False,
+        charge=0,
+        eye_x=120,
+        eye_y=100,
+        flames=((0x9C29, 188, 178),),
+        pickups=(),
+        fight_frame=0,
+        last_shot_frame=-99,
+        a_prev=False,
+    )
+    assert btns == ("X",)
+    assert reason == "phan_clean_clear_low"
+
+    # 3. Eye closed: nearby pickup is harvested when floor path is clear.
+    btns, reason, _ = clean_phantoon_step_action(
+        _state(selected_item=WEAPON_BEAM, samus_x=217, samus_y=187, facing=4, enemy0_y=80),
+        func=0xD5E7,
+        func_vuln=False,
+        charge=0,
+        eye_x=120,
+        eye_y=80,
+        flames=(),
+        pickups=((0xEDA3, 192, 184),),
+        fight_frame=0,
+        last_shot_frame=-99,
+        a_prev=False,
+    )
+    assert btns == ("LEFT", "B")
+    assert reason == "phan_clean_grab_drop"
+
+    # 4a. Open eye: far eye (> 74 px) with clear floor triggers safe short-beam dash.
+    btns_dash, reason_dash, _ = clean_phantoon_step_action(
+        _state(selected_item=WEAPON_BEAM, samus_x=217, samus_y=187, facing=4, missiles=2),
+        func=0xD60D,
+        func_vuln=True,
+        charge=60,
+        eye_x=120,
+        eye_y=100,
+        flames=(),
+        pickups=(),
+        fight_frame=10,
+        last_shot_frame=-99,
+        a_prev=False,
+    )
+    assert btns_dash == ("LEFT", "B", "X")
+    assert reason_dash == "phan_clean_dash_range"
+
+    # 4b. Open eye: charged shot in range holds X when a flame blocks horizontal LOS, releases when clear.
+    btns_blk, reason_blk, _ = clean_phantoon_step_action(
+        _state(selected_item=WEAPON_BEAM, samus_x=217, samus_y=130, facing=4, missiles=2),
+        func=0xD60D,
+        func_vuln=True,
+        charge=60,
+        eye_x=150,
+        eye_y=110,
+        flames=((0x9C29, 180, 114),),
+        pickups=(),
+        fight_frame=10,
+        last_shot_frame=-99,
+        a_prev=False,
+    )
+    assert "X" in btns_blk
+    assert reason_blk == "phan_clean_hold_charged"
+
+    btns_rel, reason_rel, _ = clean_phantoon_step_action(
+        _state(selected_item=WEAPON_BEAM, samus_x=217, samus_y=130, facing=4, missiles=2),
+        func=0xD60D,
+        func_vuln=True,
+        charge=60,
+        eye_x=150,
+        eye_y=110,
+        flames=(),
+        pickups=(),
+        fight_frame=10,
+        last_shot_frame=-99,
+        a_prev=False,
+    )
+    assert "X" not in btns_rel
+    assert reason_rel == "phan_clean_release_charged"
+
+    # 5. Open eye: Super finisher only fires at <= 600 HP (never enrages above 600).
+    btns_sup, reason_sup, fired_sup = clean_phantoon_step_action(
+        _state(
+            selected_item=WEAPON_SUPERS,
+            samus_x=217,
+            samus_y=130,
+            facing=4,
+            enemy0_hp=600,
+            super_missiles=2,
+            missiles=5,
+        ),
+        func=0xD60D,
+        func_vuln=True,
+        charge=0,
+        eye_x=140,
+        eye_y=110,
+        flames=(),
+        pickups=(),
+        fight_frame=20,
+        last_shot_frame=-99,
+        a_prev=False,
+    )
+    assert "X" in btns_sup
+    assert reason_sup == "phan_clean_fire_super"
+    assert fired_sup
+
+    # 6. Retreat guard shoots a floor flame directly ahead instead of walking into it.
+    btns_rg, reason_rg, _ = clean_phantoon_step_action(
+        _state(selected_item=WEAPON_BEAM, samus_x=160, samus_y=187, facing=8),
+        func=0xD5E7,
+        func_vuln=False,
+        charge=10,
+        eye_x=100,
+        eye_y=80,
+        flames=((0x9C29, 188, 175),),
+        pickups=(),
+        fight_frame=0,
+        last_shot_frame=-99,
+        a_prev=False,
+    )
+    assert btns_rg == ("RIGHT", "X")
+    assert reason_rg == "phan_clean_retreat_shot"
+
+
+def test_play_phantoon_clean_fight_and_exit_guards() -> None:
+    from super_metroid.routes.kpdr.wrecked_ship.phantoon_fight import (
+        play_phantoon_clean_fight_and_exit,
+    )
+
+    with pytest.raises(RuntimeError, match="phantoon_clean_fight_and_exit"):
+        play_phantoon_clean_fight_and_exit(_Session(_state(room_id=0xCA08)))

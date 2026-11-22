@@ -23,6 +23,7 @@ __all__ = [
     "ADDR_WS_BOSS_BITS",
     "PHANTOON_BOSS_BIT",
     "phantoon_boss_bit_set",
+    "play_phantoon_clean_fight_and_exit",
     "play_phantoon_room_fight",
     "require_phantoon_defeated",
 ]
@@ -78,3 +79,30 @@ def play_phantoon_room_fight(session: ControllerSession) -> SuperMetroidState:
             f"{session.state}"
         )
     return session.state
+
+
+def play_phantoon_clean_fight_and_exit(
+    session: ControllerSession,
+) -> SuperMetroidState:
+    """Clean reactive Phantoon fight + loot sweep + left-door exit to ``0xCC6F``.
+
+    Designed for the V7 Early Supers route (Charge+Wave+Ice+Spazer, no Long
+    Beam, zero assist, zero state loads). Defeats Phantoon via
+    :func:`super_metroid.combat.phantoon.play_phantoon_clean_fight`, verifies
+    Wrecked Ship boss bit ``$7E:D82B & 1``, then exits through the left door
+    to Wrecked Ship Basement via :func:`play_phantoon_loot_exit`.
+    """
+    from super_metroid.combat.phantoon import play_phantoon_clean_fight
+    from super_metroid.routes.kpdr.wrecked_ship.phantoon_leave import (
+        play_phantoon_loot_exit,
+    )
+
+    require_room(session, ROOM_PHANTOON, "phantoon_clean_fight_and_exit")
+    if not (phantoon_boss_bit_set(session) and int(session.state.enemy0_hp) == 0):
+        result = play_phantoon_clean_fight(session)
+        if result.outcome != "phantoon_defeated":
+            raise RuntimeError(
+                f"phantoon_clean_fight_and_exit: fight failed ({result.outcome}, "
+                f"frames={result.frames}, hits={result.hits_landed}): {session.state}"
+            )
+    return play_phantoon_loot_exit(session)

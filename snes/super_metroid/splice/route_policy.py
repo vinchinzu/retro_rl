@@ -247,6 +247,18 @@ SKILL_REGISTRY: dict[str, SkillEntry] = {
         func="play_west_ocean_over_ocean_spark",
         description="West Ocean over-ocean spark to Wrecked Ship",
     ),
+    "wrecked_ship.west_ocean_late_spark": SkillEntry(
+        skill_id="wrecked_ship.west_ocean_late_spark",
+        module="super_metroid.routes.kpdr.wrecked_ship.west_ocean",
+        func="play_west_ocean_late_spark",
+        description="West Ocean spin-carry late shinespark into Wrecked Ship Entrance (105 HP cost, saves 31 HP)",
+    ),
+    "wrecked_ship.phantoon_clean": SkillEntry(
+        skill_id="wrecked_ship.phantoon_clean",
+        module="super_metroid.routes.kpdr.wrecked_ship.phantoon_fight",
+        func="play_phantoon_clean_fight_and_exit",
+        description="Phantoon Clean reactive right-wall sniper + drop harvest + loot exit (0xCD13 -> 0xCC6F)",
+    ),
     "maridia.space_jump_room_exit": SkillEntry(
         skill_id="maridia.space_jump_room_exit",
         module="super_metroid.routes.kpdr.maridia.post_draygon",
