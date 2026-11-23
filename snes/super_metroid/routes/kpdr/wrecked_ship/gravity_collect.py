@@ -1,9 +1,11 @@
 """Post-Phantoon Attic→Gravity traversal + Gravity Suit collect.
 
-Attic uses the newer human Gravity take as choreography: one Power Bomb at
-the right entry, then a reactive aimed-beam sweep through every gray-door
-enemy before leaving left. Later transit hops use settled human bodies and
-stop on dest-room gs=8.
+Attic has two live clears. ``play_attic_to_west_ocean`` follows the human
+Gravity take: one Power Bomb at the right entry, then an aimed-beam sweep.
+``play_attic_beam_harvest`` keeps the Power Bomb: rapid uncharged
+Spazer+Wave+Ice shots from live enemy positions, a jump for every energy
+drop, and the Covern hazard boxes kept out of Samus's path. Later transit
+hops use settled human bodies and stop on dest-room gs=8.
 ``play_gravity_collect`` stops when ``GRAVITY_MASK`` is set (320f tape,
 collect+settle at 132f; the remaining 188f are morph idle).
 """
@@ -11,6 +13,7 @@ collect+settle at 132f; the remaining 188f are morph idle).
 from __future__ import annotations
 
 import json
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Sequence
 
@@ -19,7 +22,7 @@ import numpy as np
 from super_metroid.combat.enemies import Enemy, Intent, choose, list_enemies
 from super_metroid.paths import GAME_DIR, SCRATCH_STATE_DIR
 from super_metroid.plm import session_ram, snapshot_plms
-from super_metroid.ram import GRAVITY_MASK, SuperMetroidState
+from super_metroid.ram import FACING_RIGHT, GRAVITY_MASK, SuperMetroidState
 from super_metroid.routes.controller_common import (
     ensure_morph,
     hold,
@@ -107,8 +110,14 @@ BOWLING_RIDE_BOT_ID = 0xF0FF
 LAST_BOWLING_DROP: dict[str, object] | None = None
 
 __all__ = [
+    "ATTIC_HAZARDS",
     "ATTIC_HOP_BODY",
     "ATTIC_GUIDE_BODY",
+    "AtticBeamParams",
+    "attic_beam_action",
+    "attic_drops",
+    "attic_kill_targets",
+    "play_attic_beam_harvest",
     "BOWLING_DROP_JSON",
     "BOWLING_FLOOR_Y",
     "BOWLING_GRAVITY_SETTLE",
@@ -374,6 +383,344 @@ def play_attic_to_west_ocean(session: ControllerSession) -> SuperMetroidState:
         f"0x{int(state.room_id):04X} ({state.samus_x},{state.samus_y}) "
         f"kills={state.enemies_killed}/{state.num_enemies}"
     )
+
+
+# --- Attic beam clear + drop harvest (keeps the Power Bomb) -----------------
+#
+# Attic is 112x16 blocks: floor stand y=203, left door ledge x<64 (stand
+# y=139), floor pillars at the x spans below. Each Covern spot is a fixed
+# 32x16 contact box (two type-2 tiles) that beams cannot damage; Samus must
+# not stand in or arc through them. Drops are enemy projectiles 0xF345 (or
+# 0xF337) and live ~400f after a 30-40f explosion list.
+ATTIC_FLOOR_Y = 203
+ATTIC_LEDGE_X = 64
+ATTIC_PILLARS = ((288, 320), (640, 672), (1472, 1504))
+ATTIC_HAZARDS = (
+    (224, 88), (304, 184), (656, 184), (752, 104), (880, 216),
+    (1072, 136), (1232, 136), (1488, 184), (1584, 120),
+)
+ATTIC_KILL_IDS = frozenset({ATTIC_KIHUNTER_ID, ATTIC_ATOMIC_ID})
+DROP_PROJ_IDS = (0xF337, 0xF345)
+DROP_SPENT_ILIST = 0xECA7
+_GROUNDED_MOVEMENT = frozenset({0x00, 0x01, 0x05, 0x0E, 0x0F})
+# Standing beam spawns 5px above samus_y (7px in a jump).
+_GUN_ROW_FLOOR = 176
+
+
+@dataclass(frozen=True)
+class AtticBeamParams:
+    """Live-tuned seats and tolerances (searched over 16 entry delays)."""
+
+    seat_dx_low: int = 60
+    straight_tol: int = 19
+    diag_tol: int = 30
+    up_tol: int = 12
+    pickup_range: int = 157
+    danger_dx: int = 28
+    gun_dy: int = 5
+    right_first_x: int = 1201
+    jump_hold: int = 9
+    drop_hold: int = 29
+    pillar_dist: int = 20
+    pillar_run: int = 98
+    haz_rx: int = 20
+    air_margin: int = 26
+    air_gap: int = 40
+    rise_margin: int = 24
+    keep_away: int = 108
+    seat_clear: int = 27
+    up_seat_dy: int = 40
+    drop_enemy_gap: int = 13
+    min_seat_x: int = 72
+    max_seat_x: int = 1690
+    exit_ledge_x: int = 100
+    budget: int = 4_000
+
+
+@dataclass
+class _AtticBeamMemory:
+    t: int = 0
+    prev_x: int | None = None
+    prev_y: int | None = None
+    last_a: bool = False
+    blocked: int = 0
+    jump_hold: int = 0
+    long_jump: bool = False
+
+
+def attic_drops(session: ControllerSession) -> tuple[tuple[int, int], ...]:
+    """Live energy/ammo drop projectiles ``(x, y)`` (bank $86 table)."""
+    ram = session_ram(session)
+    if ram is None:
+        return ()
+
+    def u16(addr: int) -> int:
+        return int(ram[addr]) | (int(ram[addr + 1]) << 8)
+
+    out: list[tuple[int, int]] = []
+    for slot in range(18):
+        if u16(0x1997 + 2 * slot) not in DROP_PROJ_IDS:
+            continue
+        if u16(0x1B47 + 2 * slot) == DROP_SPENT_ILIST:
+            continue
+        x, y = u16(0x1A4B + 2 * slot), u16(0x1A93 + 2 * slot)
+        if x or y:
+            out.append((x, y))
+    return tuple(out)
+
+
+def attic_kill_targets(enemies: Sequence[Enemy]) -> tuple[Enemy, ...]:
+    """Kihunters and Atomics still alive inside the room (wings die with them)."""
+    return tuple(
+        e for e in enemies
+        if int(e.enemy_id) in ATTIC_KILL_IDS and int(e.hp) > 0
+        and 8 < int(e.x) < 1_780 and 16 < int(e.y) < 250
+    )
+
+
+def _attic_aim(
+    state: SuperMetroidState, enemy: Enemy, face: str, p: AtticBeamParams
+) -> tuple[str, ...] | None:
+    """Aim buttons whose shot crosses ``enemy`` when facing ``face``."""
+    sx, gy = int(state.samus_x), int(state.samus_y) - p.gun_dy
+    dx, dy = int(enemy.x) - sx, int(enemy.y) - gy
+    under = dy < -20 and abs(dx) <= p.up_tol + int(enemy.x_radius)
+    if (dx >= 0) != (face == "RIGHT") and abs(dx) > 8:
+        return ("UP",) if under else None
+    r = int(enemy.y_radius) // 2
+    if abs(dy) <= p.straight_tol + r:
+        return ()
+    if dy < 0 and abs(abs(dx) + dy) <= p.diag_tol + r:
+        return ("R",)
+    if dy > 0 and abs(abs(dx) - dy) <= p.diag_tol:
+        return ("L",)
+    return ("UP",) if under else None
+
+
+def _attic_target(state: SuperMetroidState, enemies: Sequence[Enemy], p: AtticBeamParams) -> Enemy:
+    """Floor threats first, then the east group, then sweep west."""
+    sx = int(state.samus_x)
+    close = [e for e in enemies if abs(int(e.x) - sx) < 110 and int(e.y) > 150]
+    if close:
+        return min(close, key=lambda e: abs(int(e.x) - sx))
+    east = [e for e in enemies if int(e.x) >= p.right_first_x]
+    if east:
+        return min(east, key=lambda e: abs(int(e.x) - sx))
+    return max(enemies, key=lambda e: int(e.x))
+
+
+def _floor_hazard_clear(x: int, clear: int) -> bool:
+    return all(not (hy >= _GUN_ROW_FLOOR and abs(x - hx) < clear) for hx, hy in ATTIC_HAZARDS)
+
+
+def _attic_seat(state: SuperMetroidState, enemy: Enemy, p: AtticBeamParams) -> int:
+    """Nearest floor x with a straight, diagonal, or UP line to ``enemy``."""
+    sx = int(state.samus_x)
+    tx, ty = int(enemy.x), int(enemy.y)
+    dy = ty - (ATTIC_FLOOR_Y - p.gun_dy)
+    if dy >= -p.straight_tol:
+        cands = [tx - p.seat_dx_low, tx + p.seat_dx_low]
+    else:
+        cands = [tx + dy, tx - dy]
+        if dy < -p.up_seat_dy:
+            cands.append(tx)
+    good = [
+        x for x in cands
+        if p.min_seat_x <= x <= p.max_seat_x and _floor_hazard_clear(x, p.seat_clear)
+    ] or cands
+    return min(good, key=lambda x: abs(x - sx))
+
+
+def _pillar_ahead(sx: int, move: str, dist: int) -> bool:
+    for left, right in ATTIC_PILLARS:
+        gap = left - (sx + 8) if move == "RIGHT" else (sx - 8) - right
+        if -10 <= gap <= dist:
+            return True
+    return False
+
+
+def _hazard_block(sx: int, sy: int, move: str, rx: int) -> tuple[int, int] | None:
+    """Hazard box that one more step toward ``move`` would enter."""
+    nx = sx + (3 if move == "RIGHT" else -3)
+    for hx, hy in ATTIC_HAZARDS:
+        if abs(nx - hx) < rx and abs(sy - hy) < 31 and abs(nx - hx) <= abs(sx - hx):
+            return hx, hy
+    return None
+
+
+def _attic_exit_action(
+    sx: int, grounded: bool, mem: _AtticBeamMemory, fire: tuple[str, ...], p: AtticBeamParams
+) -> tuple[str, ...]:
+    """Run west, jump onto the door ledge, shoot the unlocked door, keep B."""
+    if sx < ATTIC_LEDGE_X:
+        return ("LEFT", "B", *fire)
+    if grounded:
+        if sx > p.exit_ledge_x:
+            return ("LEFT", "B", *fire)
+        return ("LEFT",) if mem.last_a else ("LEFT", "A")
+    return ("LEFT", "A", *fire)
+
+
+def attic_beam_action(
+    state: SuperMetroidState,
+    enemies: Sequence[Enemy],
+    drops: Sequence[tuple[int, int]],
+    mem: _AtticBeamMemory,
+    p: AtticBeamParams,
+) -> tuple[tuple[str, ...], str]:
+    """One frame of the Attic clear from live pose, enemies, and drops."""
+    sx, sy = int(state.samus_x), int(state.samus_y)
+    grounded = (int(state.movement_type) & 0xFF) in _GROUNDED_MOVEMENT
+    rising = not grounded and mem.prev_y is not None and sy < mem.prev_y
+    fire: tuple[str, ...] = ("X",) if mem.t % 2 == 0 else ()
+    face_now = "RIGHT" if int(state.facing) == FACING_RIGHT else "LEFT"
+
+    drop = None
+    for x, y in drops:
+        if any(abs(x - hx) < 20 and abs(y - hy) < 22 for hx, hy in ATTIC_HAZARDS):
+            continue
+        d = abs(x - sx) + max(0, sy - y - 60)
+        if d < p.pickup_range and (drop is None or d < drop[0]):
+            drop = (d, x, y)
+    target = _attic_target(state, enemies, p) if enemies else None
+    jump = False
+    if drop is not None:
+        _, dx_, dy_ = drop
+        goal_x, why = dx_, "drop"
+        crowded = any(
+            abs(int(e.x) - dx_) < p.drop_enemy_gap and abs(int(e.y) - dy_) < p.drop_enemy_gap
+            for e in enemies
+        )
+        if dy_ < sy - 28 and abs(dx_ - sx) < 22 and not crowded:
+            jump, mem.long_jump = True, True
+        if dy_ < sy - 12 and rising:
+            jump = True
+    elif target is not None:
+        goal_x, why = _attic_seat(state, target, p), f"seat{target.slot}"
+    else:
+        return _attic_exit_action(sx, grounded, mem, fire, p), "exit"
+
+    for hx, hy in ATTIC_HAZARDS:
+        if hy >= _GUN_ROW_FLOOR and abs(goal_x - hx) < p.seat_clear:
+            if why != "drop":
+                goal_x = hx + p.seat_clear if sx > hx else hx - p.seat_clear
+            elif abs(sx - hx) >= p.seat_clear:
+                # Cross over the box; the arc passes the drop.
+                goal_x = hx - p.seat_clear - 6 if sx > hx else hx + p.seat_clear + 6
+    move = "RIGHT" if goal_x > sx + 3 else ("LEFT" if goal_x < sx - 3 else None)
+
+    danger = any(
+        abs(int(e.x) - sx) < p.danger_dx and abs(int(e.y) - sy) < 36 for e in enemies
+    )
+    brake = None
+    if move and (hit := _hazard_block(sx, sy, move, p.haz_rx)) is not None:
+        if grounded and hit[1] >= _GUN_ROW_FLOOR:
+            jump, mem.long_jump = True, True
+        if not grounded:
+            brake = "LEFT" if move == "RIGHT" else "RIGHT"
+        move = None
+    if (
+        target is not None and move and p.keep_away
+        and int(target.enemy_id) == ATTIC_KIHUNTER_ID and int(target.y) < 185
+        and why != "drop"
+    ):
+        dxk = int(target.x) - sx
+        if abs(dxk) < p.keep_away and move == ("RIGHT" if dxk > 0 else "LEFT"):
+            move = None
+    if danger and grounded:
+        jump = True
+    if move and grounded and sy >= ATTIC_FLOOR_Y - 2 and _pillar_ahead(sx, move, p.pillar_dist):
+        jump, mem.long_jump = True, True
+    if move and rising and any(a - 30 <= sx <= b + 30 for a, b in ATTIC_PILLARS):
+        jump = True
+
+    out: list[str] = []
+    if target is not None and move is None:
+        face = "RIGHT" if int(target.x) > sx else "LEFT"
+    else:
+        face = move or face_now
+    if move:
+        out.append(move)
+        if _pillar_ahead(sx, move, p.pillar_run):
+            out.append("B")
+    elif brake is not None and mem.t % 2 == 0:
+        out.append(brake)
+    elif face != face_now:
+        out.append(face)
+
+    aim = None
+    for enemy in ([target] if target is not None else []) + sorted(
+        enemies, key=lambda e: abs(int(e.x) - sx)
+    ):
+        aim = _attic_aim(state, enemy, face, p)
+        if aim is not None:
+            break
+    if aim is None and target is not None:
+        aim = ("R",) if int(target.y) - (sy - p.gun_dy) < -40 else ()
+
+    mem.blocked = mem.blocked + 1 if (move and grounded and mem.prev_x == sx) else 0
+    if mem.blocked >= 3:
+        jump = True
+    for hx, hy in ATTIC_HAZARDS:
+        if hy < _GUN_ROW_FLOOR and abs(hx - sx) <= p.air_margin and hy < sy:
+            if (sy - 22) - (hy + 8) < p.air_gap:
+                jump, mem.jump_hold = False, 0
+        if rising and abs(sx - hx) < 18 and 0 < sy - hy < 31 + p.rise_margin:
+            jump, mem.jump_hold = False, 0
+    if jump and grounded and not mem.last_a:
+        out.append("A")
+        mem.jump_hold = p.drop_hold if mem.long_jump else p.jump_hold
+        mem.long_jump = False
+    elif mem.jump_hold > 0 and not grounded:
+        out.append("A")
+        mem.jump_hold -= 1
+    elif jump and rising:
+        out.append("A")
+    else:
+        mem.jump_hold = 0
+    out.extend(aim or ())
+    out.extend(fire)
+    return tuple(dict.fromkeys(out)), why
+
+
+def play_attic_beam_harvest(
+    session: ControllerSession, params: AtticBeamParams | None = None
+) -> SuperMetroidState:
+    """Beam-only Attic clear, drop harvest, and running exit to West Ocean.
+
+    Restore-free: every frame comes from live pose, enemies, and drops. The
+    Power Bomb stays in stock. After the gray door opens Samus runs west
+    with ``B`` held through the door and returns on West Ocean gs=8.
+    """
+    p = params or AtticBeamParams()
+    label = "attic_beam_harvest"
+    require_room(session, ROOM_WS_ATTIC, label)
+    if int(session.state.selected_item) != 0:
+        hold(session, 1, "Y", reason=f"{label}_item_cancel")
+    mem = _AtticBeamMemory()
+    for _ in range(p.budget):
+        state = session.state
+        if int(state.room_id) == ROOM_WEST_OCEAN:
+            break
+        if int(state.room_id) != ROOM_WS_ATTIC:
+            raise RuntimeError(f"{label}: unexpected room 0x{int(state.room_id):04X}: {state}")
+        enemies = attic_kill_targets(list_enemies(session))
+        buttons, why = attic_beam_action(state, enemies, attic_drops(session), mem, p)
+        mem.t += 1
+        mem.last_a = "A" in buttons
+        mem.prev_x, mem.prev_y = int(state.samus_x), int(state.samus_y)
+        hold(session, 1, *buttons, reason=f"{label}_{why}")
+    else:
+        state = session.state
+        raise TimeoutError(
+            f"{label}: budget exhausted at ({state.samus_x},{state.samus_y}) "
+            f"kills={state.enemies_killed}/{state.num_enemies}: {state}"
+        )
+    for _ in range(ATTIC_WEST_OCEAN_SETTLE):
+        if _arrived(session.state, ROOM_WEST_OCEAN):
+            return session.state
+        hold(session, 1, "LEFT", "B", reason=f"{label}_door")
+    raise TimeoutError(f"{label}: West Ocean did not settle: {session.state}")
 
 
 def play_west_ocean_to_pancakes(session: ControllerSession) -> SuperMetroidState:

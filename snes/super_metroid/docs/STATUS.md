@@ -113,6 +113,14 @@ enters with 287/399 energy, 20 Missiles, three Supers, and three Power
 Bombs.
 [V7 splits and replay](SPEED_SPLITS.md#v7-early-supers)
 
+The V7 post-Kraid Hi-Jump candidate clears the Attic with the live beam and
+drop-harvest skill and keeps its Power Bomb. It collects Gravity Suit at
+**143,297 frames** with 90/399 energy and two Power Bombs. It reaches Botwoon
+at row 204 in **169,083 frames**, **2:24.00 ahead of stock V7**, with
+286/399 energy, 16 Missiles, four Supers, and two Power Bombs. Both
+power-on replays and independent vanilla ROM audits passed with zero loads,
+RAM writes, or deaths. [Attic → Gravity → Botwoon](plan.md#v7-post-kraid-hi-jump--west-ocean--phantoon-reactive-advance-2026-11-22)
+
 The v5 finish takes **`1:38:33.70` Ceres→Ship** (354,822 frames at 60 fps),
 **30.77s faster** than v4 and **43:33.70** above 55:00. Five live Space Jump
 rooms carry forward through rebuilt Ridley and Mother Brain fights. The

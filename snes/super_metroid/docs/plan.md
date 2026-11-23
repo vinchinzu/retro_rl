@@ -70,8 +70,42 @@ ROM audit through credits.
 - **Row 140 (Phantoon exit `0xCC6F`, `(1240,139)`):** `recordings/speed_benchmarks/v7_post_kraid_hj_phantoon_clean.{json,npz}` — **`132,502f`** (`-8,049f` / **`-2:14.15`** ahead of stock V7's `140,551f`), `E=75/399 (+13 HP), M=5/20, S=0/5, PB=1/5`, audit SHA-256 `610b55c8d4ee5fc3...` (`PASS`).
 - **Row 142 (Attic entry `0xCA52`, `(1153,184)`):** `recordings/speed_benchmarks/v7_post_kraid_hj_row142_clean.{json,npz}` — **`136,165f`** (`-8,037f` / **`-2:13.95`** ahead of stock V7's `144,202f`), `E=75/399 (+13 HP), M=5/20, S=0/5, PB=1/5`, `policy_coverage` (`button_diff`): **controller 44.0%** (`59,851f`, up from `42.4%`), `searched_buttons 32.8%`, `human_verbatim 23.2%`; audit SHA-256 `81e4e42bec5c6eaf...` (`PASS`), `splice chain --replay` (`all_planned_crossings_match: true`, `transition_timeline_matches: true`).
 
+**Row 143 Attic → Gravity (2026-11-22):** `wrecked_ship.attic_beam_harvest`
+(`play_attic_beam_harvest` in `routes/kpdr/wrecked_ship/gravity_collect.py`,
+`restores=0`) replaces the dead static tape. It kills the four Kihunters and
+four Atomics with rapid uncharged Spazer+Wave+Ice shots aimed from live
+positions, jumps for every drop, and keeps out of the nine Covern boxes
+(fixed 32x16 contact boxes the beam cannot damage; two sit on the floor
+pillars). It then runs west with B through the door. From the audited row-142
+arrival (`E=75, PB=1`) it reaches settled West Ocean in **1,674f** (stock V7
+2,041f; old PB clear 1,956f) with **`E=183, M=5, S=2, PB=1`**. Row 144 takes
+the running entry as `saved-trim:2`; rows 145–148 replay verbatim. Gravity
+Suit is collected (`items=0x3125`) at **143,297f** with `E=90, M=5, S=2,
+PB=2`, **8,406f (2:20.10) ahead of stock V7** on the same boundary.
+- Proof: `recordings/speed_benchmarks/v7_post_kraid_hj_attic_gravity_clean.{json,npz}`
+  (`policy build v7_early_supers --only attic_r143 --prefix-stem …row142_clean
+  --source-stem …v5_clean --through-row 148`). Zero loads, writes, or deaths.
+  `chain --replay` matched all 140 transitions. The independent audit matched
+  snapshot `079c8c48e312…` (`v7_post_kraid_hj_attic_gravity_audit.log`; run
+  it under `Xvfb`, because `import retro` needs an X display).
+- Robustness: 16/16 entry delays (0–40f) reach Gravity with `PB>=1`, Attic exit
+  `E=123–205`, Gravity `E=42–132`, rows 143–148 in 7,045–7,483f. Parameters
+  were searched over 195 configs on those delays (`AtticBeamParams`).
+- Bowling Alley still costs 90 energy (three 30-point hits on the searched
+  tape); a live Bowling skill is the next energy lever.
+- Row 204 (Botwoon entry `0xD95E`, `(39,139)`): V5 rows 149–204 rejoin from
+  this leave, and the row-158 refill tops up to 399. Proof:
+  `v7_post_kraid_hj_attic_r204_clean.{json,npz}` reaches **169,083f** (stock V7
+  177,723f, **8,640f / 2:24.00 ahead**) with `E=286/399, M=16, S=4, PB=2,
+  items=0x3125`. `chain --replay` matched all 165 transitions with zero loads,
+  writes, or deaths. The audit matched snapshot `e8f632113af0…`
+  (`v7_post_kraid_hj_attic_r204_{replay,audit}.log`).
+- Row 205 (Botwoon) is the blocker. The V5 tape and the static
+  `botwoon_direct_exit.npz` both die from this entry (override tried with
+  0–24 idle frames). It needs a live fight.
+
 **Next frontier & ranked reactive Skill conversions:**
-1. **Row 143 (`Attic`, `0xCA52 -> 0x93FE`, current frontier blocker):** static `attic_west_ocean.npz` dies (`E=0`, 3/21 kills) under new RNG; existing `play_attic_to_west_ocean` clears in `1,956f` (`-85f`) but spends our only Power Bomb (`PB: 1→0`) and exits at `E=43` (too low for Bowling Alley's ~90 HP spike cost) with grounded entry that misses `r144` West Ocean tape momentum. Convert row 143 to a beam-only Attic clear + drop-sweep Skill exiting `E>=150, PB=1`, then carry `r144–148` (Gravity Suit) and `r152–205`.
+1. **Row 205 (`Botwoon`)**: live fight from the new row-204 entry, then Full Halfie (row 206).
 2. **Row 135 (`The Moat`, `0x95FF -> 0x93FE`, `2,395f`, `-87 HP`, `runway-detour`):** high energy loss & time; reactive short-charge Moat crossing can save `~1,500–1,800f` and enter West Ocean healthier (`E>220`).
 3. **Row 109–110 (`Frog Speedway`, `0xB106 -> 0xA7DE`, `2,377f`, `override:frog_farm_business.npz`):** replace fragile static Beetom farm override with reactive farm/exit Skill.
 4. **Row 142 (`WS Main Shaft Ascent`, `0xCAF6 -> 0xCA52`, `2,235f`, `override:ws_ascent_rejoin.npz`):** replace static override with reactive `ws_main_climb.py` ascent (`~300–500f` upside).

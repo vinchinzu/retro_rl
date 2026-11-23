@@ -154,6 +154,11 @@ def test_route_policy_inheritance_and_rollback_toggles() -> None:
     assert ph_rule is not None
     assert ph_rule.mode == "skill"
     assert ph_rule.target == "wrecked_ship.phantoon_clean"
+    attic_rule = v7.rule_by_id("attic_r143")
+    assert attic_rule is not None
+    assert attic_rule.mode == "skill"
+    assert attic_rule.target == "wrecked_ship.attic_beam_harvest"
+    assert "wrecked_ship.attic_beam_harvest" in SKILL_REGISTRY
 
 
 def test_overlapping_active_rules_fail_closed() -> None:

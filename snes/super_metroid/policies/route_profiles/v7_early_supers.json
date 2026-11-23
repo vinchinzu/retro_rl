@@ -227,13 +227,13 @@
     },
     {
       "rule_id": "attic_r143",
-      "name": "Attic beam clear with energy sweep",
+      "name": "Attic beam clear with drop harvest and running exit (keeps the Power Bomb)",
       "start_row": 143,
       "end_row": 143,
       "from_room": "0xCA52",
       "to_room": "0x93FE",
-      "mode": "override",
-      "target": "recordings/speed_benchmarks/v7_early_supers_overrides/attic_west_ocean.npz"
+      "mode": "skill",
+      "target": "wrecked_ship.attic_beam_harvest"
     },
     {
       "rule_id": "kihunter_pb_r152",

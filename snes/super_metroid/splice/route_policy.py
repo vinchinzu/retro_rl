@@ -259,6 +259,12 @@ SKILL_REGISTRY: dict[str, SkillEntry] = {
         func="play_phantoon_clean_fight_and_exit",
         description="Phantoon Clean reactive right-wall sniper + drop harvest + loot exit (0xCD13 -> 0xCC6F)",
     ),
+    "wrecked_ship.attic_beam_harvest": SkillEntry(
+        skill_id="wrecked_ship.attic_beam_harvest",
+        module="super_metroid.routes.kpdr.wrecked_ship.gravity_collect",
+        func="play_attic_beam_harvest",
+        description="Attic beam-only kill-all + drop harvest + running exit to West Ocean (keeps the Power Bomb)",
+    ),
     "maridia.space_jump_room_exit": SkillEntry(
         skill_id="maridia.space_jump_room_exit",
         module="super_metroid.routes.kpdr.maridia.post_draygon",
