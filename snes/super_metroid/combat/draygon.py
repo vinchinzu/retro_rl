@@ -8,6 +8,7 @@ place Samus, or write boss, event, item, or progression RAM.
 
 from __future__ import annotations
 
+import math
 from dataclasses import dataclass
 from types import SimpleNamespace
 
@@ -18,8 +19,11 @@ from super_metroid.combat.features import (
     features_from_state,
 )
 from super_metroid.combat.primitives import ensure_weapon, range_kite_action
+from super_metroid.plm import snapshot_plms
 from super_metroid.ram import SuperMetroidState, read_bank7e_wram
 from super_metroid.routes.runtime import ControllerSession, hold
+from super_metroid.routes.skills.shinespark import SPARK_POSES
+from super_metroid.routes.skills.shinespark_plans import short_charge_plan
 
 ROOM_DRAYGON = 0xDA60
 ROOM_SPACE_JUMP = 0xD9AA
@@ -337,3 +341,650 @@ def play_clean_draygon_leave(session: ControllerSession) -> SimpleNamespace:
         else:
             session.step(left_run, "draygon_enter_door")
     raise RuntimeError("failed to settle in Space Jump Room 0xD9AA after defeating Draygon")
+
+
+# ---------------------------------------------------------------------------
+# Restore-free reactive Clean Draygon Shinespark + Charge-Beam fallback skill
+# ---------------------------------------------------------------------------
+
+DRAYGON_FLOOR_Y = 443
+DRAYGON_TURRET_SHOT_ID = 0x8E5E
+DRAYGON_GOOP_PROJ_ID = 0x8E50
+DRAYGON_PICKUP_PROJ_ID = 0xF337
+DRAYGON_PICKUP_SPENT_ILIST = 0xECA7
+
+BROKEN_LEFT_TURRET_INSTS = frozenset({0xDD17, 0xDD1B, 0xDD1F, 0xDD23})
+BROKEN_RIGHT_TURRET_INSTS = frozenset({0xDDF2, 0xDDF6, 0xDDFA, 0xDDFE})
+DRAYGON_TURRET_PLMS: dict[str, tuple[tuple[int, int], frozenset[int]]] = {
+    "TR": ((472, 248), BROKEN_RIGHT_TURRET_INSTS),
+    "BR": ((472, 344), BROKEN_RIGHT_TURRET_INSTS),
+    "BL": ((40, 296), BROKEN_LEFT_TURRET_INSTS),
+}
+
+INTRO_AI_FUNCS = frozenset({0x871B, 0x878B})
+SWOOP_LR_DESC_FUNCS = frozenset({0x87F4, 0x88B1, 0x8922})
+SWOOP_LR_ASC_FUNCS = frozenset({0x8951})
+SWOOP_RL_DESC_FUNCS = frozenset({0x89B3, 0x8A00, 0x8A50})
+SWOOP_RL_ASC_FUNCS = frozenset({0x8A90})
+GOOP_L_FUNCS = frozenset({0x8B0A, 0x8B52, 0x8BAE})
+GOOP_R_FUNCS = frozenset({0x8C8E, 0x8CD4, 0x8D30})
+GOOP_LEAVE_FUNCS = frozenset({0x8C33, 0x8DB2})
+CHASE_AI_FUNCS = frozenset({0x8E19})
+GRAB_AI_FUNCS = frozenset({0x8F10, 0x8F1E, 0x8FD6, 0x90D4, 0x9105, 0x9124, 0x9128})
+POST_GRAB_AI_FUNCS = frozenset({0x9154})
+DYING_AI_FUNCS = frozenset({0x9185, 0x9294, 0x92AB})
+_PHASE_BY_AI: dict[int, str] = {
+    **{fn: "intro" for fn in INTRO_AI_FUNCS},
+    **{fn: "swoop_lr_desc" for fn in SWOOP_LR_DESC_FUNCS},
+    **{fn: "swoop_lr_asc" for fn in SWOOP_LR_ASC_FUNCS},
+    **{fn: "swoop_rl_desc" for fn in SWOOP_RL_DESC_FUNCS},
+    **{fn: "swoop_rl_asc" for fn in SWOOP_RL_ASC_FUNCS},
+    **{fn: "goop_l" for fn in GOOP_L_FUNCS},
+    **{fn: "goop_r" for fn in GOOP_R_FUNCS},
+    **{fn: "goop_leave" for fn in GOOP_LEAVE_FUNCS},
+    **{fn: "chase" for fn in CHASE_AI_FUNCS},
+    **{fn: "grab" for fn in GRAB_AI_FUNCS},
+    **{fn: "post_grab" for fn in POST_GRAB_AI_FUNCS},
+    **{fn: "dying" for fn in DYING_AI_FUNCS},
+}
+_GRAB_ALL_POSES = frozenset({186, 187, 188, 189, 190, 191, 236, 237, 238, 239, 240})
+_MORPH_POSES = frozenset({0x1D, 0x41, 0x31, 0x32, 0x37, 0x38, 0x79, 0x7A, 0x7B, 0x7C, 0x7D, 0x7E, 0x7F, 0x80})
+_CROUCH_POSES = frozenset({39, 40, 53, 54, 61, 62, 113, 114, 115, 116})
+_HURT_POSES = frozenset({83, 84})
+
+
+@dataclass(frozen=True)
+class DraygonCleanConfig:
+    """Parameters for the restore-free reactive Draygon shinespark skill."""
+    break_br_turret: bool = False
+    min_exit_missiles: int = 5
+    low_hp_fallback: int = 75
+    swoop_target_y: int = 345
+    intro_spark_frame: int = 1365
+    max_fight_frames: int = 8500
+
+
+@dataclass(frozen=True)
+class DraygonCleanResult:
+    """Measured outcome of the restore-free reactive Draygon fight and exit."""
+    start_frame: int
+    kill_frame: int | None
+    boss_bit_frame: int | None
+    exit_frame: int
+    sparks: int
+    spark_damages: tuple[int, ...]
+    final_health: int
+    min_health: int
+    missiles: int
+    supers: int
+    power_bombs: int
+    rollout_restores: int = 0
+
+
+def _u16(ram: object, addr: int) -> int:
+    return int(ram[addr]) | (int(ram[addr + 1]) << 8)
+
+
+def _s16(ram: object, addr: int) -> int:
+    val = _u16(ram, addr)
+    return val - 0x10000 if val & 0x8000 else val
+
+
+def classify_draygon_phase(ai_ptr: int) -> str:
+    """Classify Bank $A5 Draygon AI pointer ($0FA8) into a semantic fight phase."""
+    return _PHASE_BY_AI.get(ai_ptr, "other")
+
+
+def turrets_intact(ram: object) -> dict[str, bool]:
+    """Return intact status for TR, BR, and BL turrets using PLM sparking loops."""
+    plms = {(p["px"], p["py"]): p["inst"] for p in snapshot_plms(ram)}
+    return {name: (pos in plms and plms[pos] not in broken) for name, (pos, broken) in DRAYGON_TURRET_PLMS.items()}
+
+
+def predict_goop_y(phase_counter: int, lead_frames: int = 28) -> int:
+    """Predict Draygon vertical center during goop via Bank $A0:B0B2 cosine oscillation."""
+    ph = (phase_counter + lead_frames) & 0xFF
+    return int(round(384.0 + 32.0 * math.cos(ph * 2.0 * math.pi / 256.0)))
+
+
+def choose_short_charge_direction(phase: str, samus_x: int) -> str:
+    """Pick runway direction AWAY from the next incoming phase (never run into a swoop)."""
+    if phase == "swoop_lr_asc":
+        return "LEFT" if samus_x >= 236 else "RIGHT"
+    if phase == "swoop_rl_asc":
+        return "RIGHT" if samus_x <= 244 else "LEFT"
+    return "RIGHT" if samus_x <= 240 else "LEFT"
+
+
+def select_shinespark_window(
+    phase: str, samus_x: int, boss_x: int, boss_y: int, spark_timer: int,
+    goop_phase: int, has_near_goop: bool, *, swoop_target_y: int = 345,
+) -> tuple[str, int] | None:
+    """Return ``(spark_dir, target_y)`` when horizontal shinespark geometry is open."""
+    if spark_timer <= 32:
+        return None
+    if phase == "swoop_lr_desc" and samus_x >= 335 and 40 <= boss_x <= 170 and boss_y >= 245 and (samus_x - boss_x) >= 225:
+        return ("LEFT", swoop_target_y)
+    if phase == "swoop_rl_desc" and samus_x <= 155 and 320 <= boss_x <= 460 and boss_y >= 245 and (boss_x - samus_x) >= 225:
+        return ("RIGHT", swoop_target_y)
+    if phase == "goop_r" and samus_x <= 195 and 230 <= boss_x <= 455 and (boss_x - samus_x) >= 165 and spark_timer >= 36 and not has_near_goop:
+        return ("RIGHT", max(325, min(365, predict_goop_y(goop_phase) - 40)))
+    if phase == "goop_l" and samus_x >= 285 and 65 <= boss_x <= 280 and (samus_x - boss_x) >= 165 and spark_timer >= 36 and not has_near_goop:
+        return ("LEFT", max(325, min(365, predict_goop_y(goop_phase) - 40)))
+    return None
+
+
+def _count_goop_projs(ram: object) -> int:
+    return sum(1 for i in range(18) if _u16(ram, 0x1997 + 2 * i) == DRAYGON_GOOP_PROJ_ID)
+
+
+def _goop_near(ram: object, sx: int, sy: int, dx_lim: int = 85, dy_lim: int = 120) -> bool:
+    return any(
+        _u16(ram, 0x1997 + 2 * i) == DRAYGON_GOOP_PROJ_ID
+        and abs(_u16(ram, 0x1A4B + 2 * i) - sx) < dx_lim
+        and abs(_u16(ram, 0x1A93 + 2 * i) - sy) < dy_lim
+        for i in range(18)
+    )
+
+
+def _turret_shot_near(ram: object, sx: int, sy: int, dist: int = 90) -> bool:
+    return any(
+        _u16(ram, 0x1997 + 2 * i) == DRAYGON_TURRET_SHOT_ID
+        and abs(_u16(ram, 0x1A4B + 2 * i) - sx) < dist
+        and abs(_u16(ram, 0x1A93 + 2 * i) - (sy - 12)) < 85
+        for i in range(18)
+    )
+
+
+def _nearest_safe_drop(ram: object, sx: int, sy: int, dx: int, dy: int = 384) -> tuple[int, int] | None:
+    best: tuple[int, int, int] | None = None
+    for i in range(18):
+        if _u16(ram, 0x1997 + 2 * i) == DRAYGON_PICKUP_PROJ_ID and _u16(ram, 0x1B47 + 2 * i) != DRAYGON_PICKUP_SPENT_ILIST:
+            px, py = _u16(ram, 0x1A4B + 2 * i), _u16(ram, 0x1A93 + 2 * i)
+            if 72 <= px <= 408 and 285 <= py <= 460 and (dy < 270 or abs(px - dx) >= 92):
+                dist = abs(px - sx) + abs(py - sy)
+                if best is None or dist < best[0]:
+                    best = (dist, px, py)
+    return None if best is None else (best[1], best[2])
+
+
+def _select_item(session: ControllerSession, want: int) -> None:
+    if want == 0:
+        if session.state.selected_item != 0:
+            hold(session, 1, "Y", reason="draygon_beam"); hold(session, 1, reason="draygon_beam")
+        return
+    for _ in range(12):
+        if session.state.selected_item == want: return
+        hold(session, 1, "SELECT", reason="draygon_sel"); hold(session, 1, reason="draygon_sel")
+
+
+def _handle_grab(session: ControllerSession) -> None:
+    for mash in range(1, 301):
+        if (_u16(session.env.get_ram(), 0x0FA8) not in GRAB_AI_FUNCS and session.state.pose not in _GRAB_ALL_POSES) or session.state.health == 0: return
+        hold(session, 1, "LEFT" if mash % 2 else "RIGHT", reason="draygon_grab_mash")
+
+
+def _unmorph_upright(session: ControllerSession) -> None:
+    for _ in range(10):
+        if session.state.pose not in _MORPH_POSES and session.state.pose not in _CROUCH_POSES and session.state.samus_y <= DRAYGON_FLOOR_Y: return
+        hold(session, 2, "UP", reason="draygon_unmorph")
+        if session.state.pose not in _MORPH_POSES and session.state.pose not in _CROUCH_POSES and session.state.samus_y <= DRAYGON_FLOOR_Y: return
+        hold(session, 2, reason="draygon_unmorph")
+
+
+def _morph_dodge_swoop(session: ControllerSession) -> None:
+    env = session.env
+    for _ in range(8):
+        if session.state.pose in _MORPH_POSES and session.state.samus_y >= 453: break
+        hold(session, 2, "DOWN", reason="draygon_morph")
+        if session.state.pose in _MORPH_POSES and session.state.samus_y >= 453: break
+        hold(session, 2, reason="draygon_morph")
+    for _ in range(160):
+        ram = env.get_ram()
+        ai, dx, dy = _u16(ram, 0x0FA8), _s16(ram, 0x0F7A), _s16(ram, 0x0F7E)
+        if ai in GRAB_AI_FUNCS or session.state.pose in _GRAB_ALL_POSES:
+            _handle_grab(session); return
+        if ai not in (SWOOP_LR_DESC_FUNCS | SWOOP_RL_DESC_FUNCS | SWOOP_LR_ASC_FUNCS | SWOOP_RL_ASC_FUNCS | GOOP_LEAVE_FUNCS) or dy < 290: break
+        if (ai in (SWOOP_LR_ASC_FUNCS | {0x8C33}) and dx > session.state.samus_x + 95) or (ai in (SWOOP_RL_ASC_FUNCS | {0x8DB2}) and dx < session.state.samus_x - 95): break
+        hold(session, 1, reason="draygon_morph_wait")
+    _unmorph_upright(session)
+
+
+def _brake_and_face(session: ControllerSession, direction: str, *, max_wait: int = 25) -> None:
+    env = session.env
+    _unmorph_upright(session)
+    def _still() -> bool:
+        r = env.get_ram()
+        return _u16(r, 0x0B42) == 0 and _u16(r, 0x0B44) == 0 and _u16(r, 0x0B46) == 0 and _u16(r, 0x0B48) == 0
+    for _ in range(max_wait):
+        st = session.state
+        if st.vertical_direction == 0 and st.samus_y == DRAYGON_FLOOR_Y and _still():
+            break
+        btns = ("UP",) if st.samus_y > DRAYGON_FLOOR_Y else (("LEFT", "B") if st.samus_x > 406 else (("RIGHT", "B") if st.samus_x < 71 else ()))
+        hold(session, 1, *btns, reason="draygon_brake")
+    want_pose = 1 if direction == "RIGHT" else 2
+    for _ in range(8):
+        if session.state.pose == want_pose:
+            break
+        hold(session, 1, direction, reason="draygon_face")
+    for _ in range(16):
+        if session.state.pose == want_pose and _still():
+            break
+        hold(session, 1, reason="draygon_face_settle")
+
+
+def _move_for_drop(session: ControllerSession, px: int, py: int, *, shoot: bool) -> None:
+    sx, sy = session.state.samus_x, session.state.samus_y
+    btns = ["RIGHT", "B"] if px > sx + 6 else (["LEFT", "B"] if px < sx - 6 else [])
+    if py < sy - 22 and (session.state.vertical_direction == 0 or (session.state.vertical_direction == 1 and sy > py + 10)):
+        btns.append("A")
+    if shoot:
+        btns.append("X")
+    hold(session, 1, *btns, reason="draygon_drop_harvest")
+
+
+def _pop_goop_step(session: ControllerSession, tick: int, *, collect_drops: bool = True) -> None:
+    ram = session.env.get_ram()
+    sx, sy, dx, dy = session.state.samus_x, session.state.samus_y, _s16(ram, 0x0F7A), _s16(ram, 0x0F7E)
+    if abs(dx - sx) < 95 and dy > 310:
+        away = "LEFT" if sx < dx else "RIGHT"
+        if (away == "LEFT" and sx > 80) or (away == "RIGHT" and sx < 400):
+            hold(session, 1, away, "B", reason="draygon_goop_backoff")
+            return
+    nearest = min(
+        ((abs(_u16(ram, 0x1A4B + 2 * i) - sx) + abs(_u16(ram, 0x1A93 + 2 * i) - sy), _u16(ram, 0x1A4B + 2 * i), _u16(ram, 0x1A93 + 2 * i))
+         for i in range(18) if _u16(ram, 0x1997 + 2 * i) == DRAYGON_GOOP_PROJ_ID),
+        default=None,
+    )
+    if collect_drops and (nearest is None or nearest[0] > 75):
+        drop = _nearest_safe_drop(ram, sx, sy, dx, dy)
+        if drop is not None:
+            _move_for_drop(session, drop[0], drop[1], shoot=(tick % 2 == 0))
+            return
+    if _turret_shot_near(ram, sx, sy, dist=55) and session.state.vertical_direction == 0 and not _goop_near(ram, sx, sy - 38, 42, 42):
+        hold(session, 10, "A", "X", reason="draygon_goop_turret_hop")
+        return
+    face = "RIGHT" if (nearest[1] if nearest else dx) >= sx else "LEFT"
+    btns: list[str] = []
+    if (face == "RIGHT") != bool(_u16(ram, 0x0A1E) & 0x08):
+        btns.append(face)
+    elif nearest is not None:
+        if nearest[2] < sy - 26 and abs(nearest[1] - sx) < 42:
+            btns.append("UP")
+        elif nearest[2] < sy - 16:
+            btns.append("R")
+    elif tick % 4 == 2:
+        btns.append("R")
+    if tick % 2 == 0:
+        btns.append("X")
+    hold(session, 1, *btns, reason="draygon_pop_goop")
+
+
+def _charge_beam_fallback_step(session: ControllerSession, tick: int, *, hold_kill: bool = False) -> None:
+    ram = session.env.get_ram()
+    ai, dx, dy = _u16(ram, 0x0FA8), _s16(ram, 0x0F7A), _s16(ram, 0x0F7E)
+    sx, sy = session.state.samus_x, session.state.samus_y
+    if ai in GRAB_AI_FUNCS or session.state.pose in _GRAB_ALL_POSES:
+        _handle_grab(session)
+        return
+    danger = ai in (SWOOP_LR_DESC_FUNCS | SWOOP_RL_DESC_FUNCS | GOOP_LEAVE_FUNCS) or (ai in (SWOOP_LR_ASC_FUNCS | SWOOP_RL_ASC_FUNCS) and dy >= 310)
+    if danger and dy >= 300 and abs(dx - sx) < 110:
+        _morph_dodge_swoop(session)
+        return
+    if session.state.pose in _MORPH_POSES or session.state.pose in _CROUCH_POSES:
+        _unmorph_upright(session)
+        return
+    if ai in (GOOP_L_FUNCS | GOOP_R_FUNCS | CHASE_AI_FUNCS):
+        if hold_kill or _goop_near(ram, sx, sy, 95, 105) or ai in CHASE_AI_FUNCS:
+            _pop_goop_step(session, tick, collect_drops=True)
+            return
+        face, fr, chg = ("RIGHT" if dx >= sx else "LEFT"), bool(_u16(ram, 0x0A1E) & 0x08), _u16(ram, 0x0CD0)
+        if chg >= 60 and (face == "RIGHT") == fr and 110 <= abs(dx - sx) <= 270:
+            if dy < sy - 32:
+                hold(session, 2, "R", "X", reason="draygon_charge_aim")
+                hold(session, 2, "R", reason="draygon_charge_fire")
+            else:
+                hold(session, 2, reason="draygon_charge_fire")
+            return
+        btns = [face] if ((face == "RIGHT") != fr and chg < 20) else (["X", "R"] if dy < sy - 32 else ["X"])
+        hold(session, 1, *btns, reason="draygon_charge_goop")
+        return
+    if hold_kill:
+        drop = _nearest_safe_drop(ram, sx, sy, dx, dy)
+        if drop is not None:
+            _move_for_drop(session, drop[0], drop[1], shoot=False)
+        elif abs(sx - 240) > 25:
+            hold(session, 1, "RIGHT" if sx < 240 else "LEFT", "B", reason="draygon_ammo_center")
+        else:
+            hold(session, 1, reason="draygon_ammo_wait")
+        return
+    if not hold_kill and session.state.health < 160 and not danger and _count_goop_projs(ram) == 0:
+        drop = _nearest_safe_drop(ram, sx, sy, dx, dy)
+        if drop is not None:
+            _move_for_drop(session, drop[0], drop[1], shoot=False)
+            return
+    if not danger and _turret_shot_near(ram, sx, sy, dist=65) and session.state.vertical_direction == 0:
+        hold(session, 12, "A", "X", reason="draygon_charge_dodge")
+        return
+    chg, fr, face = _u16(ram, 0x0CD0), bool(_u16(ram, 0x0A1E) & 0x08), ("RIGHT" if dx >= sx else "LEFT")
+    ddx, ddy = dx - sx, dy - (sy - 12)
+    on_screen = 16 <= dx <= 496 and 110 <= dy <= 430
+    belly_open = (sx >= dx - 70) if ai in (SWOOP_LR_DESC_FUNCS | SWOOP_LR_ASC_FUNCS | {0x8C33}) else ((sx <= dx + 70) if ai in (SWOOP_RL_DESC_FUNCS | SWOOP_RL_ASC_FUNCS | {0x8DB2}) else True)
+    if chg >= 60 and (face == "RIGHT") == fr and on_screen and belly_open:
+        if ddy < -10 and abs(ddx) <= 55:
+            hold(session, 2, "UP", "X", reason="draygon_charge_up")
+            hold(session, 2, "UP", reason="draygon_charge_fire")
+            return
+        if ddy < -16 and abs(abs(ddx) + ddy) <= 65 and abs(ddx) <= 260:
+            hold(session, 2, "R", "X", reason="draygon_charge_diag")
+            hold(session, 2, "R", reason="draygon_charge_fire")
+            return
+        if abs(ddy) <= 34 and abs(ddx) <= 260:
+            hold(session, 2, reason="draygon_charge_fire")
+            return
+    btns = ["X"]
+    if abs(sx - 240) > 35 and (not on_screen or abs(dx - sx) > 190):
+        want_dir = "RIGHT" if sx < 240 else "LEFT"
+        if (want_dir == "RIGHT") != fr and chg < 20:
+            hold(session, 1, want_dir, "B", reason="draygon_charge_recenter")
+            return
+        btns.append(want_dir)
+    elif on_screen:
+        if (face == "RIGHT") != fr:
+            btns = [face, "A", "X"] if chg >= 55 else [face]
+        elif abs(ddx) <= 55 and ddy < -10:
+            btns.append("UP")
+        elif ddy < -16:
+            btns.append("R")
+    hold(session, 1, *btns, reason="draygon_charge_hold")
+
+
+def _clear_intro_turrets(session: ControllerSession, *, break_br: bool, min_missiles_keep: int) -> None:
+    env = session.env
+    if session.state.super_missiles > 0:
+        _select_item(session, WEAPON_SUPERS)
+        while session.state.samus_x > 395: hold(session, 1, "LEFT", reason="draygon_intro_tr")
+        while session.state.samus_y < 246: hold(session, 1, "RIGHT", reason="draygon_intro_tr")
+        hold(session, 1, "RIGHT", "X", reason="draygon_intro_tr")
+    else:
+        while session.state.samus_x > 395: hold(session, 1, "LEFT", reason="draygon_intro_drop")
+    drift_x = 348 if break_br else 250
+    while session.state.samus_y < DRAYGON_FLOOR_Y:
+        btns = ("LEFT",) if (break_br and session.state.samus_x > drift_x) else (("LEFT", "B") if session.state.samus_x > drift_x else ())
+        hold(session, 1, *btns, reason="draygon_intro_land")
+    _select_item(session, 1)
+    if break_br:
+        for _ in range(10):
+            if not turrets_intact(env.get_ram())["BR"] or session.state.missiles == 0 or _u16(env.get_ram(), 0x0FA4) > 976: break
+            for _ in range(90):
+                ram = env.get_ram()
+                if not any(_u16(ram, 0x1997 + 2 * i) == DRAYGON_TURRET_SHOT_ID and _u16(ram, 0x1A4B + 2 * i) > 345 and 290 <= _u16(ram, 0x1A93 + 2 * i) <= 455 for i in range(18)): break
+                hold(session, 1, *(("LEFT", "B") if session.state.samus_x > 330 else ()), reason="draygon_intro_br")
+            while session.state.samus_x < 394 and _u16(env.get_ram(), 0x0FA4) < 976: hold(session, 1, "RIGHT", "B", reason="draygon_intro_br")
+            while session.state.samus_x > 406 and _u16(env.get_ram(), 0x0FA4) < 976: hold(session, 1, "LEFT", reason="draygon_intro_br")
+            _brake_and_face(session, "RIGHT", max_wait=8)
+            fired = False
+            for k in range(45):
+                btns_l = ["A"] if k < 22 else []
+                if not fired and 338 <= session.state.samus_y <= 354 and session.state.vertical_direction == 1:
+                    btns_l.append("X"); fired = True
+                hold(session, 1, *btns_l, reason="draygon_intro_br")
+                if session.state.vertical_direction == 0 and k > 4: break
+            for _ in range(16): hold(session, 1, *(("LEFT", "B") if session.state.samus_x > 340 else ()), reason="draygon_intro_br")
+    missile_floor, bl_deadline = (0, 1266) if break_br else (min_missiles_keep, 980)
+    for _ in range(10):
+        if not turrets_intact(env.get_ram())["BL"] or session.state.missiles <= missile_floor or _u16(env.get_ram(), 0x0FA4) > bl_deadline: break
+        for _ in range(90):
+            ram = env.get_ram()
+            if not any(_u16(ram, 0x1997 + 2 * i) == DRAYGON_TURRET_SHOT_ID and _u16(ram, 0x1A4B + 2 * i) < 130 and 270 <= _u16(ram, 0x1A93 + 2 * i) <= 375 for i in range(18)): break
+            hold(session, 1, *(("RIGHT", "B") if session.state.samus_x < 145 else ()), reason="draygon_intro_bl")
+        while session.state.samus_x > 110 and _u16(env.get_ram(), 0x0FA4) < bl_deadline:
+            if _turret_shot_near(env.get_ram(), session.state.samus_x, session.state.samus_y, dist=55) and session.state.vertical_direction == 0:
+                hold(session, 12, "LEFT", "B", "A", reason="draygon_intro_bl")
+            else:
+                hold(session, 1, "LEFT", "B", reason="draygon_intro_bl")
+        while session.state.samus_x < 96 and _u16(env.get_ram(), 0x0FA4) < bl_deadline: hold(session, 1, "RIGHT", reason="draygon_intro_bl")
+        _brake_and_face(session, "LEFT", max_wait=8)
+        fired = False
+        for k in range(55):
+            btns_l = ["A"] if k < 34 else []
+            if not fired and 286 <= session.state.samus_y <= 308:
+                btns_l.append("X"); fired = True
+            hold(session, 1, *btns_l, reason="draygon_intro_bl")
+            if session.state.vertical_direction == 0 and k > 5: break
+        hold(session, 14, reason="draygon_intro_bl")
+    _select_item(session, 0)
+    if not break_br:
+        while _u16(env.get_ram(), 0x0FA4) < 1260 and _u16(env.get_ram(), 0x0FA8) in INTRO_AI_FUNCS:
+            if _turret_shot_near(env.get_ram(), session.state.samus_x, session.state.samus_y, dist=70) and session.state.vertical_direction == 0:
+                hold(session, 14, "A", reason="draygon_intro_wait")
+            else:
+                hold(session, 1, *(("RIGHT", "B") if session.state.samus_x < 130 else (("LEFT", "B") if session.state.samus_x > 160 else ())), reason="draygon_intro_wait")
+
+
+def _do_short_charge(session: ControllerSession, direction: str) -> bool:
+    env = session.env
+    _unmorph_upright(session)
+    for _ in range(45):
+        st, ram = session.state, env.get_ram()
+        if _u16(ram, 0x0FA8) in GRAB_AI_FUNCS or st.pose in _GRAB_ALL_POSES:
+            _handle_grab(session); return False
+        if _count_goop_projs(ram) > 0:
+            return False
+        if st.samus_y < DRAYGON_FLOOR_Y or st.vertical_direction != 0:
+            hold(session, 1, *(("LEFT", "B") if st.samus_x > 406 else (("RIGHT", "B") if st.samus_x < 71 else ())), reason="draygon_charge_land")
+            continue
+        if (direction == "RIGHT" and st.samus_x > 240) or (direction == "LEFT" and st.samus_x < 240):
+            hold(session, 1, "LEFT" if direction == "RIGHT" else "RIGHT", "B", reason="draygon_charge_runway")
+            continue
+        break
+    _brake_and_face(session, direction, max_wait=24)
+    for btns in short_charge_plan(stutter=True, direction=direction, store_on_last=True):
+        ram = env.get_ram()
+        ai = _u16(ram, 0x0FA8)
+        if ai in GRAB_AI_FUNCS or session.state.pose in _GRAB_ALL_POSES:
+            _handle_grab(session); return False
+        if _u16(ram, 0x0F8C) == 0:
+            return False
+        if ai in (SWOOP_LR_DESC_FUNCS | SWOOP_RL_DESC_FUNCS | GOOP_LEAVE_FUNCS) and _s16(ram, 0x0F7E) >= 295 and abs(_s16(ram, 0x0F7A) - session.state.samus_x) < 125:
+            _morph_dodge_swoop(session); return False
+        hold(session, 1, *btns, reason="draygon_short_charge")
+    timer = _u16(env.get_ram(), 0x0A68)
+    hold(session, 4, "UP", reason="draygon_store_stand")
+    return timer > 0 and _u16(env.get_ram(), 0x0A68) > 0
+
+
+def _launch_horizontal_spark(session: ControllerSession, spark_dir: str, target_y: int) -> int:
+    env, hp0, want_right = session.env, _u16(session.env.get_ram(), 0x0F8C), (spark_dir == "RIGHT")
+    _unmorph_upright(session)
+    for _ in range(10):
+        if bool(_u16(env.get_ram(), 0x0A1E) & 0x08) == want_right: break
+        hold(session, 1, spark_dir, reason="draygon_spark_turn")
+    for _ in range(16):
+        hold(session, 1, spark_dir, "B", reason="draygon_spark_run")
+        if session.state.movement_type == 1 and bool(_u16(env.get_ram(), 0x0A1E) & 0x08) == want_right: break
+    for _ in range(45):
+        if session.state.pose in _HURT_POSES or _u16(env.get_ram(), 0x0A68) == 0: break
+        hold(session, 1, spark_dir, "B", "A", reason="draygon_spark_jump")
+        if session.state.samus_y <= target_y or session.state.pose in SPARK_POSES: break
+    for _ in range(12):
+        if session.state.pose in SPARK_POSES or session.state.pose in _HURT_POSES or session.state.movement_type != 3: break
+        hold(session, 1, "UP", reason="draygon_spark_unspin")
+    for _ in range(10):
+        if session.state.pose in SPARK_POSES or session.state.pose in _HURT_POSES or _u16(env.get_ram(), 0x0A68) == 0: break
+        hold(session, 1, "A", reason="draygon_spark_trigger")
+    for _ in range(35):
+        if session.state.pose in (201, 202) or session.state.pose not in SPARK_POSES or session.state.pose in _HURT_POSES: break
+        hold(session, 1, spark_dir, "A", reason="draygon_spark_lock_dir")
+    for _ in range(110):
+        if session.state.pose not in SPARK_POSES: break
+        hold(session, 1, reason="draygon_spark_cruise")
+    for _ in range(95):
+        st = session.state
+        if st.samus_y == DRAYGON_FLOOR_Y and st.vertical_direction == 0 and 72 <= st.samus_x <= 406: break
+        hold(session, 1, *(("LEFT", "B") if st.samus_x > 406 else (("RIGHT", "B") if st.samus_x < 78 else ())), reason="draygon_spark_land")
+    return hp0 - _u16(env.get_ram(), 0x0F8C)
+
+
+def play_draygon_clean_fight_and_exit(
+    session: ControllerSession, *, config: DraygonCleanConfig = DraygonCleanConfig(),
+) -> DraygonCleanResult:
+    """Defeat Draygon restore-free via reactive horizontal shinesparks and settle in 0xD9AA."""
+    if session.state.room_id != ROOM_DRAYGON:
+        raise RuntimeError(f"draygon_clean expected room 0x{ROOM_DRAYGON:04X}, got 0x{session.state.room_id:04X}")
+    env, start_frame, min_health = session.env, session.frame, session.state.health
+    _clear_intro_turrets(session, break_br=config.break_br_turret, min_missiles_keep=config.min_exit_missiles)
+    while session.state.samus_x < 400 and _u16(env.get_ram(), 0x0FA4) < 1470:
+        if _turret_shot_near(env.get_ram(), session.state.samus_x, session.state.samus_y, dist=60) and session.state.vertical_direction == 0:
+            hold(session, 12, "RIGHT", "B", "A", reason="draygon_intro_right_hop")
+        else:
+            hold(session, 1, "RIGHT", "B", reason="draygon_intro_right_run")
+        min_health = min(min_health, session.state.health)
+    _brake_and_face(session, "LEFT")
+    while _u16(env.get_ram(), 0x0FA4) < (config.intro_spark_frame + 16) and _u16(env.get_ram(), 0x0FA8) in INTRO_AI_FUNCS:
+        if _turret_shot_near(env.get_ram(), session.state.samus_x, session.state.samus_y, dist=70) and session.state.vertical_direction == 0:
+            hold(session, 12, "A", reason="draygon_intro_spark_dodge")
+        else:
+            hold(session, 1, reason="draygon_intro_spark_wait")
+        min_health = min(min_health, session.state.health)
+
+    spark_damages: list[int] = []
+    tick, kill_frame = 0, None
+    while (session.frame - start_frame) < config.max_fight_frames and session.state.health > 0:
+        tick += 1
+        min_health = min(min_health, session.state.health)
+        ram = env.get_ram()
+        bhp, ai = _u16(ram, 0x0F8C), _u16(ram, 0x0FA8)
+        phase, dx, dy, sx = classify_draygon_phase(ai), _s16(ram, 0x0F7A), _s16(ram, 0x0F7E), session.state.samus_x
+        if bhp == 0 or _draygon_defeated(env):
+            kill_frame = session.frame
+            break
+        if phase == "grab" or session.state.pose in _GRAB_ALL_POSES:
+            _handle_grab(session)
+            continue
+        if session.state.missiles < config.min_exit_missiles and bhp <= 2100:
+            _charge_beam_fallback_step(session, tick, hold_kill=True)
+            continue
+        if session.state.health <= config.low_hp_fallback:
+            _charge_beam_fallback_step(session, tick, hold_kill=False)
+            continue
+        if phase in ("goop_l", "goop_r", "chase"):
+            _unmorph_upright(session)
+            _pop_goop_step(session, tick, collect_drops=True)
+            continue
+        if phase in ("swoop_lr_desc", "swoop_rl_desc", "goop_leave"):
+            if dy >= 285 and abs(dx - sx) < 160:
+                _morph_dodge_swoop(session)
+            elif phase == "swoop_lr_desc" and sx < 240:
+                hold(session, 1, "RIGHT", "B", reason="draygon_swoop_pos")
+            elif phase == "swoop_rl_desc" and sx > 240:
+                hold(session, 1, "LEFT", "B", reason="draygon_swoop_pos")
+            else:
+                hold(session, 1, reason="draygon_swoop_wait")
+            continue
+        if phase in ("swoop_lr_asc", "swoop_rl_asc"):
+            if dy >= 300 and abs(dx - sx) < 110:
+                _morph_dodge_swoop(session)
+                continue
+            if not (95 <= dy <= 345 and abs(dx - sx) >= 100 and _count_goop_projs(ram) == 0):
+                hold(session, 1, reason="draygon_asc_wait")
+                continue
+        if _count_goop_projs(ram) > 0:
+            _pop_goop_step(session, tick, collect_drops=True)
+            continue
+        if not _do_short_charge(session, choose_short_charge_direction(phase, sx)):
+            continue
+        goop_tick = 0
+        for _ in range(165):
+            min_health = min(min_health, session.state.health)
+            ram = env.get_ram()
+            if _u16(ram, 0x0F8C) == 0:
+                break
+            ai = _u16(ram, 0x0FA8)
+            phase, timer = classify_draygon_phase(ai), _u16(ram, 0x0A68)
+            if phase == "grab" or session.state.pose in _GRAB_ALL_POSES:
+                _handle_grab(session)
+                break
+            if timer <= 32:
+                break
+            dx, dy, sx = _s16(ram, 0x0F7A), _s16(ram, 0x0F7E), session.state.samus_x
+            if phase == "intro":
+                hold(session, 1, *(("RIGHT", "B") if sx < 385 else ()), reason="draygon_armed_intro")
+                continue
+            if phase == "swoop_lr_desc" and sx < 375 and dx < sx - 80:
+                hold(session, 1, "RIGHT", "B", reason="draygon_armed_pos")
+                continue
+            if phase == "swoop_rl_desc" and sx > 110 and dx > sx + 80:
+                hold(session, 1, "LEFT", "B", reason="draygon_armed_pos")
+                continue
+            goop_phase, near_goop = 0, False
+            if phase in ("goop_r", "goop_l"):
+                goop_phase = _u16(read_bank7e_wram(env), 0x781A)
+                if phase == "goop_r" and sx > 155 and dx > sx + 90 and not _goop_near(ram, sx, DRAYGON_FLOOR_Y, 70, 90):
+                    hold(session, 1, "LEFT", "B", reason="draygon_armed_goop_pos")
+                    continue
+                if phase == "goop_l" and sx < 325 and dx < sx - 90 and not _goop_near(ram, sx, DRAYGON_FLOOR_Y, 70, 90):
+                    hold(session, 1, "RIGHT", "B", reason="draygon_armed_goop_pos")
+                    continue
+                near_goop = _goop_near(ram, sx + (20 if phase == "goop_r" else -20), 395, 70, 80)
+            window = select_shinespark_window(phase, sx, dx, dy, timer, goop_phase, near_goop, swoop_target_y=config.swoop_target_y)
+            if window is not None:
+                spark_damages.append(_launch_horizontal_spark(session, window[0], window[1]))
+                min_health = min(min_health, session.state.health)
+                break
+            if phase in ("swoop_lr_desc", "swoop_rl_desc") and dy >= 300 and abs(dx - sx) < 135:
+                _morph_dodge_swoop(session)
+                break
+            if phase in ("goop_r", "goop_l"):
+                goop_tick += 1
+                _pop_goop_step(session, goop_tick, collect_drops=True)
+                continue
+            if dy >= 305 and abs(dx - sx) < 125 and phase in ("swoop_lr_asc", "swoop_rl_asc", "goop_leave"):
+                _morph_dodge_swoop(session)
+                break
+            if ai in (SWOOP_LR_ASC_FUNCS | {0x8C33}) and sx > 115:
+                hold(session, 1, "LEFT", "B", reason="draygon_armed_prepos")
+            elif ai in (SWOOP_RL_ASC_FUNCS | {0x8DB2, 0x9154}) and sx < 375:
+                hold(session, 1, "RIGHT", "B", reason="draygon_armed_prepos")
+            else:
+                hold(session, 1, reason="draygon_armed_wait")
+
+    if session.state.health <= 0:
+        raise RuntimeError(f"draygon_clean died at frame {session.frame} (boss_hp={_enemy0_hp(env)})")
+    if kill_frame is None and _enemy0_hp(env) > 0 and not _draygon_defeated(env):
+        raise TimeoutError(f"draygon_clean timed out at frame {session.frame} (boss_hp={_enemy0_hp(env)})")
+    boss_bit_frame: int | None = None
+    for _ in range(1000):
+        min_health = min(min_health, session.state.health)
+        if session.state.health <= 0:
+            raise RuntimeError(f"draygon_clean died during death wait at frame {session.frame}")
+        if _draygon_defeated(env):
+            boss_bit_frame = session.frame; break
+        if _turret_shot_near(env.get_ram(), session.state.samus_x, session.state.samus_y, dist=65) and session.state.vertical_direction == 0:
+            hold(session, 14, "LEFT", "B", "A", reason="draygon_death_dodge")
+        else:
+            hold(session, 1, *(("LEFT", "B") if (session.state.samus_y == DRAYGON_FLOOR_Y and session.state.samus_x > 115) else ()), reason="draygon_death_wait")
+    if boss_bit_frame is None:
+        raise RuntimeError("draygon_clean: $7E:D82C bit 0 did not set after Draygon defeat")
+    _select_item(session, 0); _unmorph_upright(session)
+    for k in range(450):
+        min_health, st = min(min_health, session.state.health), session.state
+        if st.room_id == ROOM_SPACE_JUMP and st.game_state == 8 and not st.door_transition:
+            return DraygonCleanResult(
+                start_frame=start_frame, kill_frame=kill_frame, boss_bit_frame=boss_bit_frame,
+                exit_frame=session.frame, sparks=len(spark_damages), spark_damages=tuple(spark_damages),
+                final_health=st.health, min_health=min_health, missiles=st.missiles,
+                supers=st.super_missiles, power_bombs=st.power_bombs, rollout_restores=0,
+            )
+        if st.room_id == ROOM_SPACE_JUMP:
+            hold(session, 1, reason="draygon_exit_settle")
+        elif st.samus_x > 115 and st.samus_y >= 412:
+            hold(session, 1, "LEFT", "B", reason="draygon_exit_run")
+        elif st.samus_y > 412:
+            if st.samus_x < 92:
+                hold(session, 12, "RIGHT", "B", reason="draygon_exit_runup")
+            hold(session, 22, "LEFT", "B", "A", reason="draygon_exit_ledge_jump")
+            hold(session, 10, "LEFT", reason="draygon_exit_ledge_land")
+        else:
+            hold(session, 1, "LEFT", "X" if k % 6 == 0 else "B", reason="draygon_exit_door")
+    raise TimeoutError(f"draygon_clean failed to settle in 0xD9AA: {session.state}")

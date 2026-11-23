@@ -1,6 +1,8 @@
-# Draygon row 210 research snapshot (non-production)
+# Draygon row 210 research snapshot (historical — superseded by promoted V7 skills)
 
-**Status: BLOCKED, not promoted.** This is a frozen research snapshot for
+> **Superseded (2026-11-23):** This frozen diagnostic snapshot has been superseded by the promoted, restore-free reactive skills `maridia.draygon_clean` (row 210, `4,130f`, `E=85/399`, `M=5`) and `maridia.space_jump_pickup` (row 211, `464f`, `items=0x3325`) in `combat/draygon.py` and `routes/kpdr/maridia/post_draygon.py`. Full TAS/wiki/disassembly research, native `lsnes` oracle traces, ablations, power-on proof (`178,245f`, audit `84c4327c2fea…`), 16/16 delay robustness, and downstream frontier through row 218 (`185,930f`, audit `2ec284948900…`) live in [`RESEARCH_REPORT.md`](RESEARCH_REPORT.md) and [`traces/`](traces/). The original snapshot notes below are preserved verbatim as historical context.
+
+**Historical status: BLOCKED, not promoted.** This is a frozen research snapshot for
 V7 row 210 (grapple-less Draygon, `0xDA60 -> 0xD9AA`) and row 211 (Space Jump
 pickup). Nothing here is registered in `splice/route_policy.py`, wired into a
 route profile, or covered by tests. The scripts are copied verbatim from a

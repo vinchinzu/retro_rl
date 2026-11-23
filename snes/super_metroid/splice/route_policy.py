@@ -265,6 +265,18 @@ SKILL_REGISTRY: dict[str, SkillEntry] = {
         func="play_attic_beam_harvest",
         description="Attic beam-only kill-all + drop harvest + running exit to West Ocean (keeps the Power Bomb)",
     ),
+    "maridia.draygon_clean": SkillEntry(
+        skill_id="maridia.draygon_clean",
+        module="super_metroid.routes.kpdr.maridia.post_draygon",
+        func="play_draygon_clean_room",
+        description="Draygon Clean reactive shinespark quick kill + Charge fallback + Space Jump Room entry (0xDA60 -> 0xD9AA)",
+    ),
+    "maridia.space_jump_pickup": SkillEntry(
+        skill_id="maridia.space_jump_pickup",
+        module="super_metroid.routes.kpdr.maridia.post_draygon",
+        func="play_space_jump_pickup",
+        description="Space Jump Room entry to pedestal item pickup and fanfare settle (0xD9AA)",
+    ),
     "maridia.space_jump_room_exit": SkillEntry(
         skill_id="maridia.space_jump_room_exit",
         module="super_metroid.routes.kpdr.maridia.post_draygon",

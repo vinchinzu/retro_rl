@@ -1,5 +1,6 @@
 """Restore-free movement out of Draygon's lair after collecting Space Jump."""
 
+from super_metroid.combat.draygon import play_draygon_clean_fight_and_exit
 from super_metroid.ram import SuperMetroidState
 from super_metroid.routes.controller_common import (
     hold,
@@ -73,6 +74,53 @@ def _beam_exit(
         shoot = 118 <= state.samus_y <= 144 and frame % 7 == 0
         hold(session, 1, direction, "B", *(("X",) if shoot else ()), reason=label)
     raise TimeoutError(f"{label}: missed the door to 0x{target_room:04X}: {session.state}")
+
+
+def play_draygon_clean_room(session: ControllerSession) -> SuperMetroidState:
+    """Defeat Draygon restore-free via reactive shinesparks and settle in Space Jump Room."""
+    label = "draygon_clean"
+    require_room(session, ROOM_DRAYGON, label)
+    play_draygon_clean_fight_and_exit(session)
+    if session.state.room_id != ROOM_SPACE_JUMP or session.state.game_state != 8 or session.state.door_transition:
+        raise RuntimeError(f"{label}: expected settled 0xD9AA, got {session.state}")
+    return session.state
+
+
+def play_space_jump_pickup(session: ControllerSession) -> SuperMetroidState:
+    """Crack the Chozo orb at (72,136), cross the pit, collect Space Jump, and wait fanfare."""
+    label = "space_jump_pickup"
+    require_room(session, ROOM_SPACE_JUMP, label)
+    if session.state.selected_item:
+        hold(session, 1, "Y", reason=f"{label}_beam")
+    # Fire a beam left on entry to crack the Chozo orb (72,136) before reaching the pedestal.
+    hold(session, 2, "LEFT", "X", reason=f"{label}_crack_orb")
+    for k in range(240):
+        state = session.state
+        if state.equipped_items & ITEM_SPACE_JUMP:
+            break
+        shoot = k % 18 == 12
+        if state.samus_x < 68:
+            btns: tuple[str, ...] = ("RIGHT",)
+        elif state.samus_x > 165:
+            btns = ("LEFT", "B", "A") if state.samus_x <= 198 else ("LEFT", "B")
+        elif state.samus_y > 142 and state.vertical_direction == 0:
+            btns = ("LEFT", "B", "A")
+        elif state.samus_x > 125 and state.vertical_direction == 1:
+            btns = ("LEFT", "B", "A")
+        else:
+            btns = ("LEFT", "X") if shoot else ("LEFT",)
+        hold(session, 1, *btns, reason=f"{label}_approach")
+    if not (session.state.equipped_items & ITEM_SPACE_JUMP and session.state.collected_items & ITEM_SPACE_JUMP):
+        raise TimeoutError(f"{label}: Space Jump bit 0x0200 not set: {session.state}")
+    x0 = session.state.samus_x
+    for k in range(440):
+        if k >= 350:
+            hold(session, 1, "RIGHT", reason=f"{label}_wait_control")
+            if session.state.samus_x > x0:
+                return session.state
+        else:
+            hold(session, 1, reason=f"{label}_fanfare")
+    raise TimeoutError(f"{label}: fanfare did not return control: {session.state}")
 
 
 def play_space_jump_room_exit(session: ControllerSession) -> SuperMetroidState:

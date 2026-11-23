@@ -119,10 +119,17 @@ drop-harvest skill and keeps its Power Bomb. It collects Gravity Suit at
 at row 204 in **169,083 frames** (**2:24.00 ahead of stock V7**), beats
 Botwoon with the live right-wall sniper skill (`maridia.botwoon_clean`) to
 settle in `0xD7E4` at **171,195 frames** (**2:51.15 ahead of stock V7**
-`pilot17`, 399/399 energy, 8 Missiles, 3 Supers, 3 Power Bombs), and chains
-through Full Halfie (rows 206–208) and Precious Room (row 209) to settled
+`pilot17`, 399/399 energy, 8 Missiles, 3 Supers, 3 Power Bombs), and chains through Full Halfie (rows 206–208) and Precious Room (row 209) to settled
 Draygon entry (`0xDA60`, `(472,139)`) at **173,651 frames** (**10:05.83
 ahead of V5**) with 250/399 energy, 8 Missiles, 1 Super, and 3 Power Bombs.
+From that unchanged power-on prefix, the reactive horizontal-shinespark Draygon skill
+(`maridia.draygon_clean`, row 210, **4,130f**, **-45.77s** vs V5, `E=85/399`, `M=5`)
+and Space Jump pickup skill (`maridia.space_jump_pickup`, row 211, **464f**,
+**-5.50s** vs V5, `items=0x3325`) settle in `0xD9AA` `(86,155)` at **178,245 frames**
+(**10:57.10 ahead of V5**, audit `84c4327c2fea…`), and unchanged successor rows
+212–218 chain live to settled Butterfly Room (`0xD5EC`, `(216,139)`) at
+**185,930 frames** (**10:57.15 ahead of V5**, `E=258/399`, `M=0`, `S=1`, `PB=3`,
+audit `2ec284948900…`).
 All power-on replays and independent vanilla ROM audits passed with zero
 loads, RAM writes, or deaths. [Attic → Gravity → Botwoon → Draygon](plan.md#v7-post-kraid-hi-jump--west-ocean--phantoon-reactive-advance-2026-11-22)
 

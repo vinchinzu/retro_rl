@@ -264,6 +264,26 @@
       "to_room": "0xD7E4",
       "mode": "skill",
       "target": "maridia.botwoon_clean"
+    },
+    {
+      "rule_id": "draygon_r210",
+      "name": "Draygon Clean reactive shinespark fight and Space Jump Room entry",
+      "start_row": 210,
+      "end_row": 210,
+      "from_room": "0xDA60",
+      "to_room": "0xD9AA",
+      "mode": "skill",
+      "target": "maridia.draygon_clean"
+    },
+    {
+      "rule_id": "space_jump_pickup_r211",
+      "name": "Space Jump Room pedestal pickup and fanfare settle",
+      "start_row": 211,
+      "end_row": 211,
+      "from_room": "0xD9AA",
+      "to_room": "0xD9AA",
+      "mode": "skill",
+      "target": "maridia.space_jump_pickup"
     }
   ]
 }

@@ -143,14 +143,58 @@ PB=2`, **8,406f (2:20.10) ahead of stock V7** on the same boundary.
     stock V7 `v7_row204.state` `2,170f`, V5 `grappleless_maridia_r204_probe.state`
     `1,772f`, `clean_checkpoints/row204_leave.state` `1,952f`) pass row 205
     (`recordings/speed_benchmarks/v7_post_kraid_hj_botwoon_robustness.json`).
-  - Next blocker: **Row 210 (`Draygon`, `0xDA60 -> 0xD9AA`)**. From the verified
-    row-209 leave (`rng=0x559C, E=250, M=8, S=1, PB=3`), V5's static
-    `draygon_grappleless_exit_clean.npz` fails to retime over 0–24f delays/trims
-    and dies at `f=2,199` (`(272,349)`, `bhp=5000`). Needs a live reactive
-    Draygon fight skill.
+  - Row 210–211 (`Draygon` + `Space Jump pickup`, `0xDA60 -> 0xD9AA`, **2026-11-23**):
+    Research across Bank `$A5`/`$A0`/`$B4`/`$7F` disassembly, `sm-json-data`,
+    speedrun wiki, and 5 native `lsnes` (bsnes v085) TAS oracle captures
+    ([`research/draygon/RESEARCH_REPORT.md`](research/draygon/RESEARCH_REPORT.md) +
+    [`research/draygon/traces/`](research/draygon/traces/)) isolated V5's
+    exact divergence at `f=218` (`moonwalk=1` on `[B,RIGHT,X]` -> `f=498`
+    turret hit -> `f=1533` missed shot -> `f=1696` RNG AI split -> `f=2200`
+    death) and replaced both rows with restore-free RAM-driven skills:
+    `maridia.draygon_clean` (`combat/draygon.py:play_draygon_clean_fight_and_exit`
+    + `routes/kpdr/maridia/post_draygon.py:play_draygon_clean_room`, `0` restores)
+    and `maridia.space_jump_pickup` (`routes/kpdr/maridia/post_draygon.py:play_space_jump_pickup`,
+    `0` restores), wired into `policies/route_profiles/v7_early_supers.json`.
+    `maridia.draygon_clean` breaks `TR` (1 Super on drop) + `BL` (3 Missiles,
+    waiting for BL's muzzle bullet to clear and keeping `M=5` from frame 0 for
+    unchanged V5 row 215), keys intro timing on Draygon's delay-invariant RAM
+    counter `$0FA4`, runs phase-away stutter short-charges (`short_charge_plan`)
+    and lag-proof horizontal shinesparks (`target_y=345 -> sy=343` avoiding
+    Box 0 belly nullification) with goop-popping, grab mash (`0x8F1E..9128`),
+    BR-turret hop-dodging, and a zero-HP Charge-Beam fallback (`E <= 75`).
+    `maridia.space_jump_pickup` fires `2f LEFT+X` on entry to crack Chozo orb
+    PLM `0xEF6F` at `(72,136)`, crosses onto the pedestal, verifies
+    `$09A2/$09A4 & 0x0200`, and exits after the `~404f` fanfare.
+    - **Local proof (rows 210–211):** `recordings/speed_benchmarks/v7_post_kraid_hj_draygon_r211_clean.{json,npz}`
+      clears row 210 in **`4,130f`** vs V5 `6,876f` (**`-2,746f / -45.77s`**,
+      even `-281f` faster than V0 Grapple; `min_E=85, exit_E=85/399 (+58 HP)`,
+      `M=5, S=0, PB=3`, `boss_bits[4]=3`) and row 211 in **`464f`** vs V5 `794f`
+      (**`-330f / -5.50s`**, `items=0x3325`). Cumulative **`178,245f`**
+      (**`-39,426f / -10:57.10`** ahead of V5 `217,671f`). `chain --replay`
+      matched all 171 transitions with zero loads, writes, or deaths
+      (`controller 42.2%`); independent audit (`PYGLET_HEADLESS=1`) matched
+      snapshot `84c4327c2fea…` (`v7_post_kraid_hj_draygon_r211_{replay,audit}.log`).
+    - **Robustness:** **16/16** entry delays (`0..40f`) pass `r210 -> r214`
+      (`r210 = 4,089..4,130f` / `4,129..4,131f` room frames, 4 sparks
+      `(1950,1800,1950,300)` on 16/16, `min_E=exit_E=53..85` with 13/16 at `85`,
+      `M=5`, `r211=464f` exact, `r212..214` -> `0xD72A`,
+      `recordings/speed_benchmarks/v7_post_kraid_hj_draygon_robustness.json`).
+    - **Downstream frontier (rows 212–218, reported separately):** unchanged
+      live Space Jump skills (rows 212–214, 216, 218) and V5 rejoins (rows 215
+      `saved+idle:1`, 217 `saved+idle:1`) chain cleanly to settled Butterfly
+      Room (`0xD5EC`, `(216,139)`) in **`185,930f`** (**`-39,429f / -10:57.15`**
+      ahead of V5 `225,359f`, `E=258/399, M=0, S=1, PB=3, items=0x3325`). Proof:
+      `v7_post_kraid_hj_draygon_r218_clean.{json,npz}` (`chain --replay` matched
+      all 182 transitions, `controller 41.4%`, zero loads/writes/deaths;
+      independent audit matched snapshot `2ec284948900…`,
+      `v7_post_kraid_hj_draygon_r218_{replay,audit}.log`).
+  - Next frontier: **Row 219 (`Butterfly Room -> Plasma Spark -> Plasma Beam / Lower Norfair`)**
+    from `v7_post_kraid_hj_draygon_r218_clean` (`0xD5EC`, `E=258/399, M=0, S=1, PB=3`);
+    check how far unchanged V5 rows 219+ rejoin and add a live Colosseum skill
+    (row 215) to reclaim `~2,000+` frames and drop the `M>=5` Energy Recharge detour.
 
 **Next frontier & ranked reactive Skill conversions:**
-1. **Row 210 (`Draygon`, `0xDA60 -> 0xD9AA`, `6,876f` in V5)**: live reactive grapple-less Draygon fight from the audited row-209 entry (`E=250/399`), then Space Jump pickup (row 211) and existing live Space Jump exits (rows 212–214, 216, 218).
+1. **Row 219+ (`Butterfly Room -> Plasma Beam -> Lower Norfair`) & Row 215 (`Colosseum`, `3,346f`)**: advance V7 frontier past row 218 (`0xD5EC`) toward Plasma Beam, Ridley, and Mother Brain, and convert Colosseum (row 215) to a direct Space Jump skill (`~2,000+` frames upside).
 2. **Row 135 (`The Moat`, `0x95FF -> 0x93FE`, `2,395f`, `-87 HP`, `runway-detour`):** high energy loss & time; reactive short-charge Moat crossing can save `~1,500–1,800f` and enter West Ocean healthier (`E>220`).
 3. **Row 109–110 (`Frog Speedway`, `0xB106 -> 0xA7DE`, `2,377f`, `override:frog_farm_business.npz`):** replace fragile static Beetom farm override with reactive farm/exit Skill.
 4. **Row 142 (`WS Main Shaft Ascent`, `0xCAF6 -> 0xCA52`, `2,235f`, `override:ws_ascent_rejoin.npz`):** replace static override with reactive `ws_main_climb.py` ascent (`~300–500f` upside).
