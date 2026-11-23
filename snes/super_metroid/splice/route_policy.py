@@ -295,6 +295,12 @@ SKILL_REGISTRY: dict[str, SkillEntry] = {
         func="play_west_cactus_drop",
         description="West Cactus Alley direct drop to Butterfly Room",
     ),
+    "maridia.botwoon_clean": SkillEntry(
+        skill_id="maridia.botwoon_clean",
+        module="super_metroid.routes.kpdr.maridia.entry",
+        func="play_botwoon_clean_room",
+        description="Botwoon Clean reactive right-wall sniper + drop harvest + east exit (0xD95E -> 0xD7E4)",
+    ),
     "maridia.full_halfie": SkillEntry(
         skill_id="maridia.full_halfie",
         module="super_metroid.routes.kpdr.maridia.halfie_climb",

@@ -159,6 +159,11 @@ def test_route_policy_inheritance_and_rollback_toggles() -> None:
     assert attic_rule.mode == "skill"
     assert attic_rule.target == "wrecked_ship.attic_beam_harvest"
     assert "wrecked_ship.attic_beam_harvest" in SKILL_REGISTRY
+    botwoon_rule = v7.rule_by_id("botwoon_r205")
+    assert botwoon_rule is not None
+    assert botwoon_rule.mode == "skill"
+    assert botwoon_rule.target == "maridia.botwoon_clean"
+    assert "maridia.botwoon_clean" in SKILL_REGISTRY
 
 
 def test_overlapping_active_rules_fail_closed() -> None:

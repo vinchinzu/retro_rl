@@ -264,3 +264,11 @@ def play_botwoon_hallway_direct(session: ControllerSession) -> SuperMetroidState
         names = ("RIGHT", "B", "X") if frame % 7 == 3 else ("RIGHT", "B")
         hold(session, 1, *names, reason=f"{label}_exit")
     raise TimeoutError(f"{label}: missed the Botwoon door: {session.state}")
+
+
+def play_botwoon_clean_room(session: ControllerSession) -> SuperMetroidState:
+    """Thin room-hop adapter: reactive Clean Botwoon fight and exit to ``0xD7E4``."""
+    from super_metroid.combat.botwoon import play_botwoon_clean_fight_and_exit
+
+    require_room(session, ROOM_BOTWOON, "botwoon_clean_room")
+    return play_botwoon_clean_fight_and_exit(session)

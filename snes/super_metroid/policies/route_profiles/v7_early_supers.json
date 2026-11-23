@@ -257,13 +257,13 @@
     },
     {
       "rule_id": "botwoon_r205",
-      "name": "Botwoon charged beam fight and drop sweep",
+      "name": "Botwoon Clean reactive fight, drop harvest, and east exit",
       "start_row": 205,
       "end_row": 205,
       "from_room": "0xD95E",
       "to_room": "0xD7E4",
-      "mode": "override",
-      "target": "recordings/speed_benchmarks/v7_early_supers_overrides/botwoon_direct_exit.npz"
+      "mode": "skill",
+      "target": "maridia.botwoon_clean"
     }
   ]
 }

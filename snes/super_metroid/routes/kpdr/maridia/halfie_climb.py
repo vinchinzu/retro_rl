@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from super_metroid.combat.enemies import list_enemies
 from super_metroid.ram import SuperMetroidState, read_wram_u16
 from super_metroid.routes.controller_common import (
     hold,
@@ -302,11 +303,33 @@ def _spark_across_colosseum(session: ControllerSession) -> SuperMetroidState:
     else:
         raise TimeoutError(f"{label}: missed the green door ledge: {session.state}")
 
-    hold(session, 1, "SELECT", reason=f"{label}_missiles")
-    hold(session, 1, reason=f"{label}_release_select")
-    state = hold(session, 1, "SELECT", reason=f"{label}_supers")
-    if state.selected_item != 2:
-        raise RuntimeError(f"{label}: expected a Super selected, got slot {state.selected_item}")
+    # Step up to the green door and clear any Sciser directly ahead with beam
+    # so it cannot intercept the Super Missile.
+    for _ in range(30):
+        if session.state.samus_x >= 1750:
+            break
+        hold(session, 1, "RIGHT", "B", reason=f"{label}_approach_door")
+    for frame in range(24):
+        s = session.state
+        blocker = any(
+            int(s.samus_x) - 6 <= int(e.x) <= 1768
+            and abs(int(e.y) - int(s.samus_y)) <= 28
+            for e in list_enemies(session)
+        )
+        if not blocker:
+            break
+        if int(s.selected_item) != 0:
+            hold(session, 1, "Y", reason=f"{label}_beam_clear")
+        elif frame % 2 == 0:
+            hold(session, 1, "RIGHT", "X", reason=f"{label}_clear_sciser")
+        else:
+            hold(session, 1, "RIGHT", reason=f"{label}_clear_sciser_wait")
+
+    select_weapon(session, 2)
+    if session.state.selected_item != 2:
+        raise RuntimeError(
+            f"{label}: expected a Super selected, got slot {session.state.selected_item}"
+        )
     hold(session, 1, "RIGHT", "X", reason=f"{label}_shoot_green")
     for _ in range(150):
         if session.state.room_id == ROOM_PRECIOUS:

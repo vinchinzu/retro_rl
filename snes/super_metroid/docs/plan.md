@@ -100,12 +100,57 @@ PB=2`, **8,406f (2:20.10) ahead of stock V7** on the same boundary.
   items=0x3125`. `chain --replay` matched all 165 transitions with zero loads,
   writes, or deaths. The audit matched snapshot `e8f632113af0…`
   (`v7_post_kraid_hj_attic_r204_{replay,audit}.log`).
-- Row 205 (Botwoon) is the blocker. The V5 tape and the static
-  `botwoon_direct_exit.npz` both die from this entry (override tried with
-  0–24 idle frames). It needs a live fight.
+- Row 205 (`Botwoon`, `0xD95E -> 0xD7E4`, **2026-11-22**): First-divergence
+  diagnosis on `grav143_s1122/r204_leave.state` (`rng=0xCC18, E=286, M=16, S=4,
+  PB=2, mw=1`) showed both saved tapes diverge on Botwoon's first RNG-chosen
+  emergence (`f=274` on V5 vs `0x6B79`, `f=275` on stock V7 `botwoon_direct_exit.npz`
+  vs `0x2C07`), then die (`f=2459` at 2300 HP on V5; `f=2001` at 3000 HP on stock
+  V7). Replaced with the restore-free RAM-driven skill `maridia.botwoon_clean`
+  (`combat/botwoon.py` + `routes/kpdr/maridia/entry.py:play_botwoon_clean_room`):
+  anchors on the zero-body-overlap right wall (`x≈234`, facing left), pre-charges
+  Spazer+Wave+Ice Beam during hidden behind-wall windows (`$0F86 & 0x0400`),
+  mixes Supers (`super_reserve=2`) and rapid Missiles (`missile_reserve=4`) on
+  stationary peeks (`$0FB2` in `0x9E7D/0x9EE0/0x9F7A`) and slow slithers with
+  velocity-led multi-angle aim (`UP`/`R`/straight/`L`) and pose-verified firing,
+  predicts live `0xEC48` spit trajectories to crouch/hop cleanly, dodges the
+  falling post-kill corpse, harvests floating `0xF337` drops while wall col 15 is
+  closed, verifies `$7E:D82C & 2`, and exits through the east steps.
+  - Row 205 proof: `recordings/speed_benchmarks/v7_post_kraid_hj_botwoon_r205_clean.{json,npz}`
+    clears row 205 in **`2,112f`** (`kill=1,382f`, `dmgs=1`, `min_E=262`,
+    `exit_E=399/399`, `M=8`, `S=3`, `PB=3`) vs stock V7 `3,741f` (`-1,629f / -27.15s`,
+    `+196 HP` exit / `+139 HP` min, `+8 M`, `=S`, `=PB`) and V5 `3,272f`
+    (`-1,160f / -19.33s`, `+213 HP` exit). Cumulative **`171,195f`** (`-10,269f /
+    -2:51.15` vs stock V7 `pilot17` `181,464f`). `chain --replay` matched all 166
+    transitions with zero loads, writes, or deaths (`controller 39.9%`);
+    independent audit matched snapshot `e0f4c682ad35…`
+    (`v7_post_kraid_hj_botwoon_r205_{replay,audit}.log`).
+  - Row 206–209 join (`Full Halfie` + `Precious Room` → Draygon `0xDA60`):
+    Fixed `_spark_across_colosseum` in `routes/kpdr/maridia/halfie_climb.py` to
+    use `select_weapon(session, 2)` (previously blind double-`SELECT` jumped to
+    Power Bombs when `M==0`) and clear any Sciser (`0xD8FF`) on the green-door
+    ledge with beam before firing the Super. Rows 206–208 (`1,608f`) and row 209
+    (`848f`) chain live to settled Draygon entry (`0xDA60`, `(472,139)`) in
+    **`173,651f`** (`-36,350f / -10:05.83` vs V5 `210,001f`) with **`E=250/399`**
+    (`+191 HP` vs V5 `59/399`), `M=8, S=1, PB=3`. Proof:
+    `v7_post_kraid_hj_botwoon_r209_clean.{json,npz}` (`chain --replay` matched
+    all 170 transitions, `controller 40.7%`, zero loads/writes/deaths; audit
+    matched snapshot `4225e5c69c80…`, `v7_post_kraid_hj_botwoon_r209_{replay,audit}.log`).
+  - Robustness: **16/16** entry delays (`0–40f`) chain cleanly from row 205
+    (`2,071–2,112f`, `E=399/262`, `M=8, S=3, PB=3`, `dmgs=1`) through Full
+    Halfie and Precious Room to settled Draygon entry (`4,528–4,571f`,
+    `E=250, M=8, S=1, PB=3`); **10/10** intro-shot RNG perturbations and
+    **4/4** distinct historical entry states (`r204_leave.state` `2,112f`,
+    stock V7 `v7_row204.state` `2,170f`, V5 `grappleless_maridia_r204_probe.state`
+    `1,772f`, `clean_checkpoints/row204_leave.state` `1,952f`) pass row 205
+    (`recordings/speed_benchmarks/v7_post_kraid_hj_botwoon_robustness.json`).
+  - Next blocker: **Row 210 (`Draygon`, `0xDA60 -> 0xD9AA`)**. From the verified
+    row-209 leave (`rng=0x559C, E=250, M=8, S=1, PB=3`), V5's static
+    `draygon_grappleless_exit_clean.npz` fails to retime over 0–24f delays/trims
+    and dies at `f=2,199` (`(272,349)`, `bhp=5000`). Needs a live reactive
+    Draygon fight skill.
 
 **Next frontier & ranked reactive Skill conversions:**
-1. **Row 205 (`Botwoon`)**: live fight from the new row-204 entry, then Full Halfie (row 206).
+1. **Row 210 (`Draygon`, `0xDA60 -> 0xD9AA`, `6,876f` in V5)**: live reactive grapple-less Draygon fight from the audited row-209 entry (`E=250/399`), then Space Jump pickup (row 211) and existing live Space Jump exits (rows 212–214, 216, 218).
 2. **Row 135 (`The Moat`, `0x95FF -> 0x93FE`, `2,395f`, `-87 HP`, `runway-detour`):** high energy loss & time; reactive short-charge Moat crossing can save `~1,500–1,800f` and enter West Ocean healthier (`E>220`).
 3. **Row 109–110 (`Frog Speedway`, `0xB106 -> 0xA7DE`, `2,377f`, `override:frog_farm_business.npz`):** replace fragile static Beetom farm override with reactive farm/exit Skill.
 4. **Row 142 (`WS Main Shaft Ascent`, `0xCAF6 -> 0xCA52`, `2,235f`, `override:ws_ascent_rejoin.npz`):** replace static override with reactive `ws_main_climb.py` ascent (`~300–500f` upside).

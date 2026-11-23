@@ -115,11 +115,16 @@ Bombs.
 
 The V7 post-Kraid Hi-Jump candidate clears the Attic with the live beam and
 drop-harvest skill and keeps its Power Bomb. It collects Gravity Suit at
-**143,297 frames** with 90/399 energy and two Power Bombs. It reaches Botwoon
-at row 204 in **169,083 frames**, **2:24.00 ahead of stock V7**, with
-286/399 energy, 16 Missiles, four Supers, and two Power Bombs. Both
-power-on replays and independent vanilla ROM audits passed with zero loads,
-RAM writes, or deaths. [Attic → Gravity → Botwoon](plan.md#v7-post-kraid-hi-jump--west-ocean--phantoon-reactive-advance-2026-11-22)
+**143,297 frames** with 90/399 energy and two Power Bombs, reaches Botwoon
+at row 204 in **169,083 frames** (**2:24.00 ahead of stock V7**), beats
+Botwoon with the live right-wall sniper skill (`maridia.botwoon_clean`) to
+settle in `0xD7E4` at **171,195 frames** (**2:51.15 ahead of stock V7**
+`pilot17`, 399/399 energy, 8 Missiles, 3 Supers, 3 Power Bombs), and chains
+through Full Halfie (rows 206–208) and Precious Room (row 209) to settled
+Draygon entry (`0xDA60`, `(472,139)`) at **173,651 frames** (**10:05.83
+ahead of V5**) with 250/399 energy, 8 Missiles, 1 Super, and 3 Power Bombs.
+All power-on replays and independent vanilla ROM audits passed with zero
+loads, RAM writes, or deaths. [Attic → Gravity → Botwoon → Draygon](plan.md#v7-post-kraid-hi-jump--west-ocean--phantoon-reactive-advance-2026-11-22)
 
 The v5 finish takes **`1:38:33.70` Ceres→Ship** (354,822 frames at 60 fps),
 **30.77s faster** than v4 and **43:33.70** above 55:00. Five live Space Jump
