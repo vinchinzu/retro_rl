@@ -12,6 +12,8 @@ OUT_DIR_RAW="${1:-${SM_ROOT}/recordings/tas_oracle/sniq_100_lsnes}"
 EARLY_EXIT="${EARLY_EXIT:-1}"
 MAX_FRAMES="${MAX_FRAMES:-60000}"
 SERIES_STRIDE="${SERIES_STRIDE:-0}"
+SERIES_START="${SERIES_START:-0}"
+MOVEMENT_ROOM="${MOVEMENT_ROOM:-0}"
 PLAYBACK_SPEED="${PLAYBACK_SPEED:-turbo}"
 
 LSNES_EXE="${LSNES:-${HOME}/.local/opt/lsnes-rr2-beta23/lsnes-bsnes.exe}"
@@ -92,6 +94,8 @@ write_flags() {
     echo "early_exit=${EARLY_EXIT}"
     echo "max_frames=${MAX_FRAMES}"
     echo "series_stride=${SERIES_STRIDE}"
+    echo "series_start=${SERIES_START}"
+    echo "movement_room=${MOVEMENT_ROOM}"
     echo "playback_speed=${PLAYBACK_SPEED}"
     echo "rom=C:/lsnes/SuperMetroid.sfc"
     echo "movie=C:/lsnes/sniq_100_4010M.lsmv"
@@ -123,6 +127,8 @@ meta = {
     "early_exit": "${EARLY_EXIT}",
     "max_frames": int("${MAX_FRAMES}"),
     "series_stride": int("${SERIES_STRIDE}"),
+    "series_start": int("${SERIES_START}"),
+    "movement_room": "${MOVEMENT_ROOM}",
     "playback_speed": "${PLAYBACK_SPEED}",
 }
 Path(r"""${OUT_DIR}""" + "/meta_launch.json").write_text(json.dumps(meta, indent=2) + "\n")

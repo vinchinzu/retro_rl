@@ -7,6 +7,9 @@
 --   out_dir=...  early_exit=1  max_frames=60000  series_stride=0
 --   playback_speed=turbo  (use 1 for the native-speed sync diagnostic)
 
+local ADDR_CONTROLLER_1 = 0x008B
+local ADDR_DOOR_DEF_PTR = 0x078D
+local ADDR_DOOR_TRANSITION = 0x0797
 local ADDR_ROOM_ID = 0x079B
 local ADDR_AREA_INDEX = 0x079F
 local ADDR_GAME_STATE = 0x0998
@@ -130,6 +133,8 @@ table.insert(flag_paths, "oracle_flags.txt")
 local early_exit = true
 local max_frames = 60000
 local series_stride = 0
+local series_start = 0
+local movement_room = 0
 local playback_speed = "turbo"
 local rom_path = "C:/lsnes/SuperMetroid.sfc"
 local movie_path = "C:/lsnes/sniq_100_4010M.lsmv"
@@ -149,6 +154,10 @@ local function apply_flags(path)
       max_frames = tonumber(v) or max_frames
     elseif k == "series_stride" then
       series_stride = tonumber(v) or 0
+    elseif k == "series_start" then
+      series_start = tonumber(v) or 0
+    elseif k == "movement_room" then
+      movement_room = tonumber(v) or 0
     elseif k == "playback_speed" and v ~= "" then
       playback_speed = v
     elseif k == "rom" and v ~= "" then
@@ -174,6 +183,41 @@ end
 
 local function ru8(addr)
   return memory.readbyte(WRAM + addr)
+end
+
+-- Opt-in movement fields. Addresses follow sm_disassembly/src/memory.asm.
+-- Tile samples store [block word, BTS byte] from bank $7F.
+local function tile_samples(count)
+  local tiles = {}
+  for i = 0, count - 1 do
+    tiles[i + 1] = string.format("[%d,%d]", ru16(0x10002 + i * 2), ru8(0x16402 + i))
+  end
+  return "[" .. table.concat(tiles, ",") .. "]"
+end
+
+local geometry_written = false
+local function movement_detail(f, s)
+  if movement_room == 0 then
+    return ""
+  end
+  local detail = string.format(
+    ',"pad_new":%d,"last_movement_type":%d,"animation_timer":%d,"animation_frame":%d,"x_radius":%d,"y_radius":%d,"collision_direction":%d,"vertical_collision":%d,"down_collision":%d,"x_collision":%d,"solid_collision":%d,"projectile_count":%d,"projectile_cooldown":%d,"selected_item":%d,"missiles":%d',
+    ru16(0x008F), ru8(0x0A27), ru16(0x0A94), ru16(0x0A96),
+    ru16(0x0AFE), ru16(0x0B00), ru16(0x0B02), ru8(0x0DC6), ru8(0x0DC7),
+    ru16(0x0DCE), ru16(0x0DD0), ru16(0x0CCE), ru16(0x0CCC), ru16(0x09D2), ru16(0x09C6))
+  if s.room_id == movement_room and s.game_state == 8 and s.door_transition == 0 then
+    local width, height = ru16(0x07A5), ru16(0x07A7)
+    if not geometry_written then
+      local fh = assert(io.open(out_dir .. "/geometry.json", "w"))
+      fh:write(string.format('{"frame":%d,"room_id":%d,"width":%d,"height":%d,"tiles":%s}\n',
+        f, s.room_id, width, height, tile_samples(width * height)))
+      fh:close()
+      geometry_written = true
+    end
+    -- The ceiling door can change type/BTS as its PLM runs. Capture its rows.
+    detail = detail .. ',"ceiling_tiles":' .. tile_samples(width * 4)
+  end
+  return detail
 end
 
 local log_fh = io.open(out_dir .. "/dump_log.txt", "w")
@@ -255,6 +299,8 @@ local function snapshot()
     game_state = ru16(ADDR_GAME_STATE),
     items = ru16(ADDR_COLLECTED_ITEMS),
     beams = ru16(ADDR_COLLECTED_BEAMS),
+    door = ru16(ADDR_DOOR_DEF_PTR),
+    door_transition = ru16(ADDR_DOOR_TRANSITION),
     energy = ru16(ADDR_HEALTH),
     max_energy = ru16(ADDR_MAX_HEALTH),
     max_missiles = ru16(ADDR_MAX_MISSILES),
@@ -500,15 +546,17 @@ local function tick()
   local room_ok = s.room_id ~= 0 and s.room_id ~= 0xFFFF
 
   local projectiles = live_projectiles()
-  if series_fh and series_stride > 0 and f % series_stride == 0 then
+  if series_fh and f >= series_start and f % series_stride == 0 then
     series_fh:write(string.format(
-      '{"frame":%d,"room_id":%d,"area":%d,"gs":%d,"pose":%d,"facing":%d,"movement_type":%d,"x":%d,"x_sub":%d,"y":%d,"y_sub":%d,"velocity_x":%d,"velocity_x_sub":%d,"momentum_x":%d,"momentum_x_sub":%d,"velocity_y":%d,"velocity_y_sub":%d,"vertical_direction":%d,"speed_flag":%d,"speed_counter":%d,"invincibility_timer":%d,"knockback_timer":%d,"timer_type":%d,"timer_frames":%d,"timer_seconds":%d,"timer_minutes":%d,"projectiles":%d,"items":%d,"beams":%d,"energy":%d}\n',
-      f, s.room_id, s.area, s.game_state, s.pose, s.facing, s.movement_type,
+      '{"frame":%d,"room_id":%d,"area":%d,"gs":%d,"pad":%d,"door":%d,"door_transition":%d,"pose":%d,"facing":%d,"movement_type":%d,"x":%d,"x_sub":%d,"y":%d,"y_sub":%d,"velocity_x":%d,"velocity_x_sub":%d,"momentum_x":%d,"momentum_x_sub":%d,"velocity_y":%d,"velocity_y_sub":%d,"vertical_direction":%d,"speed_flag":%d,"speed_counter":%d,"invincibility_timer":%d,"knockback_timer":%d,"timer_type":%d,"timer_frames":%d,"timer_seconds":%d,"timer_minutes":%d,"projectiles":%d,"items":%d,"beams":%d,"energy":%d%s}\n',
+      f, s.room_id, s.area, s.game_state, ru16(ADDR_CONTROLLER_1), s.door, s.door_transition, s.pose,
+      s.facing, s.movement_type,
       s.x, s.x_sub, s.y, s.y_sub, s.velocity_x, s.velocity_x_sub,
       s.momentum_x, s.momentum_x_sub, s.velocity_y, s.velocity_y_sub,
       s.vertical_direction, s.speed_flag, s.speed_counter,
       s.invincibility_timer, s.knockback_timer, s.timer_type, s.timer_frames,
-      s.timer_seconds, s.timer_minutes, #projectiles, s.items, s.beams, s.energy
+      s.timer_seconds, s.timer_minutes, #projectiles, s.items, s.beams, s.energy,
+      movement_detail(f, s)
     ))
     if s.area == 6 then
       write_ceres_entities(f)

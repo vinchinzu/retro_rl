@@ -4,8 +4,14 @@ HappyLee-style **button-press movies** for Super Metroid, vendored under
 `ref/` and sliced into `snes12_rle` JSON under `slices/`. Catalog:
 [`catalog.py`](catalog.py) (TASVideos [game 121](https://tasvideos.org/121G) +
 [userfiles](https://tasvideos.org/UserFiles/Game/121)). ROM hacks and RAM
-watches are listed as skips. Another agent owns moonfall policy — this
-tree only vendors inputs for later skill parse.
+watches are listed as skips.
+
+The [Climb case study](../docs/tasks/climb-tas-extraction.md) shows how
+`skill_windows` extracts a visit from an authored trace and verifies
+the adapted inputs from a Clean master tape's natural entry.
+The [movement study](../docs/tasks/climb-movement/README.md) documents
+per-input WRAM alignment, maneuver reports, and how to run power-on
+counterfactuals on the movie's own core.
 
 ## Ref movies
 

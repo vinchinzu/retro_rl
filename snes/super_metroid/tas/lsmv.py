@@ -41,6 +41,7 @@ class LsmvMovie:
     frames: list[list[int]] = field(default_factory=list)
     raw_p1: list[str] = field(default_factory=list)
     resets: list[bool] = field(default_factory=list)
+    has_subframes: bool = False
 
     @property
     def num_frames(self) -> int:
@@ -113,6 +114,7 @@ def parse_lsmv(path: Path | str) -> LsmvMovie:
     frames: list[list[int]] = []
     raw_p1: list[str] = []
     resets: list[bool] = []
+    has_subframes = False
 
     with _open_lsmv_zip(path) as zf:
         names = set(zf.namelist())
@@ -138,9 +140,8 @@ def parse_lsmv(path: Path | str) -> LsmvMovie:
             continue
         # Subframe continuation (rare): line starts with whitespace / . / |
         if line[0] in " \t\r\n.|":
-            # Append as its own frame if present (keep length honest).
-            # Sniq SM movies are frame-aligned with no subframes.
-            pass
+            # Preserve legacy parsing and tell frame-indexed consumers.
+            has_subframes = True
         head, _, btn = line.partition("|")
         # head is like "F." or "F. 0 0" or "FR 1 2"
         is_reset = len(head) >= 2 and head[1] not in ". \t"
@@ -161,4 +162,5 @@ def parse_lsmv(path: Path | str) -> LsmvMovie:
         frames=frames,
         raw_p1=raw_p1,
         resets=resets,
+        has_subframes=has_subframes,
     )

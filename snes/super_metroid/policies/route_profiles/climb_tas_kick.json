@@ -1,0 +1,48 @@
+{
+  "policy_id": "climb_tas_kick",
+  "route_variant": "early_ice",
+  "description": "Natural entry into the Sniq kick with the committed ledge route afterward",
+  "rules": [
+    {
+      "rule_id": "tas_kick_pit_r27",
+      "name": "Pit run-up for the Climb wall kick",
+      "start_row": 27,
+      "end_row": 27,
+      "from_room": "0x975C",
+      "to_room": "0x96BA",
+      "mode": "override",
+      "target": "recordings/tas_skill_windows/mixed-pit.npz"
+    },
+    {
+      "rule_id": "tas_kick_climb_r28",
+      "name": "Climb return with the TAS wall kick",
+      "start_row": 28,
+      "end_row": 28,
+      "from_room": "0x96BA",
+      "to_room": "0x92FD",
+      "mode": "override",
+      "target": "recordings/tas_skill_windows/mixed-climb.npz"
+    },
+    {
+      "rule_id": "flyway_five_missiles_r30",
+      "name": "Open Flyway hatch with five Missiles",
+      "start_row": 30,
+      "end_row": 30,
+      "from_room": "0x9879",
+      "to_room": "0x9804",
+      "mode": "skill",
+      "target": "super_metroid.combat.bomb_torizo:play_flyway_to_bomb_torizo"
+    },
+    {
+      "rule_id": "bomb_torizo_fast_r32",
+      "name": "Bomb Torizo on natural ammunition drops",
+      "start_row": 32,
+      "end_row": 32,
+      "from_room": "0x9804",
+      "to_room": "0x9879",
+      "mode": "skill",
+      "target": "super_metroid.combat.bomb_torizo:play_bomb_torizo_one_pack_leave",
+      "follow_rows": 8
+    }
+  ]
+}

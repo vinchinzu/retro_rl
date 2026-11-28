@@ -84,6 +84,13 @@ predecessor leave, score own frames plus the successor's, keep resources above
 the next legs' needs. Route-level questions to settle with whole-run numbers:
 early vs late Ice; whether the Ridley trip (Plasma→Ridley) can drop detours.
 
+Merged from the V7 TAS branch (2026-11-27): the Pit→Parlor Climb ascent has a
+faster single-direction short-hop return and a TAS wall-kick variant
+(`policies/route_profiles/{climb_short_hops,climb_tas_kick,v7_fast_climb_return}.json`,
+[tasks/climb-tas-extraction.md](tasks/climb-tas-extraction.md)). They are opt-in
+and unproven on the V10 tape. Try them as the `crateria.climb_ascent` leg of
+`v10_mainline`; the TAS movement/skill-window tooling is in `tas/`.
+
 ## Cleanup (verify before deleting)
 
 Check importers (`grep -r`) and run the test tier before each removal; many

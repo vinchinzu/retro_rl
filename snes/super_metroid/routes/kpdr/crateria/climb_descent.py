@@ -75,6 +75,7 @@ class ClimbLedge:
     launch: Literal["toward", "away", "vertical"] = "toward"
     steer_after: int = 6
     shoot: bool = False
+    jump_frames: int = 115
 
 
 # Platforms along the Pit-to-Parlor ascent in room coordinates.
@@ -106,6 +107,12 @@ _ASCENT_LEDGES = (
     ClimbLedge(366, 91),
 )
 
+_SHORT_HOP_ASCENT_LEDGES = (
+    *_ASCENT_LEDGES[:-2],
+    replace(_ASCENT_LEDGES[-2], step=3, jump_frames=17),
+    replace(_ASCENT_LEDGES[-1], step=3, jump_frames=10),
+)
+
 
 def _jump_to_ledge(session: ControllerSession, ledge: ClimbLedge) -> None:
     if ledge.step:
@@ -122,7 +129,7 @@ def _jump_to_ledge(session: ControllerSession, ledge: ClimbLedge) -> None:
                 return
             break
         airborne |= bool(state.vertical_direction)
-        names = ("A",)
+        names = ("A",) if tick < ledge.jump_frames else ()
         if tick >= ledge.steer_after:
             names += walk_toward_x(state.samus_x, ledge.x, slack=2)
         elif ledge.launch != "vertical":
@@ -135,8 +142,9 @@ def _jump_to_ledge(session: ControllerSession, ledge: ClimbLedge) -> None:
     raise TimeoutError(f"Climb missed the ledge at y={ledge.y}: {session.state}")
 
 
-def play_climb_to_parlor(session: ControllerSession) -> None:
-    """Climb from Pit using the live platform landings and beam-opened hatch."""
+def _play_climb_to_parlor(
+    session: ControllerSession, ledges: tuple[ClimbLedge, ...],
+) -> None:
     state = session.state
     if state.room_id != ROOM_CLIMB or state.samus_y < 2110:
         raise RuntimeError("Climb ascent requires the lower Pit entrance")
@@ -148,7 +156,7 @@ def play_climb_to_parlor(session: ControllerSession) -> None:
             break
         names = ("LEFT", "B") if state.samus_x > 418 else ()
         hold(session, 1, *names, reason="climb_pit_run")
-    for ledge in _ASCENT_LEDGES:
+    for ledge in ledges:
         if abs(session.state.samus_y - ledge.y) > 4:
             _jump_to_ledge(session, ledge)
 
@@ -165,6 +173,16 @@ def play_climb_to_parlor(session: ControllerSession) -> None:
                 names += ("A",)
         hold(session, 1, *names, reason="climb_ceiling_hatch")
     raise TimeoutError(f"Climb missed Parlor: {session.state}")
+
+
+def play_climb_to_parlor(session: ControllerSession) -> None:
+    """Climb from Pit using the live platform landings and beam-opened hatch."""
+    _play_climb_to_parlor(session, _ASCENT_LEDGES)
+
+
+def play_climb_to_parlor_short_hops(session: ControllerSession) -> None:
+    """Release Jump early for the last two ledges of the Pit return."""
+    _play_climb_to_parlor(session, _SHORT_HOP_ASCENT_LEDGES)
 
 
 @dataclass(frozen=True)
@@ -354,6 +372,7 @@ __all__ = [
     "climb_moonfall_action",
     "climb_moonfall_enabled",
     "play_climb_to_parlor",
+    "play_climb_to_parlor_short_hops",
     "play_climb_to_pit_moonfall",
     "setup_then_fall",
 ]
