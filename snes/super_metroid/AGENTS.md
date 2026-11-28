@@ -6,6 +6,16 @@ Map Rando, SMZ3, and talk-and-play. Verified facts:
 `docs/STATUS.md`. Future work and the red-room list: `docs/plan.md`.
 Words: `CONTEXT.md`. What counts as Clean: `docs/CLEAN_TRACK.md`.
 
+## One line, one checkout
+
+- One branch (`main`), one checkout, one route: `policies/route_profiles/v10_mainline.json`
+  (ADR 0010). Do not add branches or worktrees for route work. Try an idea on a
+  copied profile and stem, then promote the winning leg into the mainline.
+- Old experiments are git tags `archive/*` (code) and `recordings/archive/`
+  (local data, e.g. `v7_tas_worktrees/`). Check the tag before rebuilding anything.
+- `recordings/` is gitignored, so no tape is versioned. The banked V9 credits
+  and V10 stems exist only on this disk; copy them elsewhere before risky work.
+
 ## How work gets done here
 
 The machine searches. The agent writes what "cleared" means and what to try.
