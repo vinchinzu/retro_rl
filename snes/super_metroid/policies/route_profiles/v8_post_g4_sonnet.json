@@ -1,0 +1,57 @@
+{
+  "policy_id": "v8_post_g4_sonnet",
+  "description": "WIP: V8 post-G4 (rows 313..339) through Tourian, Mother Brain, escape and credits on the exact audited v8_ridley_to_g4_wip prefix. Not a default profile.",
+  "route_variant": "early_ice",
+  "parent": "v8_ridley_to_g4_wip",
+  "rules": [
+    {
+      "rule_id": "tourian_direct_r313",
+      "name": "Tourian First Room direct to Metroid Room 1",
+      "start_row": 313,
+      "end_row": 315,
+      "from_room": "0xDAAE",
+      "to_room": "0xDAE1",
+      "mode": "skill",
+      "target": "tourian.first_room_direct",
+      "follow_rows": 1
+    },
+    {
+      "rule_id": "mother_brain_phase12_r331",
+      "name": "Mother Brain Phase 1 & 2 with the searched V8 entry delay",
+      "start_row": 331,
+      "end_row": 331,
+      "from_room": "0xDD58",
+      "to_room": null,
+      "mode": "skill",
+      "target": "tourian.mother_brain_phase12_v8",
+      "follow_rows": 1,
+      "notes": "10 idle frames then tourian.mother_brain_phase12. Arrival-RNG specific: the 0..47f sweep from the V8 r328 leave cleared only at 10 and 12."
+    },
+    {
+      "rule_id": "metroid_rooms_fast_r316",
+      "name": "Metroid Rooms 1-4 with the searched V8 arrival delay",
+      "start_row": 316,
+      "end_row": 319,
+      "from_room": "0xDAE1",
+      "to_room": "0xDC19",
+      "mode": "skill",
+      "target": "tourian.metroid_rooms_v8",
+      "enabled": false,
+      "follow_rows": 4,
+      "notes": "Fast variant, off by default. 63 idle frames then tourian.metroid_rooms_all (3,926f vs 6,019f from the V8 r313 leave). Select with --enable plus --only, together with mother_brain_fast_r331."
+    },
+    {
+      "rule_id": "mother_brain_fast_r331",
+      "name": "Mother Brain Phase 1 & 2 with the delay for the fast line",
+      "start_row": 331,
+      "end_row": 331,
+      "from_room": "0xDD58",
+      "to_room": null,
+      "mode": "skill",
+      "target": "tourian.mother_brain_phase12_v8_fast",
+      "enabled": false,
+      "follow_rows": 1,
+      "notes": "Fast variant, off by default; replaces mother_brain_phase12_r331. 6 idle frames. A 0..143 sweep from the fast line's r328 leave cleared at 0, 1, 2, 5, 6 and 16."
+    }
+  ]
+}

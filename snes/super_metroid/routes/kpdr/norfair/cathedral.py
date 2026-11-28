@@ -837,8 +837,14 @@ def play_cathedral_entrance_no_hijump(
         if s.pose in (1, 9, 137):
             break
 
-    select_weapon(session, 2)
-    hold(session, 2, "RIGHT", "X", reason=f"{label}_open_red")
+    if session.state.missiles >= 5:
+        select_weapon(session, 1)
+        for _ in range(5):
+            hold(session, 2, "RIGHT", "X", reason=f"{label}_open_red_m")
+            hold(session, 10, reason=f"{label}_open_red_mg")
+    else:
+        select_weapon(session, 2)
+        hold(session, 2, "RIGHT", "X", reason=f"{label}_open_red")
     hold(session, 1, "Y", reason=f"{label}_reset_beam")
     for frame in range(280):
         st = session.state

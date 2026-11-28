@@ -351,11 +351,26 @@ def play_kraid_quick_kill_no_hijump(session: ControllerSession) -> SuperMetroidS
     if st.selected_item != WEAPON_BEAM:
         hold(session, 1, "Y", reason=f"{label}_beam")
 
-    # Step onto the blue-block entry ledge while pre-charging Charge+Spazer.
-    for _ in range(35):
-        if session.state.samus_x >= 59:
-            break
-        hold(session, 1, "RIGHT", "X", reason=f"{label}_ledge")
+    has_spazer = bool(st.collected_beams & 0x0004)
+    # Step onto the blue-block entry ledge while pre-charging Charge (or Charge+Spazer).
+    if has_spazer:
+        for _ in range(35):
+            if session.state.samus_x >= 59:
+                break
+            hold(session, 1, "RIGHT", "X", reason=f"{label}_ledge")
+    else:
+        for _ in range(45):
+            cur = session.state
+            if 59 <= cur.samus_x <= 70 and cur.velocity_x == 0 and cur.vertical_direction == 0:
+                break
+            if cur.samus_x < 59:
+                hold(session, 1, "RIGHT", "X", reason=f"{label}_ledge")
+            elif cur.samus_x > 70:
+                hold(session, 1, "LEFT", "X", reason=f"{label}_ledge")
+            else:
+                hold(session, 1, "X", reason=f"{label}_ledge")
+        if not session.state.facing_right:
+            hold(session, 1, "RIGHT", "X", reason=f"{label}_face")
     for _ in range(1500):
         if read_wram_u16(session.env, KRAID_FUNCTION) == KRAID_PHASE_ONE_THINKING:
             break
@@ -363,16 +378,19 @@ def play_kraid_quick_kill_no_hijump(session: ControllerSession) -> SuperMetroidS
     else:
         raise RuntimeError(f"{label}: Kraid never reached phase one")
 
-    # Hit Kraid's eye with Charge+Spazer (0 ammo) and switch to Supers while mouth opens.
+    # Hit Kraid's eye with Charged beam (0 ammo) and switch to Supers while mouth opens.
+    # Narrow Charge-only beam needs +2f release height vs Charge+Spazer's 3-beam spread.
+    eye_rel = 14 if has_spazer else 16
+    eye_jump = 16 if has_spazer else 18
     hold(session, 14, "X", reason=f"{label}_eye_delay")
     need_two_selects = session.state.missiles > 0
     for f in range(105):
         keys: list[str] = []
-        if f < 16:
+        if f < eye_jump:
             keys.append("A")
-        if f < 14:
+        if f < eye_rel:
             keys.append("X")
-        if f == 20 or (need_two_selects and f == 24):
+        if f == eye_rel + 6 or (need_two_selects and f == eye_rel + 10):
             keys.append("SELECT")
         hold(session, 1, *keys, reason=f"{label}_eye_open")
 
@@ -775,6 +793,12 @@ def play_varia_collect(
     for _ in range(fanfare_frames):
         hold(session, 1, reason="varia_fanfare")
     return collect_frame
+
+
+def play_varia_collect_state(session: ControllerSession) -> SuperMetroidState:
+    """Collect Varia Suit PLM in 0xA6E2 and return the post-fanfare state."""
+    play_varia_collect(session)
+    return session.state
 
 
 def play_kraid_to_varia(

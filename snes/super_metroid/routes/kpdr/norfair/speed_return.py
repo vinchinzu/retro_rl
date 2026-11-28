@@ -429,8 +429,17 @@ def play_speed_return_to_bubble(session: ControllerSession) -> SuperMetroidState
     return state
 
 
+def play_speed_room_to_bat_cave(session: ControllerSession) -> SuperMetroidState:
+    """Speed Room post-collect (0xAD1B) -> settled Bat Cave (0xB07A) via Speed Hall."""
+    label = "speed_room_to_bat_cave"
+    require_room(session, ROOM_SPEED, label)
+    _leave_speed_room(session, label)
+    return _dash_speed_hall_return(session, label)
+
+
 __all__ = [
     "play_speed_return_to_bubble",
+    "play_speed_room_to_bat_cave",
     "ROOM_BAT_CAVE",
     "ROOM_BUBBLE",
     "ROOM_SPEED",

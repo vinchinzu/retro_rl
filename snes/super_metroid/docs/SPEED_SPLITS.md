@@ -51,7 +51,7 @@ They are two nonconsecutive segments in the reference. Mother Brain 1 and
 | First Power Bomb + Ice Beam | 06:50.13 | 05:06.72 | +01:43.41 |
 | Mother Brain 1 + 2 | 05:20.53 | 06:13.86 | -00:53.33 |
 
-[Speed plan and room priorities](plan.md#sub-5500-benchmark--route-policy-roadmap)
+[Speed plan and room priorities](research/plan_v5_v9_archive.md#sub-5500-benchmark--route-policy-roadmap)
 
 ## v4 direct Red Tower return
 
@@ -201,7 +201,7 @@ same leave with 109/199 energy and 0/5 Missiles. The guarded replay and
 independent vanilla ROM audit match the endpoint with zero loads, RAM
 writes, or deaths. The V7 Early Supers branch starts on the Green Brinstar
 elevator leave after row 38.
-[V6 route plan](plan.md#v6-speed-candidates)
+[V6 route plan](research/plan_v5_v9_archive.md#v6-speed-candidates)
 
 ```bash
 speed=snes/super_metroid/recordings/speed_benchmarks
@@ -226,7 +226,7 @@ uv run python -m super_metroid.splice policy build v6_opening \
 
 ## V7 Early Supers
 
-The replay and times below predate the decision to put the no-Hi-Jump Warehouse route directly into V7. They do not verify the revised route. See [the V7 plan](plan.md#v7-early-supers).
+The replay and times below predate the decision to put the no-Hi-Jump Warehouse route directly into V7. They do not verify the revised route. See [the V7 plan](research/plan_v5_v9_archive.md#v7-early-supers).
 
 On the V6 opening, the Main Shaft skill farms three Zeelas for the five
 Missiles needed at the Early Supers hatch. Samus runs up, jumps, and taps

@@ -23,12 +23,25 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Literal
 
-from super_metroid.ram import SuperMetroidState
+from super_metroid.ram import (
+    BOMBS_MASK,
+    MORPH_BALL_MASK,
+    GameplayPhase,
+    SuperMetroidState,
+    read_bank7e_wram,
+)
 from super_metroid.routes.controller_common import (
+    CROUCH_POSES,
+    fast_select_weapon,
     hold,
+    is_morph,
+    morph_pose_confirmed,
     require_room,
     select_weapon,
+    signed_vertical_velocity,
+    stand_fully,
     unmorph,
+    wait_ordinary_room,
 )
 from super_metroid.routes.skills.door import top_super_door
 from super_metroid.routes.skills.geometry import (
@@ -631,6 +644,314 @@ def play_bubble_to_bat_no_hijump(session: ControllerSession) -> SuperMetroidStat
     raise TimeoutError(f"{label}: failed to enter Bat Cave from ({session.state.samus_x},{session.state.samus_y})")
 
 
+ROOM_PURPLE_SHAFT = 0xAEDF
+SPACE_JUMP_MASK = 0x0200
+_PB_FLOOR_ROW = 42
+_PB_FLOOR_COL = 4
+
+
+def _bubble_tile_type(env: object, row: int, col: int) -> int:
+    """Read Bank $7F tile type nibble (0=air, 0xC=PB/door special) at (row, col)."""
+    wram = read_bank7e_wram(env)
+    ram = env.get_ram()  # type: ignore[attr-defined]
+    width = int(ram[0x07A5]) | (int(ram[0x07A6]) << 8)
+    if width <= 0:
+        return -1
+    b7f = wram[0x10000:]
+    off = 2 + 2 * (row * width + col)
+    if off + 1 >= len(b7f):
+        return -1
+    word = int(b7f[off]) | (int(b7f[off + 1]) << 8)
+    return (word >> 12) & 0xF
+
+
+def check_bubble_floor_exit_entry(
+    state: SuperMetroidState,
+    *,
+    pb_block_open: bool = False,
+) -> list[str]:
+    """Return entry/resource guard failure reasons for Bubble Mountain floor exit."""
+    failures: list[str] = []
+    if state.room_id != ROOM_BUBBLE:
+        failures.append(f"expected room 0x{ROOM_BUBBLE:04X}, got 0x{state.room_id:04X}")
+    if state.health <= 0 or state.phase is GameplayPhase.DEATH_OR_GAME_OVER:
+        failures.append(f"samus not alive (E={state.health}, phase={state.phase.value})")
+    if state.game_state != 8:
+        failures.append(f"expected ordinary game_state=8, got {state.game_state}")
+    eq = state.equipped_items
+    if not (eq & MORPH_BALL_MASK):
+        failures.append(f"Morph Ball required (equipped_items=0x{eq:04X})")
+    if not (eq & BOMBS_MASK):
+        failures.append(f"Bombs required (equipped_items=0x{eq:04X})")
+    if not (eq & SPACE_JUMP_MASK) and state.samus_x > 245 and state.samus_y > 145:
+        failures.append(f"Space Jump required for right-shaft ascent (equipped_items=0x{eq:04X})")
+    if not pb_block_open and state.samus_y < 672 and state.power_bombs < 1:
+        failures.append("need Power Bombs >= 1 while r42 c04 PB floor is intact")
+    return failures
+
+
+def bubble_floor_entry_phase(x: int, y: int, *, pb_block_open: bool = False) -> str:
+    """Dispatch route-compatible starting phase from live Bubble Mountain (x, y)."""
+    if y >= 672:
+        return "lower_drop"
+    if x <= 165 and y >= 620:
+        return "lower_drop" if pb_block_open else "pb_place"
+    if x <= 245:
+        return "left_drop"
+    return "top_cross" if y <= 145 else "right_shaft"
+
+
+def bubble_left_shaft_target_x(y: int) -> int:
+    """Open left-shaft column waypoints avoiding west doors (x<32) down to r42 PB floor."""
+    return 128 if y < 515 else (122 if y < 570 else (90 if y < 605 else 80))
+
+
+def bubble_lower_drop_target_x(y: int) -> int:
+    """Lower-chamber drop path threading r47 c04 (x~71, 1 PB only) then clearing r52 c05."""
+    return 71 if y < 765 else 122
+
+
+def bubble_floor_space_jump_buttons(
+    state: SuperMetroidState,
+    steer: tuple[str, ...],
+    want_up: bool,
+    jump_held: bool,
+) -> tuple[tuple[str, ...], bool, str]:
+    """Compute moonwalk-safe Space Jump buttons from live pose and signed vy."""
+    svy = signed_vertical_velocity(state)
+    want_a = want_up and (
+        state.vertical_direction == 1
+        or (state.vertical_direction == 0 and not jump_held)
+        or (svy >= 2 and not jump_held)
+    )
+    if want_a and state.vertical_direction == 0 and steer:
+        want_right, want_left = "RIGHT" in steer, "LEFT" in steer
+        if (want_right and not state.facing_right) or (want_left and not state.facing_left):
+            return tuple(b for b in steer if b in ("LEFT", "RIGHT")), False, "turn"
+        if state.movement_type != 1 and state.pose not in (137, 138):
+            return (*steer, "B"), False, "runup"
+    btns = list(steer)
+    if steer and state.pose not in (137, 138):
+        btns.append("B")
+    if want_a:
+        btns.append("A")
+    return tuple(btns), want_a, "sj"
+
+
+def play_bubble_floor_exit(session: ControllerSession) -> SuperMetroidState:
+    """Bubble Mountain (0xACB3) reactive 1-PB floor exit to Purple Shaft (0xAEDF).
+
+    Works without Spring Ball from Single Chamber right entry ``(472, 395)`` or
+    any route-compatible mid-room state (top corridor, left shaft, PB floor, or
+    lower chamber). Spends 1 verified Power Bomb on ``r42 c04`` and threads
+    ``r47 c04`` (``x≈71``) before unmorphing for the floor hatch.
+    """
+    label = "bubble_floor_exit"
+    env = session.env
+    pb_open0 = _bubble_tile_type(env, _PB_FLOOR_ROW, _PB_FLOOR_COL) == 0
+    failures = check_bubble_floor_exit_entry(session.state, pb_block_open=pb_open0)
+    if failures:
+        raise RuntimeError(f"{label}: entry guard failed: {'; '.join(failures)}")
+
+    def _guard(phase: str) -> SuperMetroidState:
+        st = session.state
+        if st.health <= 0 or st.phase is GameplayPhase.DEATH_OR_GAME_OVER:
+            raise RuntimeError(f"{label}[{phase}]: Samus died at ({st.samus_x},{st.samus_y})")
+        if st.room_id not in (ROOM_BUBBLE, ROOM_PURPLE_SHAFT):
+            raise RuntimeError(
+                f"{label}[{phase}]: exited to wrong room 0x{st.room_id:04X} at ({st.samus_x},{st.samus_y})"
+            )
+        return st
+
+    if session.state.selected_item != 0:
+        fast_select_weapon(session, 0, label=f"{label}_init")
+
+    phase = bubble_floor_entry_phase(
+        session.state.samus_x, session.state.samus_y, pb_block_open=pb_open0
+    )
+    if phase in ("right_shaft", "top_cross", "left_drop") and (
+        is_morph(session.state.pose) or session.state.pose in CROUCH_POSES
+    ):
+        stand_fully(session, label=f"{label}_entry")
+
+    jump_held = False
+
+    # Phase 1: Ascend clear right chimney (cols 21..24) to top corridor (y <= 132).
+    if phase == "right_shaft":
+        best_y, stall = session.state.samus_y, 0
+        for _ in range(420):
+            s = _guard("right_shaft")
+            if s.samus_y <= 132 and s.samus_x <= 360:
+                break
+            best_y, stall = (s.samus_y, 0) if s.samus_y < best_y - 2 else (best_y, stall + 1)
+            if stall >= 150:
+                raise TimeoutError(
+                    f"{label}[right_shaft]: stalled {stall}f at ({s.samus_x},{s.samus_y}) "
+                    f"pose={s.pose} svy={signed_vertical_velocity(s)}"
+                )
+            if s.samus_y > 360 and s.samus_x > 390:
+                steer, want_up = ("LEFT",), s.samus_x < 430
+            else:
+                tx = 355 if s.samus_y > 165 else 280
+                steer = ("LEFT",) if s.samus_x > tx + 8 else ("RIGHT",) if s.samus_x < tx - 8 else ("LEFT",)
+                want_up = s.samus_y > 118
+            btns, jump_held, sub = bubble_floor_space_jump_buttons(s, steer, want_up, jump_held)
+            hold(session, 1, *btns, reason=f"{label}_p1_{sub}")
+        else:
+            s = session.state
+            raise TimeoutError(f"{label}[right_shaft]: timed out at ({s.samus_x},{s.samus_y}) pose={s.pose}")
+        phase = "top_cross"
+
+    # Phase 2: Cross top corridor west over central pillar (cols 16..19).
+    if phase == "top_cross":
+        best_x, stall = session.state.samus_x, 0
+        for _ in range(280):
+            s = _guard("top_cross")
+            if s.samus_x <= 145:
+                break
+            best_x, stall = (s.samus_x, 0) if s.samus_x < best_x - 2 else (best_x, stall + 1)
+            if stall >= 120:
+                raise TimeoutError(f"{label}[top_cross]: stalled {stall}f at ({s.samus_x},{s.samus_y})")
+            if s.samus_y > 170 and s.samus_x > 250:
+                tx = 355 if s.samus_x > 320 else 280
+                steer = ("LEFT",) if s.samus_x > tx else ("RIGHT",)
+                btns, jump_held, sub = bubble_floor_space_jump_buttons(s, steer, True, jump_held)
+            else:
+                btns, jump_held, sub = bubble_floor_space_jump_buttons(s, ("LEFT",), s.samus_y > 125, jump_held)
+            hold(session, 1, *btns, reason=f"{label}_p2_{sub}")
+        else:
+            s = session.state
+            raise TimeoutError(f"{label}[top_cross]: timed out at ({s.samus_x},{s.samus_y}) pose={s.pose}")
+        phase = "left_drop"
+
+    # Phase 3: Descend left shaft avoiding west door (x<32) onto r42 PB floor.
+    if phase == "left_drop":
+        prev_y, ground_stall = session.state.samus_y, 0
+        for _ in range(440):
+            s = _guard("left_drop")
+            if s.samus_y >= 672:
+                phase = "lower_drop"
+                break
+            if s.samus_y >= 648 and s.vertical_direction == 0 and 66 <= s.samus_x <= 94:
+                phase = "pb_place"
+                break
+            tx = bubble_left_shaft_target_x(s.samus_y)
+            ground_stall = (
+                ground_stall + 1
+                if (s.vertical_direction == 0 and abs(s.samus_y - prev_y) <= 2 and s.samus_y < 645)
+                else 0
+            )
+            prev_y = s.samus_y
+            dx = tx - s.samus_x
+            steer = ("RIGHT",) if dx > 4 else ("LEFT",) if dx < -4 else ()
+            if ground_stall >= 12:
+                btns, jump_held, sub = bubble_floor_space_jump_buttons(
+                    s, steer or ("RIGHT",), ground_stall % 20 < 6, jump_held
+                )
+                hold(session, 1, *btns, reason=f"{label}_p3_recover_{sub}")
+            else:
+                jump_held = False
+                hold(session, 1, *steer, reason=f"{label}_p3_drop")
+        else:
+            s = session.state
+            raise TimeoutError(f"{label}[left_drop]: timed out at ({s.samus_x},{s.samus_y}) pose={s.pose}")
+
+    # Phase 4: Morph on r42 c04..c05, lay 1 verified PB, cancel to beam, verify r42 c04 open.
+    if phase == "pb_place":
+        if _bubble_tile_type(env, _PB_FLOOR_ROW, _PB_FLOOR_COL) != 0:
+            for _ in range(80):
+                s = _guard("pb_align")
+                if 68 <= s.samus_x <= 90 and s.vertical_direction == 0:
+                    break
+                steer = ("RIGHT",) if s.samus_x < 72 else ("LEFT",) if s.samus_x > 88 else ()
+                hold(session, 1, *steer, reason=f"{label}_p4_align")
+            morph_pose_confirmed(session, label=f"{label}_p4")
+            if session.state.power_bombs < 1:
+                raise RuntimeError(f"{label}[pb_place]: PB=0 before placement")
+            fast_select_weapon(session, 3, label=f"{label}_p4_pb")
+            pb_before = session.state.power_bombs
+            for _ in range(3):
+                hold(session, 2, "X", reason=f"{label}_p4_lay")
+                hold(session, 2, reason=f"{label}_p4_lays")
+                if session.state.power_bombs < pb_before:
+                    break
+            else:
+                raise RuntimeError(
+                    f"{label}[pb_place]: PB did not decrement ({pb_before}) at "
+                    f"({session.state.samus_x},{session.state.samus_y})"
+                )
+            fast_select_weapon(session, 0, label=f"{label}_p4_cancel")
+            for _ in range(180):
+                s = _guard("pb_detonate")
+                if s.samus_y >= 672 or _bubble_tile_type(env, _PB_FLOOR_ROW, _PB_FLOOR_COL) == 0:
+                    break
+                steer = ("LEFT",) if s.samus_x > 73 else ("RIGHT",) if s.samus_x < 69 else ()
+                hold(session, 1, *steer, reason=f"{label}_p4_wait_pb")
+            else:
+                t42 = _bubble_tile_type(env, _PB_FLOOR_ROW, _PB_FLOOR_COL)
+                raise TimeoutError(f"{label}[pb_place]: r42 c04 did not break (tile=0x{t42:X})")
+        phase = "lower_drop"
+
+    # Phase 5: Thread r47 c04 (x~71), clear r52 c05 (tx=122), unmorph cleanly, open blue floor hatch.
+    hatch_cycle = 0
+    for _ in range(480):
+        s = _guard("lower_drop")
+        if s.room_id == ROOM_PURPLE_SHAFT:
+            return wait_ordinary_room(session, ROOM_PURPLE_SHAFT, settle_frames=320, label=label)
+        if s.samus_y < 880:
+            tx = bubble_lower_drop_target_x(s.samus_y)
+            dx = tx - s.samus_x
+            steer = ("LEFT",) if dx < -2 else ("RIGHT",) if dx > 2 else ()
+            hold(session, 1, *steer, reason=f"{label}_p5_drop")
+            continue
+        # Fallback if morphed inside the closed floor-hatch recess (y>=985): bomb-bounce up to unmorph.
+        if is_morph(s.pose) and s.samus_y >= 985:
+            fast_select_weapon(session, 0, label=f"{label}_p5_esc")
+            hold(session, 2, "X", reason=f"{label}_p5_esc_bomb")
+            for _ in range(52):
+                st2 = _guard("lower_drop_esc")
+                if st2.room_id == ROOM_PURPLE_SHAFT:
+                    return wait_ordinary_room(session, ROOM_PURPLE_SHAFT, settle_frames=320, label=label)
+                if st2.samus_y < 972:
+                    break
+                hold(session, 1, reason=f"{label}_p5_esc_wait")
+            stand_fully(session, label=f"{label}_p5_esc_stand")
+            hatch_cycle = 0
+            continue
+        if is_morph(s.pose) or s.pose in CROUCH_POSES:
+            # Unmorph once grounded (or midair above the floor hatch) so DOWN never re-morphs on ground.
+            if s.vertical_direction == 0 or s.samus_y <= 960:
+                stand_fully(session, label=f"{label}_p5")
+                hatch_cycle = 0
+                continue
+            hold(session, 1, "UP", reason=f"{label}_p5_air_up")
+            continue
+        if s.samus_x < 106:
+            hold(session, 1, "RIGHT", reason=f"{label}_p5_align_r")
+            hatch_cycle = 0
+        elif s.samus_x > 134:
+            hold(session, 1, "LEFT", reason=f"{label}_p5_align_l")
+            hatch_cycle = 0
+        elif s.vertical_direction == 0:
+            # Only initiate hop when grounded; NEVER press DOWN on ground (would crouch/re-morph).
+            hold(session, 6, "A", reason=f"{label}_p5_hop")
+            hatch_cycle = 6
+        else:
+            step_m = hatch_cycle % 20
+            hatch_cycle += 1
+            if step_m < 10:
+                hold(session, 1, "DOWN", reason=f"{label}_p5_aim")
+            elif step_m == 10:
+                hold(session, 1, "DOWN", "X", reason=f"{label}_p5_shoot")
+            else:
+                hold(session, 1, reason=f"{label}_p5_fall")
+    s = session.state
+    raise TimeoutError(
+        f"{label}[lower_drop]: timed out before 0x{ROOM_PURPLE_SHAFT:04X} at "
+        f"({s.samus_x},{s.samus_y}) pose={s.pose} vd={s.vertical_direction}"
+    )
+
+
 def play_bubble_from_top_door(session: ControllerSession) -> SuperMetroidState:
     """Dev: skip to Super door pressure."""
     track = _new_track(session)
@@ -658,35 +979,19 @@ def capture_bubble_phase_c(
 
 
 __all__ = [
-    "BUBBLE_PHASE_C_X_MIN",
-    "BUBBLE_PHASE_C_Y_MAX",
-    "BUBBLE_PHASE_C_Y_MIN",
-    "BUBBLE_PHASE_D_X",
-    "BUBBLE_PHASE_D_Y",
-    "BubblePhaseStop",
-    "BubbleTrack",
-    "ClimbTrack",
-    "ROOM_BAT_CAVE",
-    "ROOM_BUBBLE",
-    "bubble_avoid_wrong_door",
-    "bubble_is_stand_pin_pose",
-    "bubble_is_true_ground",
-    "bubble_land_and_prepare",
-    "bubble_lower_to_mid_pin",
-    "bubble_mid_repin",
-    "bubble_on_launch_lip",
-    "bubble_on_mid_iso_pin",
-    "bubble_on_right_shelf",
-    "bubble_on_save_runway",
-    "bubble_phase_c_usable_right_contact",
-    "bubble_phase_d_near_top",
-    "bubble_phase_d_top_band",
-    "bubble_run_mid",
-    "bubble_top_super_door",
-    "bubble_track_state",
-    "capture_bubble_phase_c",
-    "play_bubble_climb_from_handoff",
-    "play_bubble_from_top_door",
-    "play_bubble_to_bat_cave",
-    "play_bubble_to_bat_cave_with_phase_capture",
+    "BUBBLE_PHASE_C_X_MIN", "BUBBLE_PHASE_C_Y_MAX", "BUBBLE_PHASE_C_Y_MIN",
+    "BUBBLE_PHASE_D_X", "BUBBLE_PHASE_D_Y", "BubblePhaseStop", "BubbleTrack",
+    "ClimbTrack", "ROOM_BAT_CAVE", "ROOM_BUBBLE", "ROOM_PURPLE_SHAFT",
+    "bubble_avoid_wrong_door", "bubble_floor_entry_phase",
+    "bubble_floor_space_jump_buttons", "bubble_is_stand_pin_pose",
+    "bubble_is_true_ground", "bubble_land_and_prepare",
+    "bubble_left_shaft_target_x", "bubble_lower_drop_target_x",
+    "bubble_lower_to_mid_pin", "bubble_mid_repin", "bubble_on_launch_lip",
+    "bubble_on_mid_iso_pin", "bubble_on_right_shelf", "bubble_on_save_runway",
+    "bubble_phase_c_usable_right_contact", "bubble_phase_d_near_top",
+    "bubble_phase_d_top_band", "bubble_run_mid", "bubble_top_super_door",
+    "bubble_track_state", "capture_bubble_phase_c",
+    "check_bubble_floor_exit_entry", "play_bubble_climb_from_handoff",
+    "play_bubble_floor_exit", "play_bubble_from_top_door",
+    "play_bubble_to_bat_cave", "play_bubble_to_bat_cave_with_phase_capture",
 ]

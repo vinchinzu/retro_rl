@@ -3,7 +3,12 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from itertools import product
+from types import SimpleNamespace
 
+import numpy as np
+
+from retro_harness.actions import snes_action
 from super_metroid.combat.features import (
     boss_defeated_in_state,
     features_from_state,
@@ -13,11 +18,24 @@ from super_metroid.combat.primitives import spray_action, ensure_weapon
 from super_metroid.ram import (
     ADDR_ENEMY0_HP,
     ADDR_EVENT_FLAGS,
+    ADDR_HEALTH,
+    ADDR_SAMUS_X,
+    BOMBS_MASK,
     EVENT_MOTHER_BRAIN_DEFEATED,
+    MORPH_BALL_MASK,
+    VARIA_MASK,
     GameplayPhase,
     SuperMetroidState,
     read_wram_u8,
     read_wram_u16,
+)
+from super_metroid.routes.controller_common import (
+    CROUCH_POSES,
+    fast_select_weapon,
+    is_morph,
+    morph_pose_confirmed,
+    signed_vertical_velocity as _signed_vy,
+    stand_fully,
 )
 from super_metroid.routes.runtime import ControllerSession, hold
 
@@ -32,11 +50,674 @@ HYPER_BEAM_EQUIPPED = 0x1009
 ENEMY_SLOT_SIZE = 0x40
 ENEMY_ID_BASE = 0x0F78
 BABY_METROID_ENEMY_ID = 0xECBF
+ADDR_CHARGE_COUNTER = 0x0CD0
+SPACE_JUMP_MASK = 0x0200
+MB_REQUIRED_BEAMS = 0x100B  # Charge + Plasma + Ice + Wave
+MB_RAINBOW_KNEEL_POSE = 0x00E9  # 233
+MB_MIN_SURVIVAL_HP = 340
+MB_MIN_AMMO_EQ = 38
+MB_V8_ENTRY_DELAY = 10
+MB_V8_FAST_ENTRY_DELAY = 6
+_RINKA_ENEMY_ID = 0xD23F
+_GLASS_PLM_ID = 0xD6DE
+
+# MB2 live enemy-projectile classification ($1997..$19B9, 18 slots).
+MB2_BOMB_PIDS = frozenset({0xCB59, 0x9650, 0x966C, 0x967A, 0xA17B})
+MB2_RING_PIDS = frozenset({0xCB4B})
+MB2_LASER_CHARGE_PID = 0xCB67
+MB2_LASER_BEAM_PID = 0xCB75
+MB2_BENIGN_PIDS = frozenset({0x0000, 0xE509, 0xCB91, 0xCB2F, 0xCB3D})
 
 
-def play_mother_brain_closeout(session: ControllerSession) -> None:
+@dataclass(frozen=True)
+class MB2ThreatPlan:
+    """Classified live projectile evasion plan for Mother Brain Phase 2."""
+
+    want_high: bool
+    want_low: bool
+    has_laser_beam: bool
+    has_laser_charge: bool
+    bomb_threat: bool
+    ring_threat: bool
+
+
+def check_mother_brain_phase12_entry(state: SuperMetroidState) -> list[str]:
+    """Return entry/resource guard failure reasons for Mother Brain Phase 1 & 2."""
+    failures: list[str] = []
+    if state.room_id != ROOM_MOTHER_BRAIN:
+        failures.append(f"expected room 0x{ROOM_MOTHER_BRAIN:04X}, got 0x{state.room_id:04X}")
+    if state.health <= 0 or state.phase is GameplayPhase.DEATH_OR_GAME_OVER:
+        failures.append(f"samus not alive (E={state.health}, phase={state.phase.value})")
+    if state.game_state != 8:
+        failures.append(f"expected ordinary game_state=8, got {state.game_state}")
+    req_items = VARIA_MASK | MORPH_BALL_MASK | BOMBS_MASK | SPACE_JUMP_MASK
+    if (state.equipped_items & req_items) != req_items:
+        failures.append(
+            f"missing required items (need 0x{req_items:04X}, got 0x{state.equipped_items:04X})"
+        )
+    if (state.equipped_beams & MB_REQUIRED_BEAMS) != MB_REQUIRED_BEAMS:
+        failures.append(
+            f"missing required beams (need 0x{MB_REQUIRED_BEAMS:04X}, got 0x{state.equipped_beams:04X})"
+        )
+    ammo_eq = state.missiles + 3 * state.super_missiles
+    if ammo_eq < MB_MIN_AMMO_EQ:
+        failures.append(
+            f"insufficient MB1 ammo: M={state.missiles}, S={state.super_missiles} "
+            f"(eq={ammo_eq} < {MB_MIN_AMMO_EQ})"
+        )
+    total_hp = state.health + state.reserve_health
+    if total_hp < MB_MIN_SURVIVAL_HP:
+        failures.append(
+            f"insufficient survival energy for Rainbow Beam: E={state.health}, "
+            f"R={state.reserve_health} (total={total_hp} < {MB_MIN_SURVIVAL_HP})"
+        )
+    return failures
+
+
+def choose_mb1_weapon(glass_hits: int, mb_hp: int, missiles: int, supers: int) -> int:
+    """Choose Missiles (1) for glass / low-HP finish or Supers (2) for MB1 damage."""
+    if glass_hits < 6 and mb_hp == 3000 and missiles > 0:
+        return WEAPON_MISSILES
+    if supers > 0 and mb_hp >= 250:
+        return WEAPON_SUPERS
+    if missiles > 0:
+        return WEAPON_MISSILES
+    if supers > 0:
+        return WEAPON_SUPERS
+    raise RuntimeError(f"Out of ammo on MB1 (glass_hits={glass_hits}, mb_hp={mb_hp})")
+
+
+def classify_mb2_threats(
+    projs: tuple[tuple[int, int, int], ...] | list[tuple[int, int, int]],
+    samus_x: int,
+    laser_chg_frames: int,
+    *,
+    samus_y: int = 195,
+) -> MB2ThreatPlan:
+    """Classify active MB2 ``(pid, px, py)`` projectiles into high/low evasion targets."""
+    laser_beams = [(px, py) for pid, px, py in projs if pid == MB2_LASER_BEAM_PID]
+    has_laser_chg = any(pid == MB2_LASER_CHARGE_PID for pid, _, _ in projs)
+    laser_wants_low = False
+    laser_wants_high = False
+    if laser_beams:
+        rb_x, rb_y = max(laser_beams, key=lambda t: t[0])
+        lb_x, lb_y = min(laser_beams, key=lambda t: t[0])
+        if rb_x > lb_x + 10:
+            y_at_s = rb_y + ((rb_y - lb_y) / (rb_x - lb_x)) * max(0, samus_x - rb_x)
+            if y_at_s < 145.0:
+                laser_wants_low = True
+            else:
+                laser_wants_high = True
+        else:
+            # First frames of laser spawn at MB2 eye (~100,100) aimed at Samus's current y:
+            # immediately jump opposite Samus's current height instead of waiting for slope!
+            if samus_y >= 130:
+                laser_wants_high = True
+            else:
+                laser_wants_low = True
+    elif has_laser_chg:
+        # Bait laser LOW on the floor during charge so frame-0 jump clears it by 80+ px.
+        laser_wants_low = True
+
+    bomb_threat = any(pid in MB2_BOMB_PIDS and 85 <= px <= samus_x + 42 for pid, px, _ in projs)
+    rings = [(px, py) for pid, px, py in projs if pid in MB2_RING_PIDS and 95 <= px <= samus_x + 28]
+    ring_high_only = bool(rings) and all(px >= 145 and py < 105 for px, py in rings)
+    ring_threat = bool(rings) and not ring_high_only
+    want_low = (laser_wants_low and not bomb_threat and not ring_threat) or (
+        ring_high_only and not bomb_threat and not laser_wants_high
+    )
+    want_high = (not want_low) and (laser_wants_high or bomb_threat or ring_threat)
+    return MB2ThreatPlan(
+        want_high=want_high,
+        want_low=want_low,
+        has_laser_beam=bool(laser_beams),
+        has_laser_charge=has_laser_chg,
+        bomb_threat=bomb_threat,
+        ring_threat=ring_threat,
+    )
+
+
+def choose_mb2_action(
+    state: SuperMetroidState,
+    *,
+    head_xy: tuple[int, int],
+    charge: int,
+    plan: MB2ThreatPlan,
+    can_fire: bool,
+    jump_held: bool,
+) -> tuple[tuple[str, ...], bool, str]:
+    """Return ``(buttons, next_jump_held, reason)`` for one MB2 combat frame."""
+    hx, hy = head_xy
+    svy = _signed_vy(state)
+
+    if plan.want_high:
+        # Never break spin into a midair shot while bombs or rings are active below.
+        if (
+            can_fire
+            and charge >= 60
+            and state.facing_left
+            and state.samus_y <= 84
+            and not plan.bomb_threat
+            and not plan.ring_threat
+            and not plan.has_laser_beam
+            and abs((state.samus_y - 16) - hy) <= 26
+        ):
+            return ("LEFT",), False, "mb2_air_fire"
+        # From crouch on floor, stand 1f before spin-jumping so A initiates a real Space Jump.
+        if state.vertical_direction == 0 and state.pose in CROUCH_POSES:
+            return ("UP", "X"), False, "mb2_stand_jump"
+        # On ground takeoff, take a 1-frame runup; jump RIGHT if drifted near MB2 (x<215).
+        if state.vertical_direction == 0:
+            want_r = state.samus_x < 215
+            takeoff_dir = "RIGHT" if want_r else "LEFT"
+            wrong_face = (want_r and not state.facing_right) or ((not want_r) and not state.facing_left)
+            if wrong_face:
+                return (takeoff_dir, "X"), False, "mb2_turn_jump"
+            if state.movement_type != 1 or jump_held:
+                return (takeoff_dir, "B", "X"), False, "mb2_runup"
+            return (takeoff_dir, "B", "X", "A"), True, "mb2_dodge_high"
+        # In air: keep high (y <= 68) near x=216..235; Space Jump window requires falling svy >= 2.
+        steer = "RIGHT" if state.samus_x < 216 else "LEFT"
+        want_up = state.samus_y > 62
+        want_a = (
+            (state.vertical_direction == 1 and state.samus_y > 46)
+            or (svy >= 2 and not jump_held)
+        ) if want_up else False
+        btns = (steer, "X", "A") if want_a else (steer, "X")
+        return btns, want_a, "mb2_dodge_high"
+
+    if state.samus_x < 230:
+        if state.vertical_direction == 0 and not state.facing_right:
+            return ("RIGHT", "X"), False, "mb2_turn_r"
+        return ("RIGHT", "X"), False, "mb2_pos_r"
+    if not state.facing_left:
+        return ("LEFT", "X"), False, "mb2_face_l"
+    if (
+        can_fire
+        and charge >= 60
+        and not plan.has_laser_beam
+        and (state.vertical_direction == 0 or abs((state.samus_y - 16) - hy) <= 24)
+    ):
+        aim = "LEFT" if abs((state.samus_y - 16) - hy) <= 24 else "R"
+        return (aim,), False, "mb2_fire"
+    if plan.want_low and state.vertical_direction == 0:
+        return ("DOWN", "X"), False, "mb2_duck_chg"
+    return ("R", "X"), False, "mb2_chg"
+
+
+def play_mother_brain_phase12(session: ControllerSession) -> SuperMetroidState:
+    """Mother Brain (0xDD58) restore-free Phase 1 & 2 through Rainbow Kneel (pose 233).
+
+    Uses reactive Ice Zebetite Skip (zero pause menu, Screw Attack on), two
+    ``r09`` bomb-bounce morph tunnels, dry-ledge Glass + MB1 short-hop kills,
+    zero-restore Charge+Plasma+Wave+Ice MB2 with live projectile/laser evasion,
+    and post-MB2 lingering-threat dodge until Rainbow Kneel (``pose == 0xE9``)
+    for handoff to :func:`play_mother_brain_closeout`.
+    """
+    label = "mother_brain_phase12"
+    env = session.env
+    failures = check_mother_brain_phase12_entry(session.state)
+    if failures:
+        raise RuntimeError(f"{label}: entry guard failed: {'; '.join(failures)}")
+
+    def _u16(ram: object, off: int) -> int:
+        return int(ram[off]) | (int(ram[off + 1]) << 8)  # type: ignore[index]
+
+    def _mb_hp() -> int:
+        return read_wram_u16(env, ENEMY_ID_BASE + ENEMY_SLOT_SIZE + 0x14)
+
+    def _mb_head() -> tuple[int, int]:
+        base = ENEMY_ID_BASE + ENEMY_SLOT_SIZE
+        return (read_wram_u16(env, base + 2), read_wram_u16(env, base + 6))
+
+    def _glass_hits() -> int:
+        for slot in range(39, -1, -1):
+            if read_wram_u16(env, 0x1C37 + 2 * slot) == _GLASS_PLM_ID:
+                return read_wram_u16(env, 0x1DC7 + 2 * slot)
+        return 99
+
+    def _rinka_near_zeb1() -> tuple[int, int, int, int] | None:
+        ram = env.get_ram()  # type: ignore[attr-defined]
+        best: tuple[int, int, int, int] | None = None
+        for slot in range(16):
+            b = ENEMY_ID_BASE + slot * ENEMY_SLOT_SIZE
+            if _u16(ram, b) == _RINKA_ENEMY_ID and _u16(ram, b + 0x14) > 0:
+                rx, ry = _u16(ram, b + 2), _u16(ram, b + 6)
+                frz, props = _u16(ram, b + 0x26), _u16(ram, b + 0x0E)
+                if 805 <= rx <= 845 and 145 <= ry <= 185:
+                    cand = (rx, ry, frz, props)
+                    if slot == 3 or best is None:
+                        best = cand
+                        if slot == 3:
+                            return best
+        return best
+
+    def _all_rinkas() -> list[tuple[int, int, int]]:
+        ram = env.get_ram()  # type: ignore[attr-defined]
+        out: list[tuple[int, int, int]] = []
+        for slot in range(16):
+            b = ENEMY_ID_BASE + slot * ENEMY_SLOT_SIZE
+            if _u16(ram, b) == _RINKA_ENEMY_ID and _u16(ram, b + 0x14) > 0:
+                out.append((_u16(ram, b + 2), _u16(ram, b + 6), _u16(ram, b + 0x0E)))
+        return out
+
+    def _active_projs() -> list[tuple[int, int, int]]:
+        ram = env.get_ram()  # type: ignore[attr-defined]
+        out: list[tuple[int, int, int]] = []
+        for j in range(18):
+            pid = _u16(ram, 0x1997 + 2 * j)
+            if pid in MB2_BENIGN_PIDS:
+                continue
+            out.append((pid, _u16(ram, 0x1A4B + 2 * j), _u16(ram, 0x1A93 + 2 * j)))
+        return out
+
+    def _check_alive(phase: str) -> SuperMetroidState:
+        st = session.state
+        if st.room_id != ROOM_MOTHER_BRAIN:
+            raise RuntimeError(f"{label}[{phase}]: left Mother Brain room (0x{st.room_id:04X})")
+        if st.health <= 0 or st.phase is GameplayPhase.DEATH_OR_GAME_OVER:
+            raise RuntimeError(f"{label}[{phase}]: Samus died at ({st.samus_x},{st.samus_y})")
+        return st
+
+    def _fast_select(target: int, tag: str) -> None:
+        fast_select_weapon(session, target, label=f"{label}_{tag}")
+
+    def _morph(tag: str) -> None:
+        morph_pose_confirmed(session, label=f"{label}_{tag}", attempts=6)
+
+    def _unmorph(tag: str) -> None:
+        stand_fully(session, label=f"{label}_{tag}", attempts=12)
+
+    _fast_select(0, "init")
+    if is_morph(session.state.pose) or session.state.pose in CROUCH_POSES:
+        _unmorph("init")
+
+    # === Phase 1: Reactive Ice Zebetite Skip past Zeb1 (x=824) ===
+    for attempt in range(6):
+        s = _check_alive("p1_zeb_skip")
+        if s.samus_x < 810:
+            break
+        # On retries, ensure we are standing unmorphed east of Zeb1 and reset onto ledge if low.
+        if attempt > 0 and s.samus_y > 165:
+            jump_h = False
+            for _ in range(90):
+                s = _check_alive("p1_reset")
+                if s.samus_x >= 942 and s.samus_y <= 145 and s.vertical_direction == 0:
+                    break
+                svy = _signed_vy(s)
+                want_a = (
+                    (s.vertical_direction == 1 and s.samus_y > 95)
+                    or (s.vertical_direction == 0 and not jump_h)
+                    or (svy >= 2 and not jump_h)
+                ) if s.samus_y > 130 else False
+                hold(session, 1, "RIGHT", *(("A",) if want_a else ()), reason=f"{label}_p1_reset")
+                jump_h = want_a
+        if session.state.samus_x > 870:
+            for _ in range(90):
+                s = _check_alive("p1_run")
+                if s.samus_x <= 942:
+                    break
+                if s.vertical_direction == 0 and not s.facing_left:
+                    hold(session, 1, "LEFT", reason=f"{label}_p1_turn")
+                else:
+                    hold(session, 1, "LEFT", "B", reason=f"{label}_p1_run")
+            hold(session, 1, "LEFT", "R", "A", reason=f"{label}_p1_j1")
+        for f in range(160):
+            s = _check_alive("p1_bump")
+            if s.invincibility_timer > 50:
+                break
+            want_a = (
+                (s.vertical_direction == 1 and s.samus_y > 82)
+                or (s.vertical_direction == 0 and f % 2 == 0)
+            )
+            btns = (
+                ("R", "A")
+                if (s.samus_x <= 840 and s.vertical_direction == 0 and want_a)
+                else ("LEFT", "R", *(("A",) if want_a else ()))
+            )
+            hold(session, 1, *btns, reason=f"{label}_p1_bump")
+        hold(session, 5, reason=f"{label}_p1_kb")
+        for _ in range(28):
+            if _check_alive("p1_drift").samus_x <= 837:
+                break
+            hold(session, 1, "LEFT", reason=f"{label}_p1_drift")
+        hold(session, 1, reason=f"{label}_p1_gap")
+        froze = False
+        for _ in range(32):
+            s = _check_alive("p1_freeze")
+            r3 = _rinka_near_zeb1()
+            if r3 is not None and r3[2] > 0:
+                froze = True
+                break
+            if s.samus_y >= 145 and r3 is not None and (r3[3] & 0x0400) == 0:
+                hold(session, 1, "DOWN", "RIGHT", reason=f"{label}_p1_aim")
+                hold(session, 1, "DOWN", "RIGHT", "X", reason=f"{label}_p1_shoot")
+                r3_now = _rinka_near_zeb1()
+                if r3_now is not None and r3_now[2] > 0:
+                    froze = True
+                    break
+            else:
+                hold(session, 1, "DOWN", reason=f"{label}_p1_fall")
+        if froze:
+            hold(session, 2, "LEFT", reason=f"{label}_p1_stand")
+            hold(session, 5, "A", reason=f"{label}_p1_hop")
+            hold(session, 1, "B", "DOWN", "A", reason=f"{label}_p1_da")
+            for _ in range(42):
+                if _check_alive("p1_clip").samus_x < 805:
+                    break
+                hold(session, 1, "B", "LEFT", reason=f"{label}_p1_clip")
+    if session.state.samus_x >= 810:
+        s = session.state
+        raise TimeoutError(
+            f"{label}[p1_zeb_skip]: failed to clip past Zeb1 after 6 attempts at "
+            f"({s.samus_x},{s.samus_y}) E={s.health}"
+        )
+
+    # === Phase 2: Two r09 bomb-bounce morph tunnels + dry ledge alignment ===
+    def _cross_r09_tunnel(wait_x: int, exit_x: int, tag: str) -> None:
+        jump_held = False
+        bomb_cd = 0
+        for _ in range(580):
+            s = _check_alive(tag)
+            if s.samus_x <= exit_x:
+                _unmorph(tag)
+                return
+            if is_morph(s.pose):
+                if s.selected_item != 0:
+                    _fast_select(0, tag)
+                if s.samus_y <= 156:
+                    hold(session, 1, "LEFT", reason=f"{label}_{tag}_roll")
+                elif s.samus_y > 176:
+                    _unmorph(tag)
+                else:
+                    if bomb_cd <= 0 and s.vertical_direction == 0 and s.samus_x <= wait_x + 6:
+                        hold(session, 2, "LEFT", "X", reason=f"{label}_{tag}_bomb")
+                        bomb_cd = 52
+                    else:
+                        bomb_cd -= 1
+                        steer = (
+                            ("LEFT",) if s.samus_x > wait_x - 2
+                            else ("RIGHT",) if s.samus_x < wait_x - 6
+                            else ("LEFT",)
+                        )
+                        hold(session, 1, *steer, reason=f"{label}_{tag}_wait")
+                continue
+            if abs(s.samus_x - wait_x) <= 10 and 148 <= s.samus_y <= 162 and s.vertical_direction == 0:
+                _morph(tag)
+                bomb_cd = 0
+                jump_held = False
+                continue
+            svy = _signed_vy(s)
+            steer = ("LEFT",) if s.samus_x > wait_x + 4 else ("RIGHT",) if s.samus_x < wait_x - 4 else ()
+            want_up = s.samus_y > 142 if abs(s.samus_x - wait_x) < 40 else s.samus_y > 102
+            want_a = (
+                (s.vertical_direction == 1)
+                or (s.vertical_direction == 0 and not jump_held)
+                or (svy >= 2 and not jump_held)
+            ) if want_up else False
+            if want_a and s.vertical_direction == 0 and steer and s.pose not in (137, 138):
+                want_r = "RIGHT" in steer
+                if (want_r and not s.facing_right) or ((not want_r) and not s.facing_left):
+                    hold(session, 1, *steer, reason=f"{label}_{tag}_turn")
+                    jump_held = False
+                    continue
+                if s.movement_type == 0:
+                    hold(session, 1, *steer, "B", reason=f"{label}_{tag}_runup")
+                    jump_held = False
+                    continue
+            btns = list(steer)
+            if steer and abs(s.samus_x - wait_x) > 30 and s.pose not in (137, 138):
+                btns.append("B")
+            if want_a:
+                btns.append("A")
+            hold(session, 1, *btns, reason=f"{label}_{tag}_fly")
+            jump_held = want_a
+        s = session.state
+        raise TimeoutError(f"{label}[{tag}]: timed out at ({s.samus_x},{s.samus_y}) pose={s.pose}")
+
+    def _align_dry_ledge() -> None:
+        jump_held = False
+        for _ in range(260):
+            s = _check_alive("p2_ledge")
+            if 192 <= s.samus_x <= 204 and s.samus_y <= 159 and s.vertical_direction == 0:
+                if not s.facing_left:
+                    hold(session, 1, "LEFT", reason=f"{label}_ledge_fl")
+                return
+            svy = _signed_vy(s)
+            steer = ("LEFT",) if s.samus_x > 202 else ("RIGHT",) if s.samus_x < 194 else ()
+            want_up = s.samus_y > 158
+            want_a = (
+                (s.vertical_direction == 1)
+                or (s.vertical_direction == 0 and not jump_held)
+                or (svy >= 2 and not jump_held)
+            ) if want_up else False
+            hold(session, 1, *steer, *(("A",) if want_a else ()), reason=f"{label}_align")
+            jump_held = want_a
+
+    _cross_r09_tunnel(648, 616, "p2_tun1")
+    _cross_r09_tunnel(264, 236, "p2_tun2")
+    _align_dry_ledge()
+
+    # === Phase 3: Glass (6M) + MB1 (3,000 HP) from dry ledge (195..201, 155) ===
+    last_shot_f = -99
+    for f in range(2600):
+        s = _check_alive("p3_mb1")
+        hp = _mb_hp()
+        if hp == 0:
+            break
+        if s.samus_y > 162 or s.samus_x < 188 or s.samus_x > 210:
+            _align_dry_ledge()
+            continue
+        want_sel = choose_mb1_weapon(_glass_hits(), hp, s.missiles, s.super_missiles)
+        if s.selected_item != want_sel:
+            _fast_select(want_sel, "p3_sel")
+            continue
+        if not s.facing_left:
+            hold(session, 1, "LEFT", reason=f"{label}_p3_fl")
+            continue
+        blocking = any(
+            125 <= rx <= s.samus_x + 8 and abs(ry - (s.samus_y - 10)) <= 20
+            for rx, ry, _ in _all_rinkas()
+        )
+        cooldown = 10 if want_sel == WEAPON_MISSILES else 19
+        if s.vertical_direction == 0:
+            if f - last_shot_f >= cooldown - 6:
+                hold(session, 1, "A", reason=f"{label}_p3_hop")
+            else:
+                steer = ("LEFT",) if s.samus_x > 201 else ("RIGHT",) if s.samus_x < 195 else ()
+                hold(session, 1, *steer, reason=f"{label}_p3_wait")
+        else:
+            if 108 <= s.samus_y <= 132 and f - last_shot_f >= cooldown and not blocking:
+                hold(session, 2, "X", reason=f"{label}_p3_fire")
+                last_shot_f = f
+            else:
+                want_a = s.vertical_direction == 1 and s.samus_y > 116
+                hold(session, 1, *(("A",) if want_a else ()), reason=f"{label}_p3_air")
+    else:
+        s = session.state
+        raise TimeoutError(
+            f"{label}[p3_mb1]: timed out (hp={_mb_hp()}, gh={_glass_hits()}, "
+            f"M={s.missiles}, S={s.super_missiles}, E={s.health})"
+        )
+
+    # === Phase 4: MB2 (18,000 HP) zero-restore charged fight + Rainbow Kneel ===
+    _fast_select(0, "p4_beam")
+    for f in range(1800):
+        s = _check_alive("p4_wait_spawn")
+        if _mb_hp() > 3000:
+            break
+        if s.samus_y > 162:
+            svy = _signed_vy(s)
+            want_a = (
+                s.vertical_direction == 1
+                or (s.vertical_direction == 0 and f % 2 == 0)
+                or (svy >= 2 and f % 2 == 0)
+            )
+            steer = ("LEFT",) if s.samus_x > 202 else ("RIGHT",) if s.samus_x < 194 else ()
+            hold(session, 1, *steer, "X", *(("A",) if want_a else ()), reason=f"{label}_p4_up")
+        else:
+            steer = ("LEFT",) if s.samus_x > 203 else ("RIGHT",) if s.samus_x < 193 else ()
+            hold(session, 1, *steer, "X", reason=f"{label}_p4_wait")
+    else:
+        raise TimeoutError(f"{label}[p4_wait_spawn]: MB2 did not spawn (hp={_mb_hp()})")
+
+    # Drop right onto drained floor (x>=228, y=195) while pre-charging X.
+    for _ in range(420):
+        s = _check_alive("p4_drop")
+        if s.samus_y >= 190 and s.samus_x >= 228 and s.vertical_direction == 0:
+            break
+        steer = ("RIGHT",) if s.samus_x < 232 else ()
+        hold(session, 1, *steer, "X", reason=f"{label}_p4_drop")
+
+    jump_held = False
+    laser_chg_f = 0
+    for f in range(4800):
+        s = _check_alive("p4_mb2")
+        if _mb_hp() == 0:
+            break
+        projs = _active_projs()
+        plan = classify_mb2_threats(projs, s.samus_x, laser_chg_f, samus_y=s.samus_y)
+        if plan.has_laser_charge:
+            laser_chg_f += 1
+        elif not plan.has_laser_beam:
+            laser_chg_f = 0
+        btns, jump_held, why = choose_mb2_action(
+            s,
+            head_xy=_mb_head(),
+            charge=read_wram_u16(env, ADDR_CHARGE_COUNTER),
+            plan=plan,
+            can_fire=f >= 280,
+            jump_held=jump_held,
+        )
+        hold(session, 2 if why in ("mb2_fire", "mb2_air_fire") else 1, *btns, reason=f"{label}_{why}")
+    else:
+        s = session.state
+        raise TimeoutError(f"{label}[p4_mb2]: timed out with MB2 hp={_mb_hp()}, E={s.health}")
+
+    # Post-MB2: keep dodging ANY lingering in-flight laser/bomb/ring until clear, then settle for Rainbow Kneel.
+    jump_held = False
+    for f in range(1800):
+        s = _check_alive("p4_rainbow")
+        if s.pose == MB_RAINBOW_KNEEL_POSE and s.game_state == 8:
+            return s
+        projs = _active_projs()
+        if f < 220 and projs:
+            plan = classify_mb2_threats(projs, s.samus_x, laser_chg_f, samus_y=s.samus_y)
+            if plan.has_laser_charge:
+                laser_chg_f += 1
+            elif not plan.has_laser_beam:
+                laser_chg_f = 0
+            if plan.want_high:
+                svy = _signed_vy(s)
+                want_a = (
+                    (s.vertical_direction == 1 and s.samus_y > 46)
+                    or (s.vertical_direction == 0 and not jump_held)
+                    or (svy >= 2 and not jump_held)
+                ) if s.samus_y > 58 else False
+                steer = "RIGHT" if s.samus_x < 226 else "LEFT"
+                hold(session, 1, steer, *(("A",) if want_a else ()), reason=f"{label}_post_high")
+                jump_held = want_a
+                continue
+            if plan.want_low and s.vertical_direction == 0:
+                jump_held = False
+                hold(session, 1, "DOWN", reason=f"{label}_post_low")
+                continue
+        jump_held = False
+        steer = ("RIGHT",) if s.samus_x < 210 else ("LEFT",) if s.samus_x > 234 else ()
+        hold(session, 1, *steer, reason=f"{label}_wait_rainbow")
+    s = session.state
+    raise TimeoutError(
+        f"{label}[p4_rainbow]: Rainbow kneel (pose 0x{MB_RAINBOW_KNEEL_POSE:02X}) not reached: "
+        f"pose={s.pose}, E={s.health}, xy=({s.samus_x},{s.samus_y})"
+    )
+
+
+def play_mother_brain_phase12_v8_entry(session: ControllerSession) -> SuperMetroidState:
+    """:func:`play_mother_brain_phase12` after the searched V8 post-G4 entry delay.
+
+    The fight depends on the arrival RNG: from the V8 r328 leave a save/restore
+    sweep of 0..47 idle frames cleared only at 10 and 12 (10 is faster). A
+    changed predecessor needs a new sweep.
+    """
+    hold(session, MB_V8_ENTRY_DELAY, reason="mother_brain_phase12_entry_delay")
+    return play_mother_brain_phase12(session)
+
+
+def play_mother_brain_phase12_v8_fast_entry(session: ControllerSession) -> SuperMetroidState:
+    """Same fight, delay searched for the faster V8 Metroid-room line.
+
+    From that line's r328 leave a 0..143 sweep cleared at 0, 1, 2, 5, 6 and 16.
+    """
+    hold(session, MB_V8_FAST_ENTRY_DELAY, reason="mother_brain_phase12_entry_delay")
+    return play_mother_brain_phase12(session)
+
+
+def _lookahead_hyper_kill(
+    session: ControllerSession, hp_address: int, *,
+    horizon: int = 40, home: int = 160, health_weight: float = 0.2, timeout_frames: int = 2200,
+) -> int:
+    """Play each Hyper shot along the soonest-hitting input; return lookahead restores."""
+    env = session.env
+    options = []
+    for phase, steer, steps, aim, jump in product(
+        (0, 1), ((), ("LEFT",), ("RIGHT",)), (3, 10), ((), ("R",), ("UP",)), (0, 8, 24)
+    ):
+        if not steer and steps != 3:
+            continue
+        options.append([snes_action(
+            *(steer if i < steps else ()), *aim, *(("A",) if i < jump else ()),
+            *(("X",) if i % 2 == phase else ()), dtype=np.int8,
+        ) for i in range(horizon)])
+    restores = spent = 0
+    hp = read_wram_u16(env, hp_address)
+    while hp:
+        if spent >= timeout_frames:
+            raise TimeoutError("Hyper Beam did not defeat Mother Brain")
+        snapshot = env.em.get_state()
+        health = read_wram_u16(env, ADDR_HEALTH)
+        best = None  # (rank, frames to use, inputs, hit)
+        for inputs in options:
+            env.em.set_state(snapshot)
+            restores += 1
+            # Once some candidate hits, only look slightly past that frame.
+            limit = horizon if best is None or best[0][0] else min(horizon, best[1] + 4)
+            hit = 0
+            for i, action in enumerate(inputs[:limit]):
+                env.step(action)
+                if read_wram_u16(env, hp_address) < hp:
+                    hit = i + 1
+                    break
+            left = read_wram_u16(env, ADDR_HEALTH)
+            if left == 0:
+                continue
+            used = hit or horizon
+            cost = used + health_weight * (health - left) + 0.08 * abs(read_wram_u16(env, ADDR_SAMUS_X) - home)
+            rank = (0 if hit else 1, cost)
+            if best is None or rank < best[0]:
+                best = (rank, used, inputs, hit)
+        env.em.set_state(snapshot)
+        if best is None:
+            raise RuntimeError("no Mother Brain lookahead candidate survives")
+        for action in best[2][: best[1] if best[3] else 6]:
+            session.step(action, "mother_brain_closeout_lookahead")
+            spent += 1
+            if session.state.health <= 0 or session.state.phase is GameplayPhase.DEATH_OR_GAME_OVER:
+                raise RuntimeError("Samus died during Mother Brain closeout")
+            if read_wram_u16(env, hp_address) == 0:
+                break
+        hp = read_wram_u16(env, hp_address)
+    return restores
+
+
+def play_mother_brain_closeout_close(session: ControllerSession) -> SimpleNamespace:
+    """:func:`play_mother_brain_closeout` with the close-range lookahead MB3 kill."""
+    return play_mother_brain_closeout(session, lookahead=True)
+
+
+def play_mother_brain_closeout(session: ControllerSession, *, lookahead: bool = False) -> SimpleNamespace | None:
     """From the Rainbow kneel or later, defeat MB3 and enter the escape."""
     env = session.env
+    restores = 0
     if session.state.room_id != ROOM_MOTHER_BRAIN:
         raise RuntimeError("Mother Brain closeout requires the Mother Brain room")
 
@@ -69,6 +750,8 @@ def play_mother_brain_closeout(session: ControllerSession) -> None:
 
         # The head is in slot 1. Aim diagonally up-left from the crater lip.
         hp_address = ADDR_ENEMY0_HP + ENEMY_SLOT_SIZE
+        if lookahead:
+            restores = _lookahead_hyper_kill(session, hp_address)
         for frame in range(2500):
             if read_wram_u16(env, hp_address) == 0:
                 break
@@ -97,7 +780,7 @@ def play_mother_brain_closeout(session: ControllerSession) -> None:
     for frame in range(1200):
         state = session.state
         if state.room_id == ROOM_FIRST_ESCAPE and state.phase is GameplayPhase.ORDINARY_GAMEPLAY:
-            return
+            return SimpleNamespace(fight=SimpleNamespace(rollout_restores=restores)) if lookahead else None
         if state.phase is not GameplayPhase.ORDINARY_GAMEPLAY:
             step()
             continue

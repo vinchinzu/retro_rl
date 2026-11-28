@@ -1,21 +1,30 @@
-"""Morph-only Alcatraz escape after Bomb Torizo.
+"""Alcatraz escape after Bomb Torizo: wall-jump the Parlor chute.
 
 This is the short left-chimney route from the natural post-Torizo Parlor
 seat. It uses ordinary controller inputs and live pose/geometry gates; it
-does not load state, write RAM, or require Bombs after entry.
+does not load state or write RAM. :func:`play_alcatraz_escape` is Morph-only;
+:func:`play_parlor_walljump_to_terminator` continues to Terminator with Bombs.
 """
 
 from __future__ import annotations
 
 from dataclasses import asdict, dataclass
 
-from super_metroid.ram import GameplayPhase
-from super_metroid.routes.controller_common import MORPH_POSES, POSE_WALL_LATCH
-from super_metroid.routes.kpdr.room_ids import ROOM_PARLOR
+from super_metroid.ram import GameplayPhase, SuperMetroidState
+from super_metroid.routes.controller_common import (
+    MORPH_POSES,
+    POSE_WALL_LATCH,
+    morph_pose_confirmed,
+)
+from super_metroid.routes.kpdr.room_ids import ROOM_PARLOR, ROOM_TERMINATOR
 from super_metroid.routes.runtime import ControllerSession, hold
 from super_metroid.routes.skills.basic_moves import (
     ledge_grab_action,
     ledge_grab_buttons,
+)
+from super_metroid.routes.skills.door_exit import (
+    HorizontalDoorExitConfig,
+    dash_exit_horizontal,
 )
 
 _GROUNDED_POSES = frozenset({1, 2, 5, 6, 7, 8, 9, 10})
@@ -397,6 +406,131 @@ def play_alcatraz_escape(session: ControllerSession) -> AlcatrazEscapeEvidence:
     )
 
 
+# Post-Bombs Flyway return: walk to the verified seat, wall-jump the chute,
+# then cross the upper corridor into Terminator. Windows below were restore-
+# searched from the V10 row 33 leave (unmorph 495..640 and takeoff 408..450
+# both pass for jump holds 3..24), so these sit inside a wide passing band.
+_SEAT_XY = (968, 651)
+_CORRIDOR_UNMORPH_X = 630
+_CORRIDOR_TAKEOFF_X = 432
+_CORRIDOR_JUMP_FRAMES = 14
+_TUNNEL_MOUTH_X = 279
+_TUNNEL_MOUTH_Y = (128, 150)
+_TUNNEL_EXIT_X = 178
+
+
+def _walk_to_seat(session: ControllerSession) -> None:
+    """Tap onto the Alcatraz seat, facing left, from the Flyway-door arrival."""
+    for _ in range(240):
+        state = session.state
+        if (state.samus_x, state.samus_y, state.pose) == (*_SEAT_XY, 2):
+            return
+        if state.pose not in (1, 2):
+            hold(session, 1, reason="alcatraz_seat_land")
+        elif state.samus_x < _SEAT_XY[0]:
+            # Overshot: walk back right of the seat, then approach facing left.
+            hold(session, 10, "RIGHT", reason="alcatraz_seat_back")
+            hold(session, 12, reason="alcatraz_seat_back_settle")
+        elif state.samus_x > _SEAT_XY[0]:
+            hold(session, 1, "LEFT", reason="alcatraz_seat_step")
+            hold(session, 3, reason="alcatraz_seat_step_settle")
+        else:
+            hold(session, 1, "LEFT", reason="alcatraz_seat_face")
+            hold(session, 6, reason="alcatraz_seat_face_settle")
+    raise TimeoutError(f"Alcatraz seat unreachable: {session.state}")
+
+
+def _unmorph_in_place(session: ControllerSession) -> None:
+    for _ in range(40):
+        state = session.state
+        morphed = state.pose in _ROLLOUT_MORPH_POSES
+        if not morphed and state.vertical_direction == 0 and state.pose not in (61, 62):
+            return
+        hold(session, 1, *(("UP",) if morphed else ()), reason="parlor_corridor_unmorph")
+    raise TimeoutError(f"Parlor corridor unmorph missed: {session.state}")
+
+
+def _corridor_to_tunnel_mouth(session: ControllerSession) -> None:
+    """Roll down the upper slope, stand, and jump the pit to the bomb wall."""
+    for _ in range(160):
+        if session.state.samus_x <= _CORRIDOR_UNMORPH_X:
+            break
+        hold(session, 1, "LEFT", reason="parlor_corridor_roll")
+    _unmorph_in_place(session)
+    for _ in range(160):
+        if session.state.samus_x <= _CORRIDOR_TAKEOFF_X:
+            break
+        hold(session, 1, "LEFT", "B", reason="parlor_corridor_run")
+    hold(session, _CORRIDOR_JUMP_FRAMES, "LEFT", "B", "A", reason="parlor_corridor_jump")
+    shot = False
+    for _ in range(140):
+        state = session.state
+        if (
+            state.samus_x <= _TUNNEL_MOUTH_X
+            and state.vertical_direction == 0
+            and _TUNNEL_MOUTH_Y[0] <= state.samus_y <= _TUNNEL_MOUTH_Y[1]
+        ):
+            return
+        if state.samus_y > 215:
+            break
+        fire = not shot and 305 <= state.samus_x <= 325
+        shot = shot or fire
+        hold(session, 1, "LEFT", *(("X",) if fire else ()), reason="parlor_corridor_land")
+    raise TimeoutError(f"Parlor bomb-tunnel mouth missed: {session.state}")
+
+
+def _bomb_through_tunnel(session: ControllerSession) -> int:
+    """Lay Bombs at the wall until the live position rolls through."""
+    morph_pose_confirmed(session, label="parlor_tunnel")
+    hold(session, 4, reason="parlor_tunnel_settle")
+    bombs = 0
+    since_bomb = 0
+    for _ in range(420):
+        state = session.state
+        if state.samus_x <= _TUNNEL_EXIT_X:
+            return bombs
+        if bombs == 0 or (since_bomb > 90 and state.samus_x >= _TUNNEL_MOUTH_X - 9):
+            hold(session, 2, "X", reason="parlor_tunnel_bomb")
+            bombs += 1
+            since_bomb = 0
+            continue
+        hold(session, 1, "LEFT", reason="parlor_tunnel_roll")
+        since_bomb += 1
+    raise TimeoutError(f"Parlor bomb tunnel never opened: {session.state}")
+
+
+def play_parlor_walljump_to_terminator(session: ControllerSession) -> SuperMetroidState:
+    """Post-Bombs Parlor (0x92FD -> 0x990D) by wall-jumping up the left chute."""
+    state = session.state
+    if not (
+        state.room_id == ROOM_PARLOR
+        and state.game_state == 8
+        and state.door_transition == 0
+        and state.morph_ball
+        and state.bombs
+    ):
+        raise RuntimeError(f"Parlor wall-jump entry needs Parlor with Morph+Bombs: {state}")
+    _walk_to_seat(session)
+    play_alcatraz_escape(session)
+    _corridor_to_tunnel_mouth(session)
+    _bomb_through_tunnel(session)
+    _unmorph_in_place(session)
+    return dash_exit_horizontal(
+        session,
+        ROOM_TERMINATOR,
+        HorizontalDoorExitConfig(
+            direction="LEFT",
+            shoot_x_range=(20, 200),
+            shoot_y_range=(90, 180),
+            shoot_every=8,
+            carry_momentum=True,
+            timeout=500,
+            allowed_rooms=(ROOM_PARLOR, ROOM_TERMINATOR),
+        ),
+        label="parlor_walljump_to_terminator",
+    )
+
+
 __all__ = [
     "AlcatrazEscapeEvidence",
     "ROLLOUT_MAX_X",
@@ -410,4 +544,5 @@ __all__ = [
     "over_mid_ledge",
     "play_alcatraz_escape",
     "play_parlor_mid_ledge_grab",
+    "play_parlor_walljump_to_terminator",
 ]

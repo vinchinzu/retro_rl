@@ -44,6 +44,7 @@ ROOM_BIG_BOY = 0xDCB1
 ROOM_SEAWEED = 0xDCFF
 ROOM_RINKA_SHAFT = 0xDDF3
 ROOM_MOTHER_BRAIN = 0xDD58
+METROID_V8_ENTRY_DELAY = 63
 
 _SPECIES_METROID = 0xDD7F
 _ENEMY_BASE = 0x0F78
@@ -145,9 +146,9 @@ def _bomb_off_latch(session: ControllerSession, label: str) -> None:
         hold(session, 2, reason=f"{label}_latch_morph_s")
     if use_pb:
         hold(session, 2, "X", reason=f"{label}_latch_pb")
-        for bf in range(55):
+        for bf in range(105):
             hold(session, 1, reason=f"{label}_latch_pb_wait")
-            if bf >= 20:
+            if bf >= 35:
                 s = session.state
                 if not any(
                     om.frz == 0 and abs(om.x - s.samus_x) < 28 and abs(om.y - s.samus_y) < 34
@@ -238,7 +239,12 @@ def _fly_step(
     elif dx > 5:
         btns.append("RIGHT")
     if dash and ("LEFT" in btns or "RIGHT" in btns):
-        btns.append("B")
+        need_turn = s.vertical_direction == 0 and (
+            ("RIGHT" in btns and not s.facing_right)
+            or ("LEFT" in btns and not s.facing_left)
+        )
+        if not need_turn:
+            btns.append("B")
 
     need_up = s.samus_y > ty + 6 or (stuck >= 8 and (stuck % 22) < 12)
     if need_up:
@@ -294,6 +300,9 @@ def _fly_to(
         door = shoot_door if wp_i == len(waypoints) - 1 else None
         _fly_step(session, tx, ty, f, stuck, dash=True, shoot_door=door, label=label)
     s = session.state
+    if target_room is not None and s.game_state in (9, 10, 11):
+        # The door was taken just as the frame budget ran out; finish the transition.
+        return wait_ordinary_room(session, target_room, settle_frames=320, label=label)
     raise TimeoutError(
         f"{label}: timed out at wp {wp_i} ({waypoints[wp_i]}) "
         f"room=0x{s.room_id:04X} xy=({s.samus_x},{s.samus_y})"
@@ -411,7 +420,8 @@ def _clear_metroids(
                     hold(session, 1, *aim_t, "X", reason=f"{label}_freeze_threat")
                 else:
                     away = "LEFT" if threat.x >= s.samus_x else "RIGHT"
-                    hold(session, 1, away, "B", reason=f"{label}_kite_threat")
+                    turn = s.vertical_direction == 0 and ((away == "RIGHT" and not s.facing_right) or (away == "LEFT" and not s.facing_left))
+                    hold(session, 1, *((away,) if turn else (away, "B")), reason=f"{label}_kite_threat")
                 continue
 
             dx = m.x - s.samus_x
@@ -431,7 +441,8 @@ def _clear_metroids(
                     drop_wall_f = 0
                     drop_dir = "LEFT" if s.samus_x > 128 else "RIGHT"
                 drop_prev_x = s.samus_x
-                hold(session, 1, drop_dir, "B", reason=f"{label}_drop_ledge")
+                turn = (drop_dir == "RIGHT" and not s.facing_right) or (drop_dir == "LEFT" and not s.facing_left)
+                hold(session, 1, *((drop_dir,) if turn else (drop_dir, "B")), reason=f"{label}_drop_ledge")
                 continue
             else:
                 ground_f = 0
@@ -455,7 +466,8 @@ def _clear_metroids(
                 # Back off if Metroid gets too close (<75px) while unfrozen, else approach to 95px.
                 if abs(dx) < 75 and abs(dy) < 55:
                     away = "LEFT" if dx >= 0 else "RIGHT"
-                    hold(session, 1, away, "B", reason=f"{label}_kite")
+                    turn = s.vertical_direction == 0 and ((away == "RIGHT" and not s.facing_right) or (away == "LEFT" and not s.facing_left))
+                    hold(session, 1, *((away,) if turn else (away, "B")), reason=f"{label}_kite")
                     continue
                 tx = max(32, min(room_x_max, m.x + (95 if s.samus_x >= m.x else -95)))
                 ty = s.samus_y if (not vertical_order and stuck < 8 and abs(dy) < 75) else (m.y + 4)
@@ -564,7 +576,7 @@ def play_metroid_room_1(session: ControllerSession) -> SuperMetroidState:
     )
     return _fly_to(
         session,
-        [(100, 139), (16, 139)],
+        [(100, 126), (16, 134)],
         target_room=ROOM_METROID_2,
         shoot_door="LEFT",
         max_frames=600,
@@ -584,12 +596,32 @@ def play_metroid_room_2(session: ControllerSession) -> SuperMetroidState:
         room_x_max=224,
         label=label,
     )
+    # If on an upper shelf (y < 360) after the last kill, run off it before heading to the exit.
+    drop_dir = "LEFT" if session.state.samus_x > 128 else "RIGHT"
+    prev_x = -1
+    wall_f = 0
+    for _ in range(200):
+        s = session.state
+        if s.samus_y >= 360:
+            break
+        if s.velocity_y == 0 and s.vertical_direction == 0:
+            wall_f = wall_f + 1 if s.samus_x == prev_x else 0
+            if wall_f >= 5:
+                drop_dir = "RIGHT" if drop_dir == "LEFT" else "LEFT"
+                wall_f = 0
+            prev_x = s.samus_x
+            turn = (drop_dir == "RIGHT" and not s.facing_right) or (drop_dir == "LEFT" and not s.facing_left)
+            hold(session, 1, *((drop_dir,) if turn else (drop_dir, "B")), reason=f"{label}_drop_shelf")
+        else:
+            wall_f = 0
+            hold(session, 1, reason=f"{label}_drop_fall")
     # If on the bottom pit floor right under the door ledge (x > 160, y > 400), step left first.
     for _ in range(45):
         s = session.state
         if s.samus_y <= 400 or s.samus_x <= 155:
             break
-        hold(session, 1, "LEFT", "B", reason=f"{label}_clear_step")
+        turn = s.vertical_direction == 0 and not s.facing_left
+        hold(session, 1, *(("LEFT",) if turn else ("LEFT", "B")), reason=f"{label}_clear_step")
     return _fly_to(
         session,
         [(145, 370), (205, 385), (236, 395)],
@@ -682,6 +714,18 @@ def play_metroid_rooms_all(session: ControllerSession) -> SuperMetroidState:
     play_metroid_room_2(session)
     play_metroid_room_3(session)
     return play_metroid_room_4(session)
+
+
+def play_metroid_rooms_v8_entry(session: ControllerSession) -> SuperMetroidState:
+    """:func:`play_metroid_rooms_all` after a searched V8 arrival delay.
+
+    The rooms are arrival-RNG sensitive: from the V8 r313 leave, 63 idle frames
+    clear them in 3,926f against 6,019f with none. A new predecessor needs a new
+    sweep.
+    """
+    require_room(session, ROOM_METROID_1, "metroid_rooms_v8_entry")
+    hold(session, METROID_V8_ENTRY_DELAY, reason="metroid_rooms_entry_delay")
+    return play_metroid_rooms_all(session)
 
 
 def play_big_boy_room(session: ControllerSession) -> SuperMetroidState:
@@ -844,5 +888,6 @@ __all__ = [
     "play_metroid_room_3",
     "play_metroid_room_4",
     "play_metroid_rooms_all",
+    "play_metroid_rooms_v8_entry",
     "play_rinka_shaft_direct",
 ]

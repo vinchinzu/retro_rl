@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 from collections.abc import Callable, Mapping
+from math import hypot
+from types import SimpleNamespace
 from typing import Any
 
 import numpy as np
@@ -240,6 +242,104 @@ def play_escape_climb(session: ControllerSession) -> None:
     _play_exit(session, ROOM_CLIMB, ROOM_PARLOR, _climb_buttons, timeout_frames=2200)
 
 
+SPEED_BOOSTER_ITEM = 0x2000
+SPARK_TRAVEL_POSES = frozenset(range(199, 207))
+# The only floor x range whose vertical spark reaches the top of the Climb.
+CLIMB_SPARK_COLUMN = (293, 299)
+# Storing here lets the crouch slide end close to that column.
+CLIMB_SPARK_STORE_X = 258
+# A full-height spark drains about 145 energy.
+CLIMB_SPARK_MIN_ENERGY = 250
+ADDR_ANIMATION_TIMER = 0x0A94
+ADDR_ANIMATION_FRAME = 0x0A96
+
+
+def play_escape_climb_spark(session: ControllerSession) -> None:
+    """Short-charge at the bottom of the Climb and shinespark up the shaft.
+
+    Carried door speed is kept when present. Otherwise dash is pressed only as
+    the live run animation wraps, which charges inside the floor runway. Any
+    missed charge, launch or low energy falls back to the Space Jump climb.
+    """
+    phase = "charge"
+    carried = False
+    local = still = 0
+    previous_x: int | None = None
+    queue: list[tuple[str, ...]] = []
+    sparked = False
+
+    def enter(name: str) -> None:
+        nonlocal phase, local
+        phase, local = name, 0
+
+    def choose(state: SuperMetroidState, frame: int) -> tuple[str, ...]:
+        nonlocal carried, local, still, previous_x, sparked
+        x = state.samus_x
+        grounded = state.vertical_direction == 0
+        if frame == 0:
+            carried = state.speed_counter >= 2 and state.velocity_x >= 3 and grounded
+            if not state.equipped_items & SPEED_BOOSTER_ITEM or state.health < CLIMB_SPARK_MIN_ENERGY:
+                enter("ascend")
+
+        if phase == "charge":
+            if state.speed_counter >= 4 and x >= CLIMB_SPARK_STORE_X and grounded:
+                enter("store")
+            elif x > 330 or frame > 180 or (state.samus_y < 2130 and grounded):
+                enter("ascend")
+        if phase == "store":
+            if state.shinespark_timer:
+                enter("column")
+            elif local > 8:
+                enter("ascend")
+        if phase == "column":
+            still = still + 1 if x == previous_x else 0
+            previous_x = x
+            inside = CLIMB_SPARK_COLUMN[0] <= x <= CLIMB_SPARK_COLUMN[1]
+            if not queue and still >= 3 and inside and state.pose in (1, 2):
+                enter("launch")
+                queue.extend([("A",)] * 2 + [("UP", "A")] * 3)
+            elif state.shinespark_timer < 20:
+                queue.clear()
+                enter("ascend")
+        if phase == "launch" and not queue:
+            enter("flight")
+        if phase == "flight":
+            sparking = state.pose in SPARK_TRAVEL_POSES
+            sparked |= sparking
+            if (sparked and not sparking) or (not sparked and local > 40):
+                enter("ascend")
+
+        local += 1
+        if phase == "charge":
+            # One Hyper shot first kills the two floor enemies in the runway.
+            ram = session.env.get_ram()
+            wrapping = int(ram[ADDR_ANIMATION_FRAME]) >= 9 and int(ram[ADDR_ANIMATION_TIMER]) <= 1
+            dash = carried or wrapping or state.speed_counter >= 4
+            return ("RIGHT",) + (("B",) if dash else ()) + (("X",) if frame == 0 else ())
+        if phase == "store":
+            return ("RIGHT", "B", "DOWN")
+        if phase in ("column", "launch"):
+            if queue:
+                return queue.pop(0)
+            if x < CLIMB_SPARK_COLUMN[0] - 8:
+                return ("RIGHT",)
+            if still < 3:
+                return ()
+            # One-frame taps, each followed by a settle frame.
+            if not CLIMB_SPARK_COLUMN[0] <= x <= CLIMB_SPARK_COLUMN[1]:
+                queue.append(())
+                return ("RIGHT",) if x < CLIMB_SPARK_COLUMN[0] else ("LEFT",)
+            if state.pose not in (1, 2):
+                queue.append(())
+                return ("UP",)
+            return ()
+        if phase == "flight":
+            return ()
+        return _climb_buttons(state, local - 1)
+
+    _play_exit(session, ROOM_CLIMB, ROOM_PARLOR, choose, timeout_frames=2200)
+
+
 def play_escape_parlor(session: ControllerSession) -> None:
     across = False
 
@@ -258,6 +358,231 @@ def play_escape_parlor(session: ControllerSession) -> None:
         return ("B", "RIGHT", "X") + jump
 
     _play_exit(session, ROOM_PARLOR, ROOM_LANDING_SITE, choose, timeout_frames=2200)
+
+
+# Coarse room paths used only to rank search nodes, in room pixels.
+PARLOR_GUIDE = (
+    (366, 1209), (425, 1090), (430, 1000), (400, 930), (405, 820), (405, 700),
+    (425, 560), (405, 420), (385, 340), (420, 230), (390, 195), (415, 160),
+    (500, 139), (700, 130), (900, 100), (1050, 110), (1150, 145), (1300, 139),
+)
+ESCAPE_ONE_GUIDE = (
+    (472, 139), (300, 139), (150, 135), (108, 142), (108, 200), (112, 240),
+)
+ESCAPE_TWO_GUIDE = (
+    (112, 85), (190, 120), (212, 200), (214, 330), (220, 385), (262, 392),
+)
+ESCAPE_THREE_GUIDE = (
+    (39, 374), (70, 400), (95, 390), (125, 363), (700, 363), (1360, 363),
+    (1395, 300), (1400, 185), (1360, 150), (1305, 170), (1285, 265), (1240, 283),
+    (900, 283), (600, 283), (495, 278), (465, 262), (475, 225), (525, 155),
+    (565, 115), (600, 128), (660, 139), (750, 139), (870, 110), (1000, 91),
+    (1300, 91), (1450, 105), (1500, 139), (1560, 139),
+)
+# Thinned from a searched route (loops removed), so it follows the real gaps.
+ESCAPE_FOUR_GUIDE = (
+    (39, 907), (92, 942), (144, 951), (164, 866), (169, 799), (152, 724), (159, 666),
+    (159, 603), (154, 529), (146, 490), (154, 429), (158, 358), (159, 302), (153, 225),
+    (173, 164), (221, 116), (283, 123), (353, 123), (440, 123), (542, 123), (597, 145),
+    (590, 201), (579, 235), (481, 235), (399, 235), (300, 235), (222, 245), (224, 321),
+    # The drop is drawn right of centre so the pocket beside it falls outside the tube.
+    (222, 437), (222, 558), (222, 683), (222, 804), (222, 924), (222, 1045), (222, 1166),
+    (222, 1287), (230, 1355), (276, 1387), (315, 1381), (330, 1296), (370, 1227),
+    (392, 1165), (420, 1097), (399, 1031), (399, 954), (402, 891), (433, 829), (421, 727),
+    (430, 657), (433, 585), (411, 525), (367, 532), (354, 459), (326, 471), (309, 478),
+    (316, 408), (324, 374), (354, 383), (407, 387), (471, 395), (581, 395), (675, 395),
+    (800, 395),
+)
+# A door touched this close to the guide's end is the exit, not the way back.
+SEARCH_EXIT_SLACK = 260
+
+
+def _guide_progress(
+    guide: tuple[tuple[int, int], ...], x: int, y: int
+) -> tuple[float, float, int, float, float]:
+    """Return (distance along, distance off, segment, tangent x, tangent y)."""
+    best: tuple[float, float, int, float, float] | None = None
+    travelled = 0.0
+    for i, ((ax, ay), (bx, by)) in enumerate(zip(guide, guide[1:])):
+        dx, dy = bx - ax, by - ay
+        size = hypot(dx, dy)
+        t = max(0.0, min(1.0, ((x - ax) * dx + (y - ay) * dy) / (size * size)))
+        off = hypot(x - ax - t * dx, y - ay - t * dy)
+        if best is None or off < best[1]:
+            best = (travelled + t * size, off, i, dx / size, dy / size)
+        travelled += size
+    assert best is not None
+    return best
+
+
+def _search_buttons(length: int, dashing: bool) -> list[list[np.ndarray]]:
+    """Macro inputs: steer crossed with released, held or re-pressed jump."""
+    out = []
+    for steer in ((), ("LEFT",), ("RIGHT",)):
+        for jump in ("off", "hold", "tap"):
+            frames = []
+            for i in range(length):
+                names = steer + (("B",) if dashing else ())
+                if jump == "hold" or (jump == "tap" and i > 0):
+                    names += ("A",)
+                # Hyper shots clear enemies and open the hatches ahead.
+                if dashing and i % 2 == 0:
+                    names += ("X",)
+                frames.append(snes_action(*names, dtype=np.int8))
+            out.append(frames)
+    if not dashing:
+        # Fire downward through a floor shot block.
+        out.append([snes_action("DOWN", *(("X",) if i % 2 == 0 else ()), dtype=np.int8) for i in range(length)])
+    return out
+
+
+def _search_exit_path(
+    env: Any,
+    room: int,
+    guide: tuple[tuple[int, int], ...],
+    *,
+    width: int,
+    length: int,
+    lead: float,
+    max_frames: int,
+    tube: float | None = None,
+    per_region: int = 3,
+) -> tuple[list[np.ndarray], int]:
+    """Beam search from the live state to the exit door, then restore it.
+
+    ``tube`` drops nodes further than that from the guide: a dead-end pocket
+    beside the path projects as progress and can otherwise fill the beam.
+    """
+
+    def signed(value: int) -> int:
+        return value - 0x10000 if value > 0x7FFF else value
+
+    root = env.em.get_state()
+    macro_sets = {flag: _search_buttons(length, flag) for flag in (False, True)}
+    total = sum(hypot(b[0] - a[0], b[1] - a[1]) for a, b in zip(guide, guide[1:]))
+    ram = env.get_ram()
+
+    def word(address: int) -> int:
+        return int(ram[address]) | int(ram[address + 1]) << 8
+
+    along, _, _, tx, ty = _guide_progress(guide, word(0x0AF6), word(0x0AFA))
+    start_health = word(0x09C2)
+    # A node: score, snapshot, parent chain, dashing, along.
+    beam: list[tuple[float, bytes, Any, bool, float]] = [(0.0, root, None, abs(tx) > 2 * abs(ty), along)]
+    restores = 0
+    try:
+        for _ in range(max_frames // length):
+            seen: dict[tuple[int, ...], tuple[Any, ...]] = {}
+            for _, snapshot, chain, dashing, parent_along in beam:
+                for buttons in macro_sets[dashing]:
+                    env.em.set_state(snapshot)
+                    restores += 1
+                    for action in buttons:
+                        env.step(action)
+                    ram = env.get_ram()
+                    link = (buttons, chain)
+                    if word(ADDR_GAME_STATE) != 8:
+                        if parent_along >= total - SEARCH_EXIT_SLACK and word(0x09C2) > 0:
+                            path: list[np.ndarray] = []
+                            while link is not None:
+                                path[:0] = link[0]
+                                link = link[1]
+                            return path, restores
+                        continue
+                    x, y, health = word(0x0AF6), word(0x0AFA), word(0x09C2)
+                    if word(0x079B) != room or health == 0 or x > 0x7FFF or y > 0x7FFF:
+                        continue
+                    along, off, segment, tx, ty = _guide_progress(guide, x, y)
+                    if tube is not None and off > tube:
+                        continue
+                    vy, vertical = signed(word(0x0B2E)), word(0x0B36)
+                    speed = signed(word(0x0B42)) + signed(word(0x0B46))
+                    vel_x = -speed if int(ram[0x0A1E]) == 4 else speed
+                    vel_y = -vy if vertical == 1 else vy if vertical == 2 else 0
+                    score = along - 0.5 * off + lead * (vel_x * tx + vel_y * ty) - 2 * (start_health - health)
+                    key = (x // 4, y // 4, vertical, vy, word(0x0A1C), segment)
+                    if key not in seen or score > seen[key][0]:
+                        seen[key] = (score, env.em.get_state(), link, abs(tx) > 2 * abs(ty), along, x // 24, y // 24)
+            if not seen:
+                break
+            # Spread the beam so one dead-end pocket cannot take every slot.
+            used: dict[tuple[int, int], int] = {}
+            keep: list[tuple[Any, ...]] = []
+            spare: list[tuple[Any, ...]] = []
+            for node in sorted(seen.values(), key=lambda n: -n[0]):
+                region = (node[5], node[6])
+                if used.get(region, 0) < per_region and len(keep) < width:
+                    used[region] = used.get(region, 0) + 1
+                    keep.append(node)
+                else:
+                    spare.append(node)
+            beam = [node[:5] for node in keep + spare[: width - len(keep)]]
+        raise TimeoutError(f"search did not reach the exit of 0x{room:04X}")
+    finally:
+        env.em.set_state(root)
+
+
+def _play_search_exit(
+    session: ControllerSession,
+    room: int,
+    destination: int,
+    guide: tuple[tuple[int, int], ...],
+    *,
+    width: int = 32,
+    length: int = 6,
+    lead: float = 5.0,
+    max_frames: int = 1800,
+    tube: float | None = None,
+    fallback: Callable[[ControllerSession], None] | None = None,
+) -> SimpleNamespace | None:
+    """Search the live room for a fast route to its exit and play it.
+
+    When the search finds no route, ``fallback`` clears the room from the
+    untouched live state; without one the search error is raised.
+    """
+    if session.state.room_id != room or session.state.timer_type not in ACTIVE_ESCAPE_TIMER_STATES:
+        raise RuntimeError(f"escape search requires room 0x{room:04X} with the timer running")
+    try:
+        path, restores = _search_exit_path(
+            session.env, room, guide, width=width, length=length, lead=lead,
+            max_frames=max_frames, tube=tube,
+        )
+    except TimeoutError:
+        if fallback is None:
+            raise
+        return fallback(session)
+    actions = iter(path)
+    idle = idle_action(dtype=np.int8)
+    for _ in range(len(path) + 500):
+        state = session.state
+        if state.room_id == destination and state.phase is GameplayPhase.ORDINARY_GAMEPLAY:
+            return SimpleNamespace(fight=SimpleNamespace(rollout_restores=restores))
+        if state.health <= 0 or state.phase is GameplayPhase.DEATH_OR_GAME_OVER:
+            raise RuntimeError(f"escape search playback died in room 0x{state.room_id:04X}")
+        session.step(next(actions, idle), "escape_search")
+    raise TimeoutError(f"escape search playback did not settle in 0x{destination:04X}")
+
+
+def play_escape_parlor_search(session: ControllerSession) -> SimpleNamespace | None:
+    """Climb and cross the escape Parlor along a searched route from the live entry."""
+    return _play_search_exit(
+        session, ROOM_PARLOR, ROOM_LANDING_SITE, PARLOR_GUIDE, fallback=play_escape_parlor
+    )
+
+
+def play_tourian_escape_three_search(session: ControllerSession) -> SimpleNamespace | None:
+    """Cross Tourian Escape Room 3 along a searched route from the live entry."""
+    return _play_search_exit(
+        session, ROOM_ESCAPE_3, ROOM_ESCAPE_4, ESCAPE_THREE_GUIDE, fallback=play_tourian_escape_three
+    )
+
+
+def play_tourian_escape_four_search(session: ControllerSession) -> SimpleNamespace | None:
+    """Cross Tourian Escape Room 4 along a searched route from the live entry."""
+    return _play_search_exit(
+        session, ROOM_ESCAPE_4, ROOM_CLIMB, ESCAPE_FOUR_GUIDE, max_frames=2400, tube=34,
+        fallback=play_tourian_escape_four,
+    )
 
 
 def _ship_approach(

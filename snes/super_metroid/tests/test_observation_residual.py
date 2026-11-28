@@ -164,8 +164,8 @@ class TestObservation:
             "frame_counter_2": 500,
         }
         obs = Observation.from_dict(data)
-        assert obs.enemy_energy == 0
-        assert obs.invulnerability_timer == 0
+        assert obs.enemy_energy is None
+        assert obs.invulnerability_timer is None
 
     def test_from_sim_state(self) -> None:
         state = SimState(
@@ -206,8 +206,8 @@ class TestObservation:
         assert obs.energy is None
         assert obs.frame_counter_1 is None
         assert obs.frame_counter_2 is None
-        assert obs.enemy_energy == 0
-        assert obs.invulnerability_timer == 0
+        assert obs.enemy_energy is None
+        assert obs.invulnerability_timer is None
 
     def test_from_trajectory_frame(self) -> None:
         frame = TrajectoryFrame(
@@ -244,7 +244,7 @@ class TestObservation:
         assert obs.energy is None
         assert obs.frame_counter_1 is None
         assert obs.frame_counter_2 is None
-        assert obs.enemy_energy == 0
+        assert obs.enemy_energy is None
 
 
 class TestResidualProfile:

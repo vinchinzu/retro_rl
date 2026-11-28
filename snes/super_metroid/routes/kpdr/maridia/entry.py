@@ -4,6 +4,7 @@ from super_metroid.ram import ADDR_EVENT_FLAGS, SuperMetroidState, read_wram_u8
 from super_metroid.routes.controller_common import (
     hold,
     hold_until,
+    read_room_tile_type,
     require_room,
     select_weapon,
     wait_ordinary_room,
@@ -29,11 +30,23 @@ def play_tube_direct(session: ControllerSession) -> SuperMetroidState:
     require_room(session, ROOM_TUBE, label)
     if session.state.power_bombs < 1:
         raise RuntimeError(f"{label}: need one Power Bomb")
-    select_weapon(session, 3)
+
+    # Select Power Bombs while running right to the glass ledge (x>=171) so
+    # entry with any HUD selection preserves the momentum needed for x=186.
+    sel_prev = False
+    for _ in range(90):
+        st = session.state
+        if st.samus_x >= 171 and st.selected_item == 3:
+            break
+        need_sel = st.selected_item != 3 and not sel_prev
+        sel_prev = need_sel
+        btns = ("RIGHT", "B", "SELECT") if need_sel else (("RIGHT", "B") if st.samus_x < 171 else ())
+        hold(session, 1, *btns, reason=f"{label}_run")
+    else:
+        select_weapon(session, 3)
 
     # Lay the bomb over the right-hand ledge so Samus can land after the
     # glass breaks. Jump into the glass while the power bomb is active.
-    hold(session, 30, "RIGHT", "B", reason=f"{label}_run")
     hold(session, 2, "DOWN", reason=f"{label}_crouch")
     hold(session, 5, reason=f"{label}_release_down")
     hold(session, 2, "DOWN", reason=f"{label}_morph")
@@ -50,6 +63,11 @@ def play_tube_direct(session: ControllerSession) -> SuperMetroidState:
         reason=f"{label}_glass_break",
     )
     hold(session, 60, reason=f"{label}_land")
+    for _ in range(40):
+        sx = session.state.samus_x
+        if 184 <= sx <= 188:
+            break
+        hold(session, 1, "LEFT" if sx > 188 else "RIGHT", reason=f"{label}_align_ledge")
 
     # Climb from the right platform through the two left ledges to the
     # platform directly under the ceiling door.
@@ -246,6 +264,18 @@ def play_botwoon_hallway_direct(session: ControllerSession) -> SuperMetroidState
         hold(session, 1, *names, reason=f"{label}_first_corridor")
     else:
         raise TimeoutError(f"{label}: missed the speed runway: {session.state}")
+    # Ensure all three c36 shot blocks (especially r13 under Wave+Spazer) are clear before braking.
+    for f in range(36):
+        if (
+            read_room_tile_type(session.env, 11, 36) == 0
+            and read_room_tile_type(session.env, 12, 36) == 0
+            and read_room_tile_type(session.env, 13, 36) == 0
+        ):
+            break
+        btns = ("DOWN", "X") if (read_room_tile_type(session.env, 13, 36) != 0 and f % 4 == 0) else (("DOWN",) if read_room_tile_type(session.env, 13, 36) != 0 else (("X",) if f % 4 == 0 else ()))
+        hold(session, 1, *btns, reason=f"{label}_clear_c36")
+    if session.state.pose in (39, 40):
+        hold(session, 2, "UP", reason=f"{label}_uncrouch")
     hold(session, 12, reason=f"{label}_brake")
     for names in short_charge_plan(stutter=True):
         hold(session, 1, *names, reason=f"{label}_short_charge")

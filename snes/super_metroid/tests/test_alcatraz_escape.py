@@ -165,6 +165,36 @@ def test_play_rejects_wrong_entry_seat() -> None:
         play_alcatraz_escape(session)
 
 
+def test_terminator_walljump_requires_bombs_and_parlor() -> None:
+    from super_metroid.routes.kpdr.crateria.alcatraz_escape import (
+        play_parlor_walljump_to_terminator,
+    )
+
+    for state in (_state(collected_items=0x0004, equipped_items=0x0004), _state(room_id=0x9879)):
+        session = _Session(state)
+        with pytest.raises(RuntimeError, match="needs Parlor with Morph\\+Bombs"):
+            play_parlor_walljump_to_terminator(session)
+        assert not session.actions
+
+
+def test_seat_walk_returns_from_either_side(monkeypatch: pytest.MonkeyPatch) -> None:
+    from super_metroid.routes.kpdr.crateria import alcatraz_escape as alcatraz
+
+    for start_x in (975, 966):
+        session = _Session(_state(samus_x=start_x))
+
+        def _hold(sess: Any, frames: int, *buttons: str, reason: str = "") -> Any:
+            if reason == "alcatraz_seat_step":
+                sess.state = replace(sess.state, samus_x=sess.state.samus_x - 1)
+            elif reason == "alcatraz_seat_back":
+                sess.state = replace(sess.state, samus_x=sess.state.samus_x + 6)
+            return sess.state
+
+        monkeypatch.setattr(alcatraz, "hold", _hold)
+        alcatraz._walk_to_seat(session)
+        assert (session.state.samus_x, session.state.samus_y, session.state.pose) == (968, 651, 2)
+
+
 def test_instant_morph_is_single_down_while_holding_jump(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:

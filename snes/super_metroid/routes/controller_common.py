@@ -21,7 +21,11 @@ from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 
 from super_metroid.policy import StateRequirement
-from super_metroid.ram import SuperMetroidState
+from super_metroid.ram import (
+    GameplayPhase,
+    SuperMetroidState,
+    read_bank7e_wram,
+)
 from super_metroid.routes.runtime import ControllerSession, hold
 
 # Private aliases kept for segment modules that historically imported them.
@@ -34,6 +38,97 @@ MORPH_POSES = frozenset({29, 30, 31, 32, 49, 50, 65, 66})
 
 # Wall-latch pose (ready to wall-jump). Shared across Bubble, Alcatraz, Spazer.
 POSE_WALL_LATCH = 132
+POSE_ELEVATOR = 155
+CROUCH_POSES = frozenset({39, 40})
+ITEM_SCREW_ATTACK = 0x0008
+ITEM_SPACE_JUMP = 0x0200
+ITEM_SPEED_BOOSTER = 0x2000
+_RUNNING = 1
+_SPIN_JUMP = 3
+_FACING_RIGHT = 8
+_RISING = 1
+_FALLING = 2
+
+
+def signed_vertical_velocity(state: SuperMetroidState) -> int:
+    """Return signed vertical pixel speed (<0 rising, >0 falling, 0 grounded)."""
+    vy = state.velocity_y if state.velocity_y < 0x8000 else state.velocity_y - 0x10000
+    if state.vertical_direction == 1:
+        return -abs(vy)
+    if state.vertical_direction == 2:
+        return abs(vy)
+    return 0
+
+
+def fast_select_weapon(
+    session: ControllerSession,
+    target: int,
+    *,
+    label: str = "sel",
+    max_cycles: int = 12,
+) -> None:
+    """Select ``target`` weapon using fast Y item-cancel before SELECT cycling."""
+    if session.state.selected_item == target:
+        return
+    if target == 0:
+        hold(session, 1, "Y", reason=f"{label}_y")
+        hold(session, 1, reason=f"{label}_ys")
+        if session.state.selected_item == 0:
+            return
+    elif session.state.selected_item > target:
+        hold(session, 1, "Y", reason=f"{label}_rst")
+        hold(session, 1, reason=f"{label}_rsts")
+    for _ in range(max_cycles):
+        if session.state.selected_item == target:
+            return
+        hold(session, 1, "SELECT", reason=f"{label}_sel")
+        hold(session, 1, reason=f"{label}_sels")
+    if session.state.selected_item != target:
+        raise RuntimeError(
+            f"{label}: could not select weapon {target}, still {session.state.selected_item}"
+        )
+
+
+def morph_pose_confirmed(
+    session: ControllerSession,
+    *,
+    label: str = "morph",
+    attempts: int = 8,
+) -> SuperMetroidState:
+    """Double-tap DOWN with short polling until pose confirms morph ball."""
+    for _ in range(attempts):
+        if is_morph(session.state.pose):
+            return session.state
+        hold(session, 2, "DOWN", reason=f"{label}_m1")
+        hold(session, 2, reason=f"{label}_mr")
+        hold(session, 3, "DOWN", reason=f"{label}_m2")
+        for _ in range(10):
+            if is_morph(session.state.pose):
+                return session.state
+            hold(session, 1, reason=f"{label}_mw")
+    st = session.state
+    raise TimeoutError(
+        f"{label}: failed to morph (pose={st.pose}, xy=({st.samus_x},{st.samus_y}))"
+    )
+
+
+def stand_fully(
+    session: ControllerSession,
+    *,
+    label: str = "stand",
+    attempts: int = 16,
+) -> SuperMetroidState:
+    """Press UP until Samus leaves both morph poses and crouch poses (39/40)."""
+    for _ in range(attempts):
+        st = session.state
+        if not is_morph(st.pose) and st.pose not in CROUCH_POSES:
+            return st
+        hold(session, 2, "UP", reason=f"{label}_up")
+        hold(session, 2, reason=f"{label}_gap")
+    st = session.state
+    raise TimeoutError(
+        f"{label}: failed to unmorph/stand (pose={st.pose}, xy=({st.samus_x},{st.samus_y}))"
+    )
 
 
 @dataclass(frozen=True)
@@ -521,10 +616,316 @@ def traverse_door(
     )
 
 
+def read_room_tile_type(env: object, row: int, col: int) -> int:
+    """Read Bank $7F tile type nibble (0=air, 0x8=solid, 0xC=special, 0xF=bomb)."""
+    wram = read_bank7e_wram(env)
+    ram = env.get_ram()  # type: ignore[attr-defined]
+    width = int(ram[0x07A5]) | (int(ram[0x07A6]) << 8)
+    if width <= 0 or row < 0 or col < 0 or col >= width:
+        return -1
+    b7f = wram[0x10000:]
+    off = 2 + 2 * (row * width + col)
+    if off + 1 >= len(b7f):
+        return -1
+    return ((int(b7f[off]) | (int(b7f[off + 1]) << 8)) >> 12) & 0xF
+
+
+def ensure_beam_ready(session: ControllerSession, *, label: str) -> SuperMetroidState:
+    """Cancel any selected sub-weapon to beam and stand up from morph/crouch."""
+    if session.state.selected_item != 0:
+        fast_select_weapon(session, 0, label=f"{label}_beam")
+    if is_morph(session.state.pose) or session.state.pose in CROUCH_POSES:
+        stand_fully(session, label=f"{label}_stand")
+    return session.state
+
+
+def check_alive_and_room(
+    session: ControllerSession, allowed_rooms: Sequence[int] | frozenset[int], *, label: str
+) -> SuperMetroidState:
+    """Guard against death or unexpected room transitions mid-controller."""
+    st = session.state
+    if st.health <= 0 or st.phase is GameplayPhase.DEATH_OR_GAME_OVER:
+        raise RuntimeError(f"{label}: Samus died at ({st.samus_x},{st.samus_y})")
+    if st.room_id not in allowed_rooms:
+        allowed_hex = ",".join(f"0x{r:04X}" for r in allowed_rooms)
+        raise RuntimeError(f"{label}: unexpected room 0x{st.room_id:04X} (allowed {allowed_hex}) at ({st.samus_x},{st.samus_y})")
+    return st
+
+
+def moonwalk_steer(
+    state: SuperMetroidState, target_x: int, *, tol: int = 4, dash: bool = True
+) -> tuple[str, ...]:
+    """Return moonwalk-safe horizontal movement buttons toward ``target_x``."""
+    dx = target_x - state.samus_x
+    if abs(dx) <= tol:
+        return ()
+    want_right = dx > 0
+    direction = "RIGHT" if want_right else "LEFT"
+    if state.vertical_direction == 0 and (
+        (want_right and not state.facing_right) or ((not want_right) and not state.facing_left)
+    ):
+        return (direction,)
+    return (direction, "B") if dash else (direction,)
+
+
+def space_jump_want_a(state: SuperMetroidState, jump_held: bool, *, fall_speed: int = 2) -> bool:
+    """Compute Space Jump A-button cadence from live movement type and vy."""
+    if state.movement_type == _SPIN_JUMP:
+        return state.vertical_direction == _RISING or (
+            state.vertical_direction == _FALLING and state.velocity_y >= fall_speed and not jump_held
+        )
+    return state.vertical_direction == 0 and not jump_held
+
+
+def fly_gates(
+    session: ControllerSession,
+    gates: Sequence[tuple[int, int | None]],
+    *,
+    label: str,
+    fall_speed: int = 2,
+    timeout: int = 600,
+    x_tol: int = 8,
+    allowed_rooms: Sequence[int] | None = None,
+    stop_when: Callable[[SuperMetroidState], bool] | None = None,
+) -> SuperMetroidState:
+    """Pass ``(x, y)`` gates in order using moonwalk-safe runs and Space Jumps."""
+    if not (session.state.equipped_items & ITEM_SPACE_JUMP):
+        raise RuntimeError(f"{label}: Space Jump is required")
+    jump_held = False
+    for gate_x, gate_y in gates:
+        prev_x, wall_stall = -1, 0
+        for _ in range(timeout):
+            state = check_alive_and_room(session, allowed_rooms, label=label) if allowed_rooms is not None else session.state
+            if state.health <= 0 or state.phase is GameplayPhase.DEATH_OR_GAME_OVER:
+                raise RuntimeError(f"{label}: Samus died at ({state.samus_x},{state.samus_y})")
+            if stop_when is not None and stop_when(state):
+                return state
+            dx = gate_x - state.samus_x
+            climbing = gate_y is not None and state.samus_y > gate_y
+            if not climbing and abs(dx) <= x_tol:
+                break
+            wall_stall = wall_stall + 1 if (state.vertical_direction == 0 and state.samus_x == prev_x) else 0
+            prev_x = state.samus_x
+            steer: tuple[str, ...] = ("RIGHT",) if dx > x_tol else ("LEFT",) if dx < -x_tol else ()
+            if gate_y is None:
+                if state.movement_type == 21 or wall_stall >= 8:
+                    hold(session, 1, *steer, "A", reason=f"{label}_step")
+                    wall_stall = 0
+                else:
+                    hold(session, 1, *moonwalk_steer(state, gate_x, tol=x_tol, dash=True), reason=label)
+                jump_held = False
+                continue
+            if state.samus_y > gate_y:
+                jump = space_jump_want_a(state, jump_held, fall_speed=fall_speed)
+            elif state.samus_y > gate_y - 12:
+                jump = (
+                    state.movement_type == _SPIN_JUMP
+                    and state.vertical_direction == _FALLING
+                    and state.velocity_y >= fall_speed
+                    and not jump_held
+                ) or (state.vertical_direction == 0 and not jump_held)
+            else:
+                jump = False
+            if state.vertical_direction == 0 and (state.movement_type == 21 or wall_stall >= 10):
+                away = "LEFT" if state.facing == _FACING_RIGHT else "RIGHT"
+                hold(session, 2, away, reason=f"{label}_unpin_turn")
+                hold(session, 4, away, "B", reason=f"{label}_unpin_back")
+                hold(session, 4, away, "B", "A", reason=f"{label}_unpin_spin")
+                wall_stall, jump_held = 0, True
+                continue
+            if jump and state.vertical_direction == 0 and not steer:
+                steer = ("RIGHT",) if state.facing == _FACING_RIGHT else ("LEFT",)
+            if jump and state.vertical_direction == 0 and (steer == ("RIGHT",)) != (state.facing == _FACING_RIGHT):
+                hold(session, 1, *steer, reason=f"{label}_turn")
+                jump_held = False
+                continue
+            if jump and state.vertical_direction == 0 and state.movement_type != _RUNNING:
+                hold(session, 1, *steer, "B", reason=f"{label}_runup")
+                jump_held = False
+                continue
+            keys = (*steer, "B") if steer else ()
+            hold(session, 1, *keys, *(("A",) if jump else ()), reason=label)
+            jump_held = jump
+        else:
+            raise TimeoutError(f"{label}: missed gate ({gate_x},{gate_y}): {session.state}")
+    return session.state
+
+
+def beam_door_exit(
+    session: ControllerSession,
+    target_room: int,
+    direction: str,
+    *,
+    label: str,
+    shoot_y: tuple[int, int] | None = None,
+    keep_y: int | None = None,
+    hop: bool = False,
+    timeout: int = 220,
+    settle_frames: int = 320,
+    shoot_every: int = 6,
+    allowed_rooms: Sequence[int] | None = None,
+) -> SuperMetroidState:
+    """Moonwalk-safe beam-shot horizontal exit into settled ``target_room``."""
+    want_right = direction == "RIGHT"
+    away = "LEFT" if want_right else "RIGHT"
+    jump_held, shot_fired = False, False
+    for frame in range(timeout):
+        st = session.state
+        if st.health <= 0 or st.phase is GameplayPhase.DEATH_OR_GAME_OVER:
+            raise RuntimeError(f"{label}: Samus died before 0x{target_room:04X}")
+        if st.room_id == target_room or st.game_state != 8 or st.door_transition:
+            return wait_ordinary_room(session, target_room, settle_frames=settle_frames, label=label)
+        if allowed_rooms is not None and st.room_id not in allowed_rooms:
+            raise RuntimeError(f"{label}: unexpected room 0x{st.room_id:04X} before 0x{target_room:04X}")
+        if is_morph(st.pose) or st.pose in CROUCH_POSES:
+            stand_fully(session, label=f"{label}_stand")
+            jump_held = False
+            continue
+        if st.vertical_direction == 0 and ((want_right and not st.facing_right) or ((not want_right) and not st.facing_left)):
+            hold(session, 1, direction, reason=f"{label}_turn")
+            jump_held = False
+            continue
+        in_y = shoot_y is None or (shoot_y[0] <= st.samus_y <= shoot_y[1])
+        if keep_y is not None:
+            if st.vertical_direction == 0 and st.movement_type == 21 and st.samus_y > keep_y + 12:
+                hold(session, 2, away, reason=f"{label}_unpin_t")
+                hold(session, 4, away, "B", reason=f"{label}_unpin_b")
+                hold(session, 4, away, "B", "A", reason=f"{label}_unpin_j")
+                jump_held = True
+                continue
+            if in_y and (not shot_fired or (st.vertical_direction == 0 and frame % 16 == 0)):
+                hold(session, 1, direction, "X", reason=f"{label}_cap")
+                shot_fired, jump_held = True, False
+                continue
+            jump = space_jump_want_a(st, jump_held, fall_speed=1) if st.samus_y > keep_y else False
+            if jump and st.vertical_direction == 0 and st.movement_type != _RUNNING:
+                hold(session, 1, direction, "B", reason=f"{label}_runup")
+                jump_held = False
+                continue
+            hold(session, 1, direction, "B", *(("A",) if jump else ()), reason=label)
+            jump_held = jump
+            continue
+        shoot = in_y and (frame % shoot_every == 0)
+        jump = hop and frame >= 2 and (st.vertical_direction == _RISING or (st.vertical_direction == 0 and not jump_held))
+        hold(session, 1, direction, "B", *(("X",) if shoot else ()), *(("A",) if jump else ()), reason=label)
+        jump_held = jump
+    raise TimeoutError(f"{label}: missed door to 0x{target_room:04X} at ({session.state.samus_x},{session.state.samus_y})")
+
+
+def run_corridor_to_door(
+    session: ControllerSession,
+    from_room: int,
+    target_room: int,
+    direction: str,
+    *,
+    label: str,
+    door_x: int | None = None,
+    shoot_range: int = 180,
+    hop: bool = False,
+    timeout: int = 360,
+    settle_frames: int = 320,
+    shoot_every: int = 7,
+) -> SuperMetroidState:
+    """Sprint moonwalk-safely across a flat corridor, open blue cap, and settle."""
+    require_room(session, from_room, label)
+    ensure_beam_ready(session, label=label)
+    want_right, jump_held = direction == "RIGHT", False
+    for frame in range(timeout):
+        st = check_alive_and_room(session, (from_room, target_room), label=label)
+        if st.room_id == target_room or st.game_state != 8 or st.door_transition:
+            return wait_ordinary_room(session, target_room, settle_frames=settle_frames, label=label)
+        if st.vertical_direction == 0 and ((want_right and not st.facing_right) or ((not want_right) and not st.facing_left)):
+            hold(session, 1, direction, reason=f"{label}_turn")
+            jump_held = False
+            continue
+        near_door = door_x is None or abs(st.samus_x - door_x) <= shoot_range
+        shoot = near_door and (frame % shoot_every == 0)
+        jump = hop and near_door and (st.vertical_direction == _RISING or (st.vertical_direction == 0 and not jump_held))
+        hold(session, 1, direction, "B", *(("X",) if shoot else ()), *(("A",) if jump else ()), reason=label)
+        jump_held = jump
+    raise TimeoutError(f"{label}: timed out before 0x{target_room:04X} at ({session.state.samus_x},{session.state.samus_y})")
+
+
+def wait_elevator_arrival(session: ControllerSession, room_id: int, *, label: str, timeout: int = 420) -> SuperMetroidState:
+    """Wait until an arriving elevator stops moving and returns control."""
+    require_room(session, room_id, label)
+    stable, last_y = 0, -1
+    for _ in range(timeout):
+        st = session.state
+        if st.health <= 0 or st.phase is GameplayPhase.DEATH_OR_GAME_OVER:
+            raise RuntimeError(f"{label}: Samus died on elevator")
+        if st.game_state == 8 and st.pose != POSE_ELEVATOR:
+            return st
+        if st.game_state == 8 and st.samus_y < 60000 and st.samus_y == last_y and st.velocity_y == 0:
+            stable += 1
+            if stable >= 6:
+                return st
+        else:
+            stable, last_y = 0, st.samus_y
+        hold(session, 1, reason=f"{label}_elev_wait")
+    raise TimeoutError(f"{label}: elevator did not settle in 0x{room_id:04X}: {session.state}")
+
+
+def board_elevator(
+    session: ControllerSession,
+    target_room: int,
+    *,
+    pad_x: int = 128,
+    direction: str = "UP",
+    label: str,
+    timeout: int = 520,
+    settle_frames: int = 360,
+) -> SuperMetroidState:
+    """Center moonwalk-safely on an elevator pad, pulse ``direction`` (UP/DOWN), and settle."""
+    from_room = session.state.room_id
+    for frame in range(timeout):
+        st = check_alive_and_room(session, (from_room, target_room), label=label)
+        if st.room_id == target_room or st.game_state != 8 or st.door_transition:
+            return wait_ordinary_room(session, target_room, settle_frames=settle_frames, label=label)
+        if st.pose == POSE_ELEVATOR:
+            hold(session, 1, reason=f"{label}_ride")
+            continue
+        if is_morph(st.pose) or st.pose in CROUCH_POSES:
+            stand_fully(session, label=f"{label}_stand")
+            continue
+        dx = pad_x - st.samus_x
+        if abs(dx) > 2:
+            hold(session, 1, *moonwalk_steer(st, pad_x, tol=2, dash=abs(dx) > 16), reason=f"{label}_center")
+        elif st.vertical_direction == 0:
+            hold(session, 1, *((direction,) if frame % 4 < 2 else ()), reason=f"{label}_trigger")
+        else:
+            hold(session, 1, reason=f"{label}_land")
+    raise TimeoutError(f"{label}: elevator failed to reach 0x{target_room:04X}: {session.state}")
+
+
+def place_power_bomb(session: ControllerSession, *, label: str, cancel_beam: bool = True) -> SuperMetroidState:
+    """Morph, select PB, lay 1 verified Power Bomb, and optionally cancel to beam."""
+    morph_pose_confirmed(session, label=f"{label}_morph")
+    if session.state.power_bombs < 1:
+        raise RuntimeError(f"{label}: PB=0 before placement")
+    fast_select_weapon(session, 3, label=f"{label}_sel_pb")
+    pb_before = session.state.power_bombs
+    for _ in range(4):
+        hold(session, 2, "X", reason=f"{label}_lay_pb")
+        hold(session, 2, reason=f"{label}_lay_pb_s")
+        if session.state.power_bombs < pb_before:
+            break
+    else:
+        raise RuntimeError(f"{label}: PB did not decrement ({pb_before}) at ({session.state.samus_x},{session.state.samus_y})")
+    if cancel_beam:
+        fast_select_weapon(session, 0, label=f"{label}_pb_cancel")
+    return session.state
+
+
 __all__ = [
+    "CROUCH_POSES",
     "DEFAULT_MORPH_POLICY",
+    "ITEM_SCREW_ATTACK",
+    "ITEM_SPACE_JUMP",
+    "ITEM_SPEED_BOOSTER",
     "MORPH_POSES",
     "MorphPolicy",
+    "POSE_ELEVATOR",
     "POSE_WALL_LATCH",
     "WallJumpTiming",
     "_hold",
@@ -532,22 +933,37 @@ __all__ = [
     "_select_weapon",
     "_unmorph",
     "_wait_ordinary_room",
+    "beam_door_exit",
+    "board_elevator",
+    "check_alive_and_room",
     "collect_item_mask",
     "consecutive_walljumps",
+    "ensure_beam_ready",
     "ensure_morph",
+    "fast_select_weapon",
+    "fly_gates",
     "hold",
     "hold_until",
     "is_morph",
     "is_wall_latch",
+    "moonwalk_steer",
+    "morph_pose_confirmed",
+    "place_power_bomb",
     "play_run_shoot_exit",
+    "read_room_tile_type",
     "require_room",
     "require_state",
+    "run_corridor_to_door",
     "settle_hold",
     "select_weapon",
     "short_hop",
+    "signed_vertical_velocity",
+    "space_jump_want_a",
+    "stand_fully",
     "traverse_door",
     "unmorph",
     "vertical_hop",
+    "wait_elevator_arrival",
     "wait_ordinary_room",
     "wait_requirement",
     "wait_until",

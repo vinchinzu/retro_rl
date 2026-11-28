@@ -12,14 +12,15 @@ from collections.abc import Sequence
 import numpy as np
 
 from retro_harness.actions import buttons, idle_action
+from super_metroid.door_kinematics import DoorExitTrace
 from super_metroid.paths import POLICY_DIR
 from super_metroid.progression.types import (
     DoorEdge,
     ProgressCondition,
     ProgressionMilestone,
 )
-from super_metroid.ram import MORPH_BALL_MASK
-from super_metroid.routes.controller_common import hold_until
+from super_metroid.ram import MORPH_BALL_MASK, SuperMetroidState
+from super_metroid.routes.controller_common import hold_until, require_room
 from super_metroid.routes.kpdr.ceres import (
     _CERES_ARM_PUMP_PERIOD,
     _arm_pump_dash_spans,
@@ -40,6 +41,7 @@ from super_metroid.routes.kpdr.room_ids import (
     ROOM_BLUE_BRINSTAR_ELEVATOR,
     ROOM_CLIMB,
     ROOM_CONSTRUCTION,
+    ROOM_FLYWAY,
     ROOM_LANDING_SITE,
     ROOM_MORPH,
     ROOM_PARLOR,
@@ -47,6 +49,11 @@ from super_metroid.routes.kpdr.room_ids import (
 )
 from super_metroid.routes.kpdr.spine import SpineHop
 from super_metroid.routes.runtime import Action, ActionSpan, ControllerSession, RouteSession, Split, hold
+from super_metroid.routes.skills.door_exit import (
+    HorizontalDoorExitConfig,
+    ShortHopRule,
+    dash_exit_horizontal,
+)
 
 __all__ = [
     "MORPH_SPINE",
@@ -54,6 +61,8 @@ __all__ = [
     "MORPH_MILESTONES",
     "play_morph_hops",
     "play_ship_to_morph",
+    "play_landing_to_parlor_fast",
+    "play_flyway_to_parlor_fast",
     "morph_route_hops",
     "continuous_edges_from_morph_spine",
     "validate_morph_spine",
@@ -125,6 +134,72 @@ def play_landing_to_parlor(session: RouteSession) -> None:
         target_room=ROOM_PARLOR,
         landing_door_adapter=True,
     )
+
+
+def play_landing_to_parlor_fast(
+    session: ControllerSession,
+    *,
+    trace_out: list[DoorExitTrace] | None = None,
+) -> SuperMetroidState:
+    """State-driven Landing Site (0x91F8 -> 0x92FD) west dash with diagonal pre-open shot.
+
+    Waits out the ship-landing cutscene (``pose==0``) while preloading ``LEFT+B``,
+    fires a single angle-up (``R+X``) shot from the lower hill so the west blue
+    cap opens in flight without wall-bonk, and carries full run speed into Parlor.
+    Works from both power-on Zebes arrival and natural ``landing_v1`` corpus states.
+    """
+    label = "landing_to_parlor_fast"
+    require_room(session, ROOM_LANDING_SITE, label)
+    cfg = HorizontalDoorExitConfig(
+        direction="LEFT",
+        shoot_x_range=(20, 215),
+        shoot_y_range=(1135, 1220),
+        shoot_aim="R",
+        shoot_every=0,
+        arm_pump=False,
+        carry_momentum=True,
+        wait_cutscene_pose0=True,
+        preload_cutscene_input=True,
+        timeout=1100,
+        allowed_rooms=(ROOM_LANDING_SITE, ROOM_PARLOR),
+    )
+    return dash_exit_horizontal(session, ROOM_PARLOR, cfg, label=label, trace_out=trace_out)
+
+
+def play_flyway_to_parlor_fast(
+    session: ControllerSession,
+    *,
+    trace_out: list[DoorExitTrace] | None = None,
+) -> SuperMetroidState:
+    """State-driven Flyway (0x9879 -> 0x92FD) west dash with angle-up cap shot and short-hop.
+
+    Arm-pumps west across the lower trough, fires one angle-up (``R+X``) shot to
+    pre-open the elevated west blue hatch before jumping, short-hops the west step
+    with early ``A`` release (``release_y=122``), and carries momentum into Parlor.
+    """
+    label = "flyway_to_parlor_fast"
+    require_room(session, ROOM_FLYWAY, label)
+    cfg = HorizontalDoorExitConfig(
+        direction="LEFT",
+        hop_rules=(
+            ShortHopRule(
+                (100, 140),
+                min_y=152,
+                release_y=122,
+                max_hold_frames=16,
+                label="west_step",
+            ),
+        ),
+        shoot_x_range=(20, 200),
+        shoot_y_range=(110, 195),
+        shoot_aim="R",
+        shoot_every=0,
+        arm_pump=True,
+        carry_momentum=True,
+        timeout=360,
+        allowed_rooms=(ROOM_FLYWAY, ROOM_PARLOR),
+    )
+    return dash_exit_horizontal(session, ROOM_PARLOR, cfg, label=label, trace_out=trace_out)
 
 
 def play_parlor_to_climb(session: RouteSession) -> None:

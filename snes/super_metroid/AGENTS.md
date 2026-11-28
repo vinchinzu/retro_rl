@@ -46,7 +46,20 @@ uv run python snes/super_metroid/scripts/record/continuous.py --to phantoon --no
 uv run python -m super_metroid.splice benchmark
 uv run python -m super_metroid.splice policy list
 uv run python -m super_metroid.splice policy ab <policy> <rule_id>
+
+# Mainline (V10): build from power-on; audit + MP4 in one run
+uv run python -m super_metroid.splice policy build \
+  snes/super_metroid/policies/route_profiles/v10_mainline.json \
+  --source-stem snes/super_metroid/recordings/speed_benchmarks/v9_ridley_to_credits_sol/v9_ridley_credits_clean \
+  --stem snes/super_metroid/recordings/speed_benchmarks/v10_mainline/NEW_clean --no-checkpoint-seed
+uv run python snes/super_metroid/scripts/tools/audit_master_tape.py \
+  --stem speed_benchmarks/v10_mainline/NEW_clean --video OUT.mp4
 ```
+
+The route is one file of legs and executors ([ADR 0010](docs/adr/0010-route-of-legs-compiled-to-a-tape.md)).
+A new movement leg starts as a beam leg (`routes/skills/beam.py`: guide line
+from a human/TAS/older trace, goal box, chord set) before any hand-tuned
+constants. `splice policy flatten` recovers the executors behind any stem.
 
 Prepend `QT_QPA_PLATFORM=offscreen SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy`
 to anything headless.
@@ -101,5 +114,11 @@ to anything headless.
 - The board's `live` segment rows point at the wrong tape slice. Rebuild
   the board before trusting those 28 rows.
 - `bd` (beads) is gone from this clone. Open work lives in `docs/plan.md`.
+- Beam searches use a `spawn` pool, which re-imports the main module in every
+  worker. A probe script that runs a beam (directly or via a skill) without
+  `if __name__ == "__main__":` respawns itself until the box hits load 100.
+- `policy flatten` only recovers rows whose executor ran in that build.
+  Re-running the skill behind a `saved+idle` row changes the state downstream
+  (it broke the no-Spazer pit hops at r48 on the first try).
 - Soft max ~1000 LOC per file: merge into the owner or delete. Where
   files go: `docs/ARCHITECTURE.md`.

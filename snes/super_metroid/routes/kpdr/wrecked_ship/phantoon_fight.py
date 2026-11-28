@@ -9,6 +9,8 @@ Not continuous evidence until composed on ``--to phantoon``.
 
 from __future__ import annotations
 
+from types import SimpleNamespace
+
 from super_metroid.ram import SuperMetroidState, read_bank7e_wram
 from super_metroid.routes.controller_common import require_room
 from super_metroid.routes.kpdr.room_ids import ROOM_PHANTOON
@@ -25,6 +27,7 @@ __all__ = [
     "phantoon_boss_bit_set",
     "play_phantoon_clean_fight_and_exit",
     "play_phantoon_room_fight",
+    "play_phantoon_search_fight_and_exit",
     "require_phantoon_defeated",
 ]
 
@@ -79,6 +82,26 @@ def play_phantoon_room_fight(session: ControllerSession) -> SuperMetroidState:
             f"{session.state}"
         )
     return session.state
+
+
+def play_phantoon_search_fight_and_exit(session: ControllerSession):
+    """Planned Phantoon kill + loot sweep + left-door exit to ``0xCC6F``.
+
+    :func:`super_metroid.combat.phantoon.play_phantoon_search_fight` plans the
+    kill from the live snapshot in worker emulators. The returned ``fight``
+    namespace reports those worker restores to the splice recorder; the live
+    session only steps buttons.
+    """
+    from super_metroid.combat.phantoon import play_phantoon_search_fight
+    from super_metroid.routes.kpdr.wrecked_ship.phantoon_leave import (
+        play_phantoon_loot_exit,
+    )
+
+    require_room(session, ROOM_PHANTOON, "phantoon_search_fight_and_exit")
+    result, restores = play_phantoon_search_fight(session)
+    state = play_phantoon_loot_exit(session)
+    return SimpleNamespace(
+        state=state, result=result, fight=SimpleNamespace(rollout_restores=restores))
 
 
 def play_phantoon_clean_fight_and_exit(

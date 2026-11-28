@@ -229,6 +229,17 @@ def _build_parser() -> argparse.ArgumentParser:
     pol_ab.add_argument("--save-npz", type=Path, help="Optional path to save candidate actions NPZ")
     pol_ab.add_argument("--json", action="store_true")
 
+    pol_flat = pol_sub.add_parser(
+        "flatten",
+        help="Write one self-contained profile: BASE's rules plus the rules that built STEM's later rows",
+    )
+    pol_flat.add_argument("stem", type=Path, help="Built _clean stem whose ledger names the rules to recover")
+    pol_flat.add_argument("--base", help="Profile whose rules win; flattened rules fill the rows it does not cover")
+    pol_flat.add_argument("--from-row", type=int, default=0, help="Recover only rules starting at or after this row")
+    pol_flat.add_argument("--policy-id", required=True)
+    pol_flat.add_argument("--description", default="")
+    pol_flat.add_argument("--out", type=Path, required=True)
+
     pol_build = pol_sub.add_parser("build", help="Materialize and prove a full power-on run from a route policy")
     pol_build.add_argument("policy", help="Policy ID or JSON path")
     pol_build.add_argument("--source-stem", type=Path, help="Tape supplying untouched rows (defaults to Grapple Skip with --only, otherwise the original chain)")
@@ -590,6 +601,29 @@ def _run_policy(args: argparse.Namespace) -> int:
             enable=args.enable, disable=args.disable, use_tape=args.use_tape,
         )
         print(json.dumps(pol.to_dict(), indent=2))
+        return 0
+    if args.policy_cmd == "flatten":
+        from super_metroid.splice.route_policy import RoutePolicy, flatten_lineage
+
+        recovered, problems = flatten_lineage(args.stem, from_row=args.from_row)
+        base = load_policy(args.base) if args.base else None
+        kept = list(base.rules) if base else []
+        covered = [(r.start_row, r.end_row) for r in kept if r.is_active()]
+        added = [
+            r for r in recovered
+            if not any(lo <= r.end_row and r.start_row <= hi for lo, hi in covered)
+        ]
+        flat = RoutePolicy(
+            policy_id=args.policy_id,
+            description=args.description or f"Flattened from {args.stem.name}" + (f" over {base.policy_id}" if base else ""),
+            route_variant=base.route_variant if base else "early_ice",
+            rules=tuple(sorted(kept + added, key=lambda r: (r.start_row, r.rule_id))),
+        )
+        flat.active_rules()  # raises on overlapping rows
+        args.out.write_text(json.dumps(flat.to_dict(), indent=2) + "\n")
+        print(f"{args.out}: {len(kept)} base rules + {len(added)} recovered from {args.stem.name}")
+        for msg in problems:
+            print(f"  unresolved: {msg}")
         return 0
     if args.policy_cmd == "ab":
         pol = load_policy(args.policy)

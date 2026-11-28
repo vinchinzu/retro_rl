@@ -700,20 +700,25 @@ def _charge_beam_fallback_step(session: ControllerSession, tick: int, *, hold_ki
 
 
 def _clear_intro_turrets(session: ControllerSession, *, break_br: bool, min_missiles_keep: int) -> None:
-    env = session.env
+    env, use_super_br = session.env, False
     if session.state.super_missiles > 0:
         _select_item(session, WEAPON_SUPERS)
         while session.state.samus_x > 395: hold(session, 1, "LEFT", reason="draygon_intro_tr")
         while session.state.samus_y < 246: hold(session, 1, "RIGHT", reason="draygon_intro_tr")
         hold(session, 1, "RIGHT", "X", reason="draygon_intro_tr")
+        if session.state.super_missiles > 0:
+            use_super_br = True
+            while session.state.samus_y < 342: hold(session, 1, "RIGHT", reason="draygon_intro_br_super")
+            hold(session, 1, "RIGHT", "X", reason="draygon_intro_br_super")
     else:
         while session.state.samus_x > 395: hold(session, 1, "LEFT", reason="draygon_intro_drop")
-    drift_x = 348 if break_br else 250
+    use_br_m = break_br and not use_super_br
+    drift_x = 348 if use_br_m else 250
     while session.state.samus_y < DRAYGON_FLOOR_Y:
-        btns = ("LEFT",) if (break_br and session.state.samus_x > drift_x) else (("LEFT", "B") if session.state.samus_x > drift_x else ())
+        btns = ("LEFT",) if (use_br_m and session.state.samus_x > drift_x) else (("LEFT", "B") if session.state.samus_x > drift_x else ())
         hold(session, 1, *btns, reason="draygon_intro_land")
     _select_item(session, 1)
-    if break_br:
+    if use_br_m:
         for _ in range(10):
             if not turrets_intact(env.get_ram())["BR"] or session.state.missiles == 0 or _u16(env.get_ram(), 0x0FA4) > 976: break
             for _ in range(90):
@@ -754,7 +759,7 @@ def _clear_intro_turrets(session: ControllerSession, *, break_br: bool, min_miss
             if session.state.vertical_direction == 0 and k > 5: break
         hold(session, 14, reason="draygon_intro_bl")
     _select_item(session, 0)
-    if not break_br:
+    if not break_br and turrets_intact(env.get_ram())["BR"]:
         while _u16(env.get_ram(), 0x0FA4) < 1260 and _u16(env.get_ram(), 0x0FA8) in INTRO_AI_FUNCS:
             if _turret_shot_near(env.get_ram(), session.state.samus_x, session.state.samus_y, dist=70) and session.state.vertical_direction == 0:
                 hold(session, 14, "A", reason="draygon_intro_wait")
@@ -865,13 +870,17 @@ def play_draygon_clean_fight_and_exit(
         if session.state.missiles < config.min_exit_missiles and bhp <= 2100:
             _charge_beam_fallback_step(session, tick, hold_kill=True)
             continue
-        if session.state.health <= config.low_hp_fallback:
+        if session.state.health <= (52 if bhp <= 2000 else config.low_hp_fallback):
             _charge_beam_fallback_step(session, tick, hold_kill=False)
             continue
         if phase in ("goop_l", "goop_r", "chase"):
             _unmorph_upright(session)
-            _pop_goop_step(session, tick, collect_drops=True)
-            continue
+            if phase in ("goop_l", "goop_r") and _count_goop_projs(ram) == 0 and abs(dx - sx) >= 130:
+                if not _do_short_charge(session, "RIGHT" if sx <= 240 else "LEFT"):
+                    continue
+            else:
+                _pop_goop_step(session, tick, collect_drops=True)
+                continue
         if phase in ("swoop_lr_desc", "swoop_rl_desc", "goop_leave"):
             if dy >= 285 and abs(dx - sx) < 160:
                 _morph_dodge_swoop(session)
@@ -889,11 +898,12 @@ def play_draygon_clean_fight_and_exit(
             if not (95 <= dy <= 345 and abs(dx - sx) >= 100 and _count_goop_projs(ram) == 0):
                 hold(session, 1, reason="draygon_asc_wait")
                 continue
-        if _count_goop_projs(ram) > 0:
-            _pop_goop_step(session, tick, collect_drops=True)
-            continue
-        if not _do_short_charge(session, choose_short_charge_direction(phase, sx)):
-            continue
+        if _u16(env.get_ram(), 0x0A68) == 0:
+            if _count_goop_projs(env.get_ram()) > 0:
+                _pop_goop_step(session, tick, collect_drops=True)
+                continue
+            if not _do_short_charge(session, choose_short_charge_direction(phase, sx)):
+                continue
         goop_tick = 0
         for _ in range(165):
             min_health = min(min_health, session.state.health)

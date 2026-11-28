@@ -21,9 +21,15 @@ HP 2500. Missile 100; Super 600 but enrages.
 
 from __future__ import annotations
 
+import multiprocessing
+import os
+from collections import Counter
 from dataclasses import dataclass
-from typing import Any
+from typing import Any, NamedTuple
 
+import numpy as np
+
+from retro_harness.actions import snes_action
 from super_metroid.combat.primitives import (
     ADDR_PROJ_ID,
     ADDR_PROJ_ILIST,
@@ -853,6 +859,317 @@ def play_phantoon_clean_fight(
     )
 
 
+# ---------------------------------------------------------------------------
+# Lookahead fight: parallel beam search over button macros (the ROM is the model)
+# ---------------------------------------------------------------------------
+# Observed with Charge+Wave+Ice+Spazer: a 300 charged shot into a fresh eye window
+# hid him at once, while smaller hits started the long swoop. The best traced cycle
+# dealt 1,300 (two 100s in the window, a Super landing as the swoop triggered, then
+# 500 in the swoop). Workers restore snapshots in their own emulators; the live
+# session only receives the winning buttons.
+
+ADDR_BODY_TIMER = 0x0FB0
+# Eye-slot variable: frames left before the next window (rolls 60 / 360 / 720).
+ADDR_FIG8_FRAMES_LEFT = 0x0FE8
+FUNC_FIG8_MOVE = 0xD5E7
+FUNC_FIG8_SETTLE = 0xD4A8
+INTRO_FUNCS: frozenset[int] = frozenset({0xD4A9, 0xD4EE, 0xD508, 0xD54A, 0xD596})
+_SEARCH_HOLDS = (
+    "", "X", "X LEFT", "X RIGHT", "X UP", "X A", "X A LEFT", "X A RIGHT", "X LEFT B",
+    "X RIGHT B", "X R", "X A UP", "UP", "A", "A UP", "R", "A R", "LEFT", "RIGHT",
+    "A LEFT", "A RIGHT", "LEFT B", "RIGHT B",
+)
+# (held buttons, button pressed on the second frame)
+_SEARCH_TAPS = (
+    ("", "X"), ("UP", "X"), ("R", "X"), ("A UP", "X"), ("A", "X"), ("A R", "X"),
+    ("", "SELECT"), ("", "Y"),
+)
+
+
+@dataclass(frozen=True)
+class PhantoonSearchConfig:
+    """Beam size and scoring weights for :func:`search_phantoon_fight`."""
+
+    width: int = 90
+    intro_width: int = 6
+    macro_frames: int = 10
+    max_frames: int = 12_000
+    jobs: int = 0  # 0 = every core but two
+    health: float = 3.0
+    low_health: int = 60
+    low_health_penalty: float = 8.0
+    missile: float = 25.0
+    super_missile: float = 150.0
+    charge: float = 1.5
+    pickup: float = 0.4
+    wait: float = 0.6
+    fig8_open: float = 200.0  # 0xD60D
+    swoop_open: float = 500.0  # 0xD65C / 0xD678
+    rain_open: float = 150.0  # 0xD788
+    quota_uncharged: float = 0.15
+    quota_missile: float = 0.2
+    quota_super: float = 0.15
+    max_damage_level_share: float = 0.75
+
+
+class PhantoonNode(NamedTuple):
+    """Read-only RAM features the search ranks."""
+
+    boss_hp: int
+    health: int
+    missiles: int
+    supers: int
+    charge: int
+    x: int
+    y: int
+    selected: int
+    func: int
+    pickup_distance: int
+    frames_to_window: int
+    body_timer: int
+
+
+class PhantoonPlan(NamedTuple):
+    """One killing button sequence and the state it reached."""
+
+    actions: np.ndarray
+    node: PhantoonNode
+    rollout_restores: int
+
+
+def phantoon_search_macros(length: int) -> list[np.ndarray]:
+    """Fixed-length button macros: holds, single edge presses, double SELECT."""
+    def action(names: str) -> np.ndarray:
+        return snes_action(*names.split(), dtype=np.int8)
+
+    macros = [np.repeat(action(held)[None, :], length, axis=0) for held in _SEARCH_HOLDS]
+    for held, pressed in _SEARCH_TAPS:
+        body = np.repeat(action(held)[None, :], length, axis=0)
+        body[1] = action(f"{held} {pressed}")
+        macros.append(body)
+    double = np.repeat(action("")[None, :], length, axis=0)
+    double[1] = double[length // 2] = action("SELECT")
+    macros.append(double)
+    return macros
+
+
+def phantoon_node(ram: Any) -> PhantoonNode:
+    """Extract search features from low WRAM."""
+    sx, sy = _u16(ram, 0x0AF6), _u16(ram, 0x0AFA)
+    nearest = 999
+    for slot in range(N_ENEMY_PROJECTILES):
+        if _u16(ram, ADDR_PROJ_ID + slot * 2) != PICKUP_PROJ_ID:
+            continue
+        px = _u16(ram, ADDR_PROJ_X + slot * 2)
+        py = _u16(ram, ADDR_PROJ_Y + slot * 2)
+        if 20 < px < 236 and 40 < py < 208:
+            nearest = min(nearest, abs(px - sx) + abs(py - sy) // 2)
+    return PhantoonNode(
+        boss_hp=_u16(ram, 0x0F8C), health=_u16(ram, 0x09C2), missiles=_u16(ram, 0x09C6),
+        supers=_u16(ram, 0x09CA), charge=_u16(ram, ADDR_BEAM_CHARGE), x=sx, y=sy,
+        selected=_u16(ram, 0x09D2), func=_u16(ram, ADDR_ENEMY0_FUNC), pickup_distance=nearest,
+        frames_to_window=_u16(ram, ADDR_FIG8_FRAMES_LEFT), body_timer=_u16(ram, ADDR_BODY_TIMER),
+    )
+
+
+def phantoon_search_score(node: PhantoonNode, cfg: PhantoonSearchConfig) -> float:
+    """Damage dealt, stock kept, open-window potential and time to the next window."""
+    value = float(2500 - node.boss_hp)
+    value += node.health * cfg.health
+    value -= max(0, cfg.low_health - node.health) * cfg.low_health_penalty
+    value += node.missiles * cfg.missile + node.supers * cfg.super_missile
+    if node.selected == WEAPON_BEAM:
+        value += min(node.charge, CHARGE_FULL) * cfg.charge
+    value += max(0, 100 - node.pickup_distance) * cfg.pickup
+    opening = {
+        FUNC_FIG8_VULN: cfg.fig8_open, FUNC_FIG8_SWOOP_TRIG: cfg.swoop_open,
+        FUNC_SWOOP_OPAQUE: cfg.swoop_open, FUNC_RAIN_VULN: cfg.rain_open,
+    }
+    value += opening.get(node.func, 0.0)
+    if node.func == FUNC_FIG8_MOVE:
+        value += cfg.wait * (720 - min(node.frames_to_window, 720))
+    elif node.func in opening or node.func == FUNC_FIG8_SETTLE:
+        value += cfg.wait * 720
+    else:
+        value += cfg.wait * 360
+    return value
+
+
+def select_phantoon_beam(
+    children: list[tuple[int, int, PhantoonNode]],
+    width: int,
+    cfg: PhantoonSearchConfig,
+    salt: int = 0,
+) -> list[tuple[int, int, PhantoonNode]]:
+    """Best-first with position buckets, a damage-level cap and weapon quotas.
+
+    ``children`` rows are ``(parent, macro, node)``. Beam, Missile and Super
+    states are the only useful selections; ties break deterministically.
+    """
+    def order(item: tuple[int, int, PhantoonNode]) -> float:
+        parent, macro, node = item
+        noise = ((node.x * 7919 + node.y * 104729 + macro * 31 + parent * 17 + salt) % 997) / 997
+        return -(phantoon_search_score(node, cfg) + noise)
+
+    ranked = sorted((c for c in children if c[2].selected <= WEAPON_SUPERS), key=order)
+    buckets: Counter = Counter()
+    levels: Counter = Counter()
+    chosen: list[tuple[int, int, PhantoonNode]] = []
+    taken: set[tuple[int, int]] = set()
+    level_cap = max(1, int(width * cfg.max_damage_level_share))
+
+    def take(item: tuple[int, int, PhantoonNode]) -> None:
+        node = item[2]
+        clock = (node.frames_to_window // 60 if node.func == FUNC_FIG8_MOVE
+                 else node.body_timer // 4)
+        key = (node.boss_hp, node.func, node.x // 24, node.y // 28, min(node.charge, 60) // 20,
+               node.selected, node.health // 20, node.missiles, node.supers, clock)
+        if buckets[key] or levels[node.boss_hp] >= level_cap:
+            return
+        buckets[key] += 1
+        levels[node.boss_hp] += 1
+        chosen.append(item)
+        taken.add(item[:2])
+
+    quotas = (
+        (cfg.quota_uncharged, lambda n: n.selected == WEAPON_BEAM and n.charge < 40),
+        (cfg.quota_missile, lambda n: n.selected == WEAPON_MISSILES),
+        (cfg.quota_super, lambda n: n.selected == WEAPON_SUPERS),
+    )
+    for share, wanted in quotas:
+        limit = len(chosen) + int(width * share)
+        for item in ranked:
+            if len(chosen) >= limit:
+                break
+            if wanted(item[2]):
+                take(item)
+    for item in ranked:
+        if len(chosen) >= width:
+            break
+        if item[:2] not in taken:
+            take(item)
+    if len(chosen) < width:
+        chosen += [c for c in ranked if c[:2] not in taken][: width - len(chosen)]
+    return chosen
+
+
+_SEARCH_WORKER: dict[str, Any] = {}
+
+
+def _search_init(length: int) -> None:
+    from super_metroid.dev.common import make_dev_env
+
+    env = make_dev_env()
+    env.reset()
+    _SEARCH_WORKER.update(env=env, macros=phantoon_search_macros(length))
+
+
+def _search_run(blob: bytes, macro: int) -> PhantoonNode | None:
+    """Restore, play one macro on the worker core; None when Samus dies."""
+    env = _SEARCH_WORKER["env"]
+    env.em.set_state(blob)
+    for buttons in _SEARCH_WORKER["macros"][macro]:
+        env.em.set_button_mask(buttons, 0)
+        env.em.step()
+    env.data.update_ram()
+    ram = env.get_ram()
+    if _u16(ram, 0x09C2) == 0 or _u16(ram, 0x0998) != 8:
+        return None
+    return phantoon_node(ram)
+
+
+def _search_expand(job: tuple[int, bytes]) -> list[tuple[int, int, PhantoonNode]]:
+    parent, blob = job
+    rows = []
+    for macro in range(len(_SEARCH_WORKER["macros"])):
+        node = _search_run(blob, macro)
+        if node is not None:
+            rows.append((parent, macro, node))
+    return rows
+
+
+def _search_materialize(job: tuple[bytes, int]) -> bytes:
+    assert _search_run(*job) is not None
+    return _SEARCH_WORKER["env"].em.get_state()
+
+
+def search_phantoon_fight(
+    start: bytes,
+    config: PhantoonSearchConfig | None = None,
+    *,
+    keep: int = 8,
+    log: Any = None,
+) -> list[PhantoonPlan]:
+    """Time-synchronous beam search from a live snapshot to a kill.
+
+    Every plan returned ends on the first search layer with a kill, best score
+    first. Deterministic for a given snapshot and config.
+    """
+    cfg = config or PhantoonSearchConfig()
+    macros = phantoon_search_macros(cfg.macro_frames)
+    jobs = cfg.jobs or max(1, (os.cpu_count() or 4) - 2)
+    beam: list[tuple[bytes, Any]] = [(start, None)]  # (snapshot, linked macro path)
+    restores = best = 0
+    context = multiprocessing.get_context("spawn")
+    with context.Pool(jobs, initializer=_search_init, initargs=(cfg.macro_frames,)) as pool:
+        for layer in range(cfg.max_frames // cfg.macro_frames):
+            expanded = pool.map(_search_expand, [(i, n[0]) for i, n in enumerate(beam)])
+            restores += len(beam) * len(macros)
+            children = [row for rows in expanded for row in rows]
+            if not children:
+                raise RuntimeError(f"phantoon search: every branch died at layer {layer}")
+            kills = [c for c in children if c[2].boss_hp == 0]
+            if kills:
+                picked = sorted(kills, key=lambda c: -phantoon_search_score(c[2], cfg))[:keep]
+            else:
+                intro = all(c[2].func in INTRO_FUNCS for c in children)
+                picked = select_phantoon_beam(
+                    children, cfg.intro_width if intro else cfg.width, cfg, layer)
+            states = pool.map(_search_materialize, [(beam[c[0]][0], c[1]) for c in picked])
+            restores += len(picked)
+            beam = [(blob, (beam[c[0]][1], c[1])) for blob, c in zip(states, picked)]
+            low = min(c[2].boss_hp for c in picked)
+            if log and (kills or 2500 - low > best or layer % 50 == 0):
+                best = 2500 - low
+                log(f"phantoon search f={(layer + 1) * cfg.macro_frames} boss={low} "
+                    f"E={picked[0][2].health} M={picked[0][2].missiles} S={picked[0][2].supers}")
+            if kills:
+                plans = []
+                for (_, path), (_, _, node) in zip(beam, picked):
+                    sequence = []
+                    while path is not None:
+                        path, macro = path
+                        sequence.append(macros[macro])
+                    plans.append(PhantoonPlan(np.concatenate(sequence[::-1]), node, restores))
+                return plans
+    raise TimeoutError(f"phantoon search: no kill in {cfg.max_frames} frames")
+
+
+def play_phantoon_search_fight(
+    session: ControllerSession,
+    *,
+    config: PhantoonSearchConfig | None = None,
+) -> tuple[PhantoonCleanResult, int]:
+    """Plan the kill from the live snapshot, play it, curtain to the boss bit.
+
+    Returns the clean-fight result for the death animation plus the number of
+    worker-side restores spent. The live session itself never loads a state.
+    """
+    if int(session.state.room_id) != ROOM_PHANTOON or int(session.state.enemy0_hp) <= 0:
+        raise ValueError(f"phantoon search needs a live fight in 0xCD13: {session.state}")
+    plan = search_phantoon_fight(
+        session.env.em.get_state(), config, keep=1,
+        log=lambda line: print(line, flush=True))[0]
+    for buttons in plan.actions:
+        session.step(buttons, "phantoon_search")
+    if int(session.state.enemy0_hp) != 0:
+        raise RuntimeError(f"phantoon search: live replay left the plan: {session.state}")
+    result = play_phantoon_clean_fight(session)
+    if result.outcome != "phantoon_defeated":
+        raise RuntimeError(f"phantoon search: death sequence ended {result.outcome}")
+    return result, plan.rollout_restores
+
+
 __all__ = [
     "CHARGE_FULL",
     "CLEAN_RIGHT_WALL_ANCHOR",
@@ -873,7 +1190,16 @@ __all__ = [
     "WEAPON_SUPERS",
     "CleanPhantoonConfig",
     "PhantoonCleanResult",
+    "PhantoonNode",
+    "PhantoonPlan",
+    "PhantoonSearchConfig",
     "PhantoonStrategy",
+    "phantoon_node",
+    "phantoon_search_macros",
+    "phantoon_search_score",
+    "play_phantoon_search_fight",
+    "search_phantoon_fight",
+    "select_phantoon_beam",
     "charge_window_ok",
     "clean_phantoon_step_action",
     "enemy_extra",

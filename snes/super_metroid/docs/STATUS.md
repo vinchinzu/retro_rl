@@ -131,7 +131,26 @@ and Space Jump pickup skill (`maridia.space_jump_pickup`, row 211, **464f**,
 **185,930 frames** (**10:57.15 ahead of V5**, `E=258/399`, `M=0`, `S=1`, `PB=3`,
 audit `2ec284948900…`).
 All power-on replays and independent vanilla ROM audits passed with zero
-loads, RAM writes, or deaths. [Attic → Gravity → Botwoon → Draygon](plan.md#v7-post-kraid-hi-jump--west-ocean--phantoon-reactive-advance-2026-11-22)
+loads, RAM writes, or deaths. [Attic → Gravity → Botwoon → Draygon](research/plan_v5_v9_archive.md#v7-post-kraid-hi-jump--west-ocean--phantoon-reactive-advance-2026-11-22)
+
+From the audited `v7_plasma_fallback_r229_clean` prefix (**198,056f**), the
+**V7 Fallback → Credits** profile (`v7_fallback_credits`, combining the five
+explicit Sol fallback joins on rows 230/235/251/268/271 with three new
+restore-free reactive Skills — `norfair.bubble_floor_exit` at row 284,
+`tourian.green_pirates_to_statues` at row 310, and
+`tourian.mother_brain_phase12` at row 331 — plus hardened Metroid Room 1–4
+navigation and live escape/credits) finishes the game from power-on through
+the final `SEE YOU NEXT MISSION` screen in **329,657 frames** (**`-50,066f` /
+`-13:54.43`** vs V5) and **`1:25:28.30` Ceres→Ship** (`307,698f` @ 60 fps,
+**`-47,124f` / `-13:05.40`** vs V5, **35.8%** controller coverage on
+`button_diff`). Both `splice chain --replay --require-credits` (251 rooms,
+290 transitions, all planned crossings matched) and the independent zero-harness
+vanilla ROM audit (`audit_master_tape.py`, snapshot `2176f0f71122…`, `0x91F8`,
+493/499 energy, items `0x332D`, beams `0x100F`, WRAM credits verified) passed
+with zero state loads, RAM writes, or deaths. The intermediate `r283` bank
+(`v7_fallback_r283_clean`, 257,884f, snapshot `bae17a6cfd83…`) and prior
+fallbacks (`r229`, `r270`) remain independently audited and untouched.
+[V7 Fallback → Credits proof and diagnostics](research/plan_v5_v9_archive.md#v7-fallback--credits-full-game-finish-2026-11-23)
 
 The v5 finish takes **`1:38:33.70` Ceres→Ship** (354,822 frames at 60 fps),
 **30.77s faster** than v4 and **43:33.70** above 55:00. Five live Space Jump

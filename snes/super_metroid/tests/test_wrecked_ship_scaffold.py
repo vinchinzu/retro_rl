@@ -4,9 +4,11 @@ from __future__ import annotations
 
 import inspect
 from dataclasses import replace
+from types import SimpleNamespace
 from typing import Any
 
 import numpy as np
+import pytest
 
 from super_metroid.ram import parse_state
 from super_metroid.routes.kpdr.wrecked_ship import ws_basement as ws
@@ -32,6 +34,20 @@ from super_metroid.routes.kpdr.wrecked_ship.ws_main import (
 def _state(**kwargs: Any) -> Any:
     base = parse_state(np.zeros(0x10000, dtype=np.uint8))
     return replace(base, **kwargs)
+
+
+def test_stocked_basement_requires_settled_entry() -> None:
+    session = SimpleNamespace(state=_state(room_id=0xCC6F, game_state=11, door_transition=1))
+    with pytest.raises(RuntimeError, match="entry must have settled"):
+        ws.play_ws_basement_stocked_arrival(session)
+
+
+def test_stocked_basement_rejects_spending_last_super_when_short_of_missiles() -> None:
+    session = SimpleNamespace(
+        state=_state(room_id=0xCC6F, game_state=8, missiles=2, super_missiles=1),
+    )
+    with pytest.raises(RuntimeError, match="insufficient Gadora ammo"):
+        ws.play_ws_basement_stocked_arrival(session)
 
 
 def test_ws_entrance_door_seat() -> None:

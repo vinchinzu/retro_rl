@@ -652,6 +652,26 @@ def _collect_speed_booster(
     return session.state
 
 
+def play_speed_hall_to_speed_room(session: ControllerSession) -> SuperMetroidState:
+    """Speed Booster Hall (0xACF0 -> 0xAD1B): crumble dash + state-aware 1-Super door.
+
+    Uses RAM-checked weapon selection (safe when Missiles == 0, unlike blind
+    SELECT-count tape) and cancels back to beam upon settling in Speed Room.
+    """
+    label = "speed_hall_to_speed_room"
+    require_room(session, ROOM_SPEED_HALL, label)
+    state = _dash_speed_hall(session, label)
+    if state.room_id != ROOM_SPEED:
+        state = _open_speed_hall_super_door(session, label)
+    else:
+        state = wait_ordinary_room(
+            session, ROOM_SPEED, settle_frames=_SPEED_SETTLE, label=label
+        )
+    if session.state.selected_item != 0:
+        hold(session, 1, "Y", reason=f"{label}_cancel_beam")
+    return session.state
+
+
 def play_speed_hall_to_speed(session: ControllerSession) -> SuperMetroidState:
     """Speed Hall left lip → right Super door → natural Speed Booster collect.
 
@@ -698,10 +718,13 @@ def play_bat_cave_return_farm(session: ControllerSession) -> SuperMetroidState:
 
     # 1. Farm Gamets emerging at x=96 on upper shelf until M >= 6 and S >= 1 (usually ~85f).
     hold(session, 3, "LEFT", reason=f"{label}_turn_l")
-    for frame in range(420):
+    for frame in range(700):
         st = session.state
         if st.missiles >= 6 and st.super_missiles >= 1:
             break
+        # Break fixed-period drop RNG lock if the first two waves miss Missiles.
+        if frame >= 140 and frame % 37 == 0:
+            hold(session, 1, reason=f"{label}_rng_shift")
         cycle = frame % 70
         if cycle < 40:
             if st.samus_x > 135:
@@ -777,10 +800,178 @@ def play_bat_cave_return_farm(session: ControllerSession) -> SuperMetroidState:
     raise TimeoutError(f"{label}: Bubble Mountain exit missed: {session.state}")
 
 
+def play_bat_cave_to_speed_clean(session: ControllerSession) -> SuperMetroidState:
+    """Tile-verified Bat Cave climb (0xB07A -> 0xACF0) with Hi-Jump (Charge-safe tap shots)."""
+    from super_metroid.routes.controller_common import (
+        check_alive_and_room,
+        ensure_beam_ready,
+        moonwalk_steer,
+        read_room_tile_type,
+    )
+
+    env = session.env
+    label = "bat_cave_to_speed_clean"
+    require_room(session, ROOM_BAT_CAVE, label)
+    ensure_beam_ready(session, label=label)
+    unmorph(session)
+
+    # 1. Hop over col-4 lava gap onto mid floor (x in [115..170], y~395).
+    for f in range(180):
+        st = check_alive_and_room(session, (ROOM_BAT_CAVE,), label=label)
+        if st.samus_x >= 115 and st.samus_y <= 400 and st.vertical_direction == 0:
+            break
+        if st.samus_y > 405:
+            hold(session, 1, "RIGHT", "B", *(("A",) if f % 14 < 10 else ()), reason=f"{label}_lava")
+        elif st.samus_x >= 48 and st.vertical_direction == 0:
+            hold(session, 18, "RIGHT", "B", "A", reason=f"{label}_gap")
+        else:
+            hold(session, 1, "RIGHT", "B", reason=f"{label}_run")
+
+    # 2. Break col-9 shot blocks (r16..21) and Hi-Jump into mid cavity (y <= 265).
+    for f in range(360):
+        st = check_alive_and_room(session, (ROOM_BAT_CAVE, ROOM_SPEED_HALL), label=label)
+        if st.samus_y <= 265 and st.vertical_direction == 0:
+            break
+        if st.samus_y > 405:
+            hold(session, 1, "RIGHT", "B", *(("A",) if f % 14 < 10 else ()), reason=f"{label}_l2")
+            continue
+        if any(read_room_tile_type(env, r, 9) in (0xC, 0xF) for r in range(16, 22)):
+            if not (146 <= st.samus_x <= 156):
+                hold(session, 1, *moonwalk_steer(st, 151, tol=3, dash=False), reason=f"{label}_a1")
+            else:
+                hold(session, 1, "UP", *(("X",) if f % 6 == 0 else ()), reason=f"{label}_s1")
+        else:
+            if not (142 <= st.samus_x <= 158) and st.vertical_direction == 0:
+                hold(session, 1, *moonwalk_steer(st, 151, tol=4, dash=False), reason=f"{label}_j1a")
+            elif st.vertical_direction == 0:
+                hold(session, 28, "A", reason=f"{label}_j1")
+                hold(session, 10, "RIGHT", "A", reason=f"{label}_j1r")
+            else:
+                hold(session, 1, *(("RIGHT", "A") if st.samus_x < 164 else ("A",)), reason=f"{label}_j1air")
+
+    # 3. Break col-10 ceiling blocks (r9..14) and Hi-Jump to door shelf (y <= 155).
+    for f in range(360):
+        st = check_alive_and_room(session, (ROOM_BAT_CAVE, ROOM_SPEED_HALL), label=label)
+        if st.room_id == ROOM_SPEED_HALL or st.door_transition:
+            return wait_ordinary_room(session, ROOM_SPEED_HALL, settle_frames=300, label=label)
+        if st.samus_y <= 155 and st.vertical_direction == 0:
+            break
+        if any(read_room_tile_type(env, r, 10) in (0xC, 0xF) for r in range(9, 15)):
+            if not (162 <= st.samus_x <= 174):
+                hold(session, 1, *moonwalk_steer(st, 168, tol=3, dash=False), reason=f"{label}_a2")
+            else:
+                hold(session, 1, "UP", *(("X",) if f % 6 == 0 else ()), reason=f"{label}_s2")
+        else:
+            if not (160 <= st.samus_x <= 174) and st.vertical_direction == 0:
+                hold(session, 1, *moonwalk_steer(st, 167, tol=4, dash=False), reason=f"{label}_j2a")
+            elif st.vertical_direction == 0:
+                hold(session, 28, "A", reason=f"{label}_j2")
+                hold(session, 12, "RIGHT", "A", reason=f"{label}_j2r")
+            else:
+                hold(session, 1, "RIGHT", "A", reason=f"{label}_j2air")
+
+    for f in range(280):
+        st = check_alive_and_room(session, (ROOM_BAT_CAVE, ROOM_SPEED_HALL), label=label)
+        if st.room_id == ROOM_SPEED_HALL and st.game_state == 8 and not st.door_transition:
+            return st
+        if st.room_id == ROOM_SPEED_HALL or st.door_transition:
+            hold(session, 1, reason=f"{label}_settle")
+        else:
+            hold(session, 1, "RIGHT", "B", *(("X",) if f % 7 == 0 else ()), reason=f"{label}_exit")
+    raise TimeoutError(f"{label}: Speed Hall door missed: {session.state}")
+
+
+def play_bat_cave_return_clean(session: ControllerSession) -> SuperMetroidState:
+    """Bat Cave return (0xB07A -> 0xACB3): farm upper Gamets for M>=11, S>=2, E>=375, then descend safely."""
+    from super_metroid.routes.controller_common import ensure_beam_ready, ensure_morph, stand_fully
+    from super_metroid.routes.kpdr.rooms import ROOM_BUBBLE
+
+    label = "bat_cave_return_clean"
+    require_room(session, ROOM_BAT_CAVE, label)
+    ensure_beam_ready(session, label=label)
+    hold(session, 3, "LEFT", reason=f"{label}_tl")
+    for f in range(3600):
+        st = session.state
+        if st.missiles >= 11 and st.super_missiles >= 2 and st.health >= 375:
+            break
+        if f >= 140 and f % 37 == 0:
+            hold(session, 1, reason=f"{label}_rng")
+        c = f % 70
+        if c < 40:
+            keys = ("RIGHT",) if st.samus_x < 120 else (("LEFT", "X") if f % 6 < 2 else ("LEFT",))
+        elif c < 55:
+            keys = ("LEFT", "B", "X") if f % 6 < 2 else ("LEFT", "B")
+        else:
+            keys = ("RIGHT", "B") if st.samus_x < 135 else ("LEFT",)
+        hold(session, 1, *keys, reason=f"{label}_farm")
+    for f in range(120):
+        st = session.state
+        if st.samus_x >= 132 and st.samus_y <= 142 and st.vertical_direction == 0:
+            break
+        if st.samus_y > 142 and st.vertical_direction == 0:
+            hold(session, 16, "RIGHT", "B", "A", reason=f"{label}_diphop")
+        else:
+            hold(session, 1, "RIGHT", "B", *(("X",) if f % 7 == 0 else ()), reason=f"{label}_dipr")
+    hold(session, 3, "RIGHT", reason=f"{label}_fr")
+    morph_poses = frozenset({29, 30, 31, 32, 49, 50, 51, 52, 65})
+    for f in range(240):
+        st = session.state
+        if st.samus_y >= 210:
+            break
+        if st.samus_x < 164:
+            if st.samus_y > 142 and f % 18 < 10:
+                hold(session, 1, "RIGHT", "B", "A", reason=f"{label}_hd")
+            else:
+                hold(session, 1, "RIGHT", "B", reason=f"{label}_c10")
+        elif st.samus_x > 172:
+            hold(session, 1, "LEFT", reason=f"{label}_c10l")
+        elif st.pose not in morph_poses:
+            ensure_morph(session)
+        elif f % 20 < 2:
+            hold(session, 1, "X", reason=f"{label}_b1")
+        else:
+            hold(session, 1, reason=f"{label}_bw1")
+    for f in range(220):
+        st = session.state
+        if st.samus_y >= 340:
+            break
+        if st.samus_x > 156:
+            hold(session, 1, "LEFT", reason=f"{label}_c9")
+        elif st.samus_x < 148:
+            hold(session, 1, "RIGHT", reason=f"{label}_c9r")
+        elif f % 20 < 2:
+            hold(session, 1, "X", reason=f"{label}_b2")
+        else:
+            hold(session, 1, reason=f"{label}_bw2")
+    for _ in range(30):
+        st = session.state
+        if st.samus_y >= 390 and st.velocity_y == 0:
+            break
+        hold(session, 1, *(("LEFT",) if st.samus_x > 130 else ()), reason=f"{label}_dm")
+    stand_fully(session, label=f"{label}_u")
+    hold(session, 3, "LEFT", reason=f"{label}_fd")
+    for f in range(280):
+        st = session.state
+        if st.room_id == ROOM_BUBBLE:
+            return wait_ordinary_room(session, ROOM_BUBBLE, settle_frames=240, label=label)
+        if st.samus_y > 405:
+            if st.samus_x < 68 and st.vertical_direction == 0:
+                hold(session, 10, "RIGHT", "B", reason=f"{label}_lor")
+            hold(session, 1, "LEFT", "B", *(("A",) if f % 22 < 16 else ()), reason=f"{label}_lo")
+        elif 64 <= st.samus_x <= 116:
+            hold(session, 1, "LEFT", "B", *(("A",) if f % 22 < 16 else ()), *(("X",) if f % 6 == 0 else ()), reason=f"{label}_gj")
+        else:
+            hold(session, 1, "LEFT", "B", *(("X",) if f % 6 == 0 else ()), reason=f"{label}_ex")
+    raise TimeoutError(f"{label}: Bubble Mountain exit missed: {session.state}")
+
+
 __all__ = [
+    "play_bat_cave_return_clean",
     "play_bat_cave_return_farm",
+    "play_bat_cave_to_speed_clean",
     "play_bat_cave_to_speed_hall",
     "play_speed_hall_to_speed",
+    "play_speed_hall_to_speed_room",
     "ROOM_BAT_CAVE",
     "ROOM_SPEED",
     "ROOM_SPEED_HALL",

@@ -1,0 +1,20 @@
+{
+  "policy_id": "v8_ridley_autopilot_wip",
+  "route_variant": "early_ice",
+  "parent": "v8_plasma_ridley_wip",
+  "description": "V8 with r271 run by the restore-free Ridley autopilot dispatcher (fingerprint-guarded benchmark fast path, reactive fight, death-grab/drop sweep, lava-safe left exit). The override profile v8_plasma_ridley_wip stays the speed benchmark. Coverage and limits: docs/research/v8_plasma_ridley/HANDOFF.md (r271 autopilot section).",
+  "rules": [
+    {
+      "rule_id": "ridley_r271",
+      "name": "Ridley autopilot (fast path iff exact fingerprint, else reactive) and left-door exit",
+      "start_row": 271,
+      "end_row": 271,
+      "from_room": "0xB32E",
+      "to_room": "0xB698",
+      "mode": "skill",
+      "target": "norfair.ridley_autopilot",
+      "follow_rows": 12,
+      "notes": "Fast path replays the audited 3,095f tape only when all 24 fingerprint fields match the V8 r270 arrival and hands off to the reactive autopilot on the first per-frame divergence. The reactive fight does not yet kill from fresh arrivals (see HANDOFF)."
+    }
+  ]
+}

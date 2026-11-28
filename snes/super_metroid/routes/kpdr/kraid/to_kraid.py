@@ -720,3 +720,214 @@ def play_warehouse_to_business_no_hijump(session: ControllerSession) -> SuperMet
         if st.room_id == ROOM_BUSINESS:
             return wait_ordinary_room(session, ROOM_BUSINESS, settle_frames=320, label=label)
     raise TimeoutError(f"{label}: Business Center elevator failed: {session.state}")
+
+
+def play_zeela_to_kihunter_clean(session: ControllerSession) -> SuperMetroidState:
+    """Tile-driven Zeela Room (0xA471 -> 0xA4DA) without Hi-Jump or Spazer."""
+    from super_metroid.routes.controller_common import (
+        ensure_beam_ready,
+        moonwalk_steer,
+        morph_pose_confirmed,
+        read_room_tile_type,
+        stand_fully,
+    )
+
+    label = "zeela_to_kihunter_clean"
+    env = session.env
+    require_room(session, ROOM_ZEELA, label)
+    ensure_beam_ready(session, label=label)
+    unmorph(session)
+
+    # 1. Open r10 c2 shot block with a down-shot and drop to y >= 176.
+    for _ in range(140):
+        st = session.state
+        if st.samus_y >= 176:
+            break
+        if read_room_tile_type(env, 10, 2) == 0:
+            hold(session, 1, *moonwalk_steer(st, 40, tol=3, dash=False), reason=f"{label}_d1")
+            continue
+        if not (34 <= st.samus_x <= 46):
+            hold(session, 1, *moonwalk_steer(st, 40, tol=3, dash=False), reason=f"{label}_a1")
+        elif st.vertical_direction == 0:
+            hold(session, 8, "A", reason=f"{label}_h1")
+        else:
+            hold(session, 2, "DOWN", "X", reason=f"{label}_s1")
+            hold(session, 4, "DOWN", reason=f"{label}_f1")
+
+    # 2. Morph into col 6 (x=104) chute and land on r21 c6 (y~331).
+    morph_pose_confirmed(session, label=f"{label}_m1")
+    for _ in range(220):
+        st = session.state
+        if st.samus_y >= 325 and st.vertical_direction == 0:
+            break
+        btn = ("RIGHT",) if st.samus_x < 103 else (("LEFT",) if st.samus_x > 107 else ())
+        hold(session, 1, *btn, reason=f"{label}_c1")
+
+    # 3. Stand at (104, 331), open r22 c5..6 with down-shot, and drop to bottom floor.
+    stand_fully(session, label=f"{label}_u1")
+    for _ in range(140):
+        st = session.state
+        if st.samus_y >= 390:
+            break
+        if st.vertical_direction == 0:
+            if st.samus_x > 104:
+                hold(session, 1, "LEFT", reason=f"{label}_l2")
+            else:
+                hold(session, 8, "A", reason=f"{label}_h2")
+        else:
+            hold(session, 2, "DOWN", "X", reason=f"{label}_s2")
+            hold(session, 4, "LEFT", "DOWN", reason=f"{label}_f2")
+
+    # 4. Morph, bomb through row-25 bomb blocks, and roll east to x >= 376.
+    morph_pose_confirmed(session, label=f"{label}_m2")
+    bomb_cd = 0
+    for _ in range(420):
+        st = session.state
+        if st.samus_x >= 376:
+            break
+        col_ahead = min(31, (st.samus_x + 10) // 16)
+        if read_room_tile_type(env, 25, col_ahead) in (0x8, 0xC, 0xF) and bomb_cd <= 0:
+            hold(session, 2, "RIGHT", "X", reason=f"{label}_b2")
+            bomb_cd = 52
+        else:
+            if bomb_cd > 0:
+                bomb_cd -= 1
+            hold(session, 1, "RIGHT", reason=f"{label}_r2")
+
+    # 5. Stand fully under ceiling door (c23..24), open hatch with UP+X, then jump A into 0xA4DA.
+    unmorph(session)
+    for _ in range(25):
+        if session.state.pose in (1, 2, 3, 4, 9, 10):
+            break
+        hold(session, 2, "UP", reason=f"{label}_su")
+        hold(session, 2, reason=f"{label}_ss")
+    for f in range(260):
+        st = session.state
+        if st.room_id == ROOM_WAREHOUSE_KIHUNTER or st.door_transition:
+            return wait_ordinary_room(session, ROOM_WAREHOUSE_KIHUNTER, settle_frames=260, label=label)
+        if st.pose in (39, 40, 29, 30, 65, 66):
+            hold(session, 2, "UP", reason=f"{label}_up")
+            hold(session, 2, reason=f"{label}_ur")
+            continue
+        if not (374 <= st.samus_x <= 394):
+            hold(session, 1, *moonwalk_steer(st, 384, tol=4, dash=False), reason=f"{label}_ad")
+            continue
+        if f < 25:
+            hold(session, 1, "UP", *(("X",) if f % 5 == 0 else ()), reason=f"{label}_sd")
+        elif st.vertical_direction == 0:
+            hold(session, 2, "UP", "X", reason=f"{label}_sup")
+            hold(session, 1, reason=f"{label}_rel")
+            hold(session, 26, "A", reason=f"{label}_jmp")
+        else:
+            hold(session, 1, "A", *(("X",) if f % 6 == 0 else ()), reason=f"{label}_air")
+    raise TimeoutError(f"{label}: Kihunter door missed: {session.state}")
+
+
+def play_eye_to_kraid_reactive(session: ControllerSession) -> SuperMetroidState:
+    """State-driven Kraid Eye Door Room (0xA56B -> 0xA59F) without Hi-Jump or Spazer."""
+    from super_metroid.ram import read_wram_u16
+    from super_metroid.routes.controller_common import (
+        check_alive_and_room,
+        ensure_beam_ready,
+        fast_select_weapon,
+        moonwalk_steer,
+    )
+
+    label = "eye_to_kraid_reactive"
+    env = session.env
+    require_room(session, ROOM_KRAID_EYE, label)
+    if session.state.super_missiles < 1:
+        raise RuntimeError(f"{label}: need >=1 Super for eye door")
+    ensure_beam_ready(session, label=label)
+    unmorph(session)
+
+    jump_held = False
+    hop_left = 0
+    prev_x = session.state.samus_x
+    stall = 0
+    for frame in range(520):
+        st = check_alive_and_room(session, (ROOM_KRAID_EYE,), label=label)
+        if st.samus_x >= 442 and st.samus_y <= 400 and st.vertical_direction == 0:
+            break
+        if st.vertical_direction == 0 and not st.facing_right:
+            hold(session, 1, "RIGHT", reason=f"{label}_turn")
+            jump_held = False
+            continue
+        stall = stall + 1 if (abs(st.samus_x - prev_x) <= 1 and st.vertical_direction == 0) else 0
+        prev_x = st.samus_x
+        if hop_left > 0:
+            hop_left -= 1
+            jump = True
+        elif st.vertical_direction == 0 and not jump_held and (
+            st.movement_type == 21
+            or stall >= 4
+            or st.samus_y > 410
+            or (415 <= st.samus_x <= 445 and st.samus_y > 400)
+        ):
+            hop_left = 22
+            jump = True
+            stall = 0
+        else:
+            jump = False
+        shoot = (not jump) and (frame % 7 == 0)
+        hold(
+            session, 1, "RIGHT", "B",
+            *(("A",) if jump else ()), *(("X",) if shoot else ()),
+            reason=f"{label}_cross",
+        )
+        jump_held = jump
+    else:
+        raise TimeoutError(f"{label}: eye ledge missed: {session.state}")
+
+    for _ in range(30):
+        st = session.state
+        if 442 <= st.samus_x <= 458 and st.samus_y <= 400 and st.vertical_direction == 0:
+            break
+        if st.samus_y > 400 and st.vertical_direction == 0:
+            hold(session, 16, "RIGHT", "B", "A", reason=f"{label}_reledge")
+            continue
+        hold(session, 1, *moonwalk_steer(st, 450, tol=4, dash=False), reason=f"{label}_seat")
+
+    fast_select_weapon(session, 2, label=f"{label}_s")
+    eye_slot = next(
+        (slot for slot in range(40) if read_wram_u16(env, 0x1C37 + slot * 2) == 0xDB56),
+        None,
+    )
+    s0 = session.state.super_missiles
+    for f in range(260):
+        st = session.state
+        if st.samus_y > 400:
+            hold(session, 1, "RIGHT", "B", *(("A",) if st.vertical_direction == 0 or f % 18 < 12 else ()), reason=f"{label}_reup")
+            continue
+        if st.samus_x < 442:
+            hold(session, 1, "RIGHT", reason=f"{label}_step")
+            continue
+        if not st.facing_right and st.vertical_direction == 0:
+            hold(session, 1, "RIGHT", reason=f"{label}_face")
+            continue
+        if eye_slot is None or read_wram_u16(env, 0x1D27 + eye_slot * 2) == 0xD846:
+            hold(session, 2, "RIGHT", "X", reason=f"{label}_super")
+            if session.state.super_missiles < s0:
+                break
+        hold(session, 1, reason=f"{label}_wait")
+    for _ in range(70):
+        if eye_slot is None:
+            break
+        pid = read_wram_u16(env, 0x1C37 + eye_slot * 2)
+        instr = read_wram_u16(env, 0x1D27 + eye_slot * 2)
+        if pid != 0xDB56 or instr >= 0xD870:
+            break
+        hold(session, 1, reason=f"{label}_die")
+
+    fast_select_weapon(session, 0, label=f"{label}_b")
+    for f in range(360):
+        st = session.state
+        if st.room_id == ROOM_KRAID and st.game_state == 8 and not st.door_transition:
+            return st
+        if st.room_id == ROOM_KRAID or st.door_transition:
+            hold(session, 1, reason=f"{label}_settle")
+        elif st.samus_y > 400:
+            hold(session, 1, "RIGHT", "B", *(("A",) if f % 20 < 14 else ()), reason=f"{label}_up")
+        else:
+            hold(session, 1, "RIGHT", "B", *(("X",) if f % 7 == 0 else ()), reason=f"{label}_enter")
+    raise TimeoutError(f"{label}: Kraid room did not settle: {session.state}")

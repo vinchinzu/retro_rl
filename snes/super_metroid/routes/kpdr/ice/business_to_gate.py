@@ -486,6 +486,63 @@ def play_business_to_ice_gate(session: ControllerSession) -> SuperMetroidState:
     return state
 
 
+# V9 r111 (596f from the floor): hop up-left, wall-jump the left wall near
+# y≈1150, land on the Super lip (68,923) at frame 324. The beam only uses this
+# line to rank candidates; the ROM decides each landing.
+_FLOOR_TO_LIP_GUIDE = (
+    (213, 1419), (134, 1344), (100, 1291), (91, 1254), (115, 1227), (92, 1145),
+    (62, 1150), (69, 1072), (88, 1050), (107, 993), (98, 916), (68, 923),
+)
+_FLOOR_TO_LIP_CHORDS = (
+    "L+B", "L+B+A", "L+A", "L", "A", "-", "R+A", "R+B+A", "R", "R+B", "U+A", "L+U+A",
+)
+
+
+def play_business_floor_to_ice_gate_search(session: ControllerSession) -> SuperMetroidState:
+    """Business Center floor → Ice Gate: Super pre-selected on the run, beam to the lip.
+
+    Replaces the floor-to-elevator climb and drop (3,786f on the V10 r110 leave)
+    with a search from the live state along the human line. Above the lip it
+    defers to the elevator path in :func:`play_business_to_ice_gate`.
+    """
+    from super_metroid.routes.skills.beam import BeamSpec, play_beam
+
+    label = "business_floor_to_ice_gate_search"
+    require_room(session, ROOM_BUSINESS, label)
+    if int(session.state.samus_y) < ICE_SUPER_Y_MIN:
+        return play_business_to_ice_gate(session)
+    if not on_ice_super_lip(session.state):
+        unmorph(session)
+        # SELECT is edge-triggered: tap on alternate frames while starting the run.
+        for frame in range(12):
+            if int(session.state.selected_item) == 2:
+                break
+            extra = ("SELECT",) if frame % 2 == 0 else ()
+            hold(session, 1, "LEFT", "B", *extra, reason=f"{label}_preselect")
+        play_beam(
+            session,
+            BeamSpec(
+                room=ROOM_BUSINESS,
+                guide=_FLOOR_TO_LIP_GUIDE,
+                chords=_FLOOR_TO_LIP_CHORDS,
+                goal="region",
+                goal_x=(ICE_SUPER_DOOR_X, ICE_SUPER_LIP_X_MAX),
+                goal_y=(ICE_SUPER_Y_MIN, 935),
+                goal_grounded=True,
+                max_frames=600,
+            ),
+            label=label,
+        )
+    _open_ice_super_and_enter(session, label)
+    state = wait_ordinary_room(session, ROOM_ICE_GATE, settle_frames=ICE_GATE_SETTLE_FRAMES, label=label)
+    for _ in range(40):
+        st = hold(session, 1, reason=f"{label}_stand")
+        if int(st.velocity_y) == 0 and int(st.pose) in (1, 2, 9, 10) and int(st.door_transition) == 0:
+            return st
+    return state
+
+
 __all__ = [
+    "play_business_floor_to_ice_gate_search",
     "play_business_to_ice_gate",
 ]

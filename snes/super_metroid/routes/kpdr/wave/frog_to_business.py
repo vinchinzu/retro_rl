@@ -226,4 +226,12 @@ def play_frog_save_to_business(session: ControllerSession) -> SuperMetroidState:
     return session.state
 
 
-__all__ = ["play_frog_save_to_business"]
+def play_speedway_to_business(session: ControllerSession) -> SuperMetroidState:
+    """Frog Speedway -> Frog Savestation -> Business Center floor (0xB106 -> 0xA7DE)."""
+    from super_metroid.routes.kpdr.wave.speedway_to_frog import play_speedway_to_frog_save
+
+    play_speedway_to_frog_save(session)
+    return play_frog_save_to_business(session)
+
+
+__all__ = ["play_frog_save_to_business", "play_speedway_to_business"]

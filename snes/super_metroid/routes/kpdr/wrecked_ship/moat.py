@@ -206,7 +206,9 @@ def play_leave_moat_to_kihunter(session: ControllerSession) -> SuperMetroidState
     raise TimeoutError(f"{label}: never reached Kihunter 0x948C: {session.state}")
 
 
-def play_open_kihunter_moat_door(session: ControllerSession) -> SuperMetroidState:
+def play_open_kihunter_moat_door(
+    session: ControllerSession, *, shots: int = _OPEN_MOAT_DOOR_SHOTS
+) -> SuperMetroidState:
     """Open the Kihunter→Moat blue door **without walking through**.
 
     Spark travel dies on a closed shell at x≈731; product pin already has the
@@ -234,7 +236,7 @@ def play_open_kihunter_moat_door(session: ControllerSession) -> SuperMetroidStat
     beam_open_door(
         session,
         label=label,
-        shots=_OPEN_MOAT_DOOR_SHOTS,
+        shots=shots,
         shot_frames=2,
         fuse_frames=7,
     )
@@ -521,6 +523,7 @@ def play_moat_shinespark(
     skip_clear: bool = False,
     charge_mode: ChargeMode = "full",
     from_moat: bool | None = None,
+    door_shots: int = _OPEN_MOAT_DOOR_SHOTS,
 ) -> SuperMetroidState:
     """Clear → charge-store → hop-unspin-activate → Moat → West Ocean.
 
@@ -541,7 +544,7 @@ def play_moat_shinespark(
             play_leave_moat_to_kihunter(session)
         require_room(session, ROOM_KIHUNTER, "moat_spark")
         # Open shell while still on the right lip; do not walk through.
-        play_open_kihunter_moat_door(session)
+        play_open_kihunter_moat_door(session, shots=door_shots)
     else:
         require_room(session, ROOM_KIHUNTER, "moat_spark")
 
@@ -627,6 +630,20 @@ def play_moat_cross(session: ControllerSession) -> SuperMetroidState:
     raise TimeoutError(
         f"moat_cross: expected Kihunter 0x948C or Moat 0x95FF, got 0x{st.room_id:04X}"
     )
+
+
+def play_moat_stocked_cross(session: ControllerSession) -> SuperMetroidState:
+    """Shorter beam volley before the existing guarded Kihunter clear."""
+    label = "moat_stocked_cross"
+    require_room(session, ROOM_MOAT, label)
+    # Let the eastbound doorway carry move Samus clear of the door sill
+    # before reversing. Already-planted entries do not need this coast.
+    for _ in range(6):
+        state = session.state
+        if state.samus_x >= 52 or not (state.velocity_x or state.momentum_x):
+            break
+        hold(session, 1, reason=f"{label}_door_carry")
+    return play_moat_shinespark(session, door_shots=10)
 
 
 def play_moat_to_west_ocean(

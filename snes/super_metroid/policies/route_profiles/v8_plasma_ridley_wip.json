@@ -1,0 +1,89 @@
+{
+  "policy_id": "v8_plasma_ridley_wip",
+  "route_variant": "early_ice",
+  "parent": "v7_fallback_credits",
+  "description": "V8 WIP from the Plasma pickup through Ridley (r271) and unchanged downstream rows through r283. Build through row 283. The V7 comparison and candidate evidence are in docs/research/v8_plasma_ridley/HANDOFF.md.",
+  "rules": [
+    {
+      "rule_id": "plasma_room_exit_r224",
+      "name": "Plasma Room beam-only exit",
+      "start_row": 224,
+      "end_row": 224,
+      "from_room": "0xD2AA",
+      "to_room": "0xD27E",
+      "mode": "skill",
+      "target": "maridia.plasma_room_exit",
+      "follow_rows": 2
+    },
+    {
+      "rule_id": "plasma_spark_return_r227",
+      "name": "Plasma Spark bottom hatch",
+      "start_row": 227,
+      "end_row": 227,
+      "from_room": "0xD340",
+      "to_room": "0xD408",
+      "mode": "skill",
+      "target": "maridia.plasma_spark_return",
+      "follow_rows": 1
+    },
+    {
+      "rule_id": "crab_tunnel_turnback_r233",
+      "name": "Crab Tunnel immediate turnback",
+      "start_row": 233,
+      "end_row": 233,
+      "from_room": "0xD08A",
+      "to_room": "0xD21C",
+      "mode": "skill",
+      "target": "maridia.crab_tunnel_turnback",
+      "follow_rows": 1
+    },
+    {
+      "rule_id": "boyon_gate_r235",
+      "name": "Boyon Gate Hall on the carried Super",
+      "start_row": 235,
+      "end_row": 235,
+      "from_room": "0xCF80",
+      "to_room": "0xA6A1",
+      "mode": "skill",
+      "target": "maridia.boyon_gate_with_super",
+      "follow_rows": 1,
+      "notes": "The fast Plasma Room exit changes the Tutorial drop to a Super. The Crab Tunnel turnback carries it past the old shot at r233."
+    },
+    {
+      "rule_id": "golden_torizo_r251",
+      "name": "Golden Torizo reactive Charged Plasma kill and Screw Attack exit",
+      "start_row": 251,
+      "end_row": 251,
+      "from_room": "0xB283",
+      "to_room": "0xB6C1",
+      "mode": "skill",
+      "target": "norfair.golden_torizo_clean",
+      "follow_rows": 6,
+      "notes": "Restore-free direct pit drop + Charged Plasma+Wave+Ice reactive fight (0 Supers spent, death-drop sweep if S<5) replacing V7's 3,437f static Sol fallback override."
+    },
+    {
+      "rule_id": "metal_pirates_r268",
+      "name": "Metal Pirates reactive timed Charged Plasma kills and gated alcove exit",
+      "start_row": 268,
+      "end_row": 268,
+      "from_room": "0xB62B",
+      "to_room": "0xB482",
+      "mode": "skill",
+      "target": "norfair.metal_pirates_clean",
+      "follow_rows": 3,
+      "notes": "Restore-free replacement for V7's static sol_fallback_r268.npz (0/4 delay tolerance, fails on the shifted V8 arrival). Times shots to the raised-arm windows, kills the leaping west pirate in its walk/jump states, sweeps drops, shoots the 0xC848 gate and exits through the upper-left alcove."
+    },
+    {
+      "rule_id": "ridley_r271",
+      "name": "Ridley pre-charged Plasma + 6-Super hitless fight, PB=5 death drops, and left-door exit",
+      "start_row": 271,
+      "end_row": 271,
+      "from_room": "0xB32E",
+      "to_room": "0xB698",
+      "mode": "override",
+      "target": "recordings/speed_benchmarks/v8_plasma_ridley_overrides/v8_ridley_prechg_6S_pb5.npz",
+      "follow_rows": 12,
+      "notes": "Clean 3,095f (-1,877f vs V7's 4,972f sol_fallback_r271.npz, which fails 0/25 on the shifted V8 arrival) override with hitless 1,896f kill (minE=233), exact PB=5/S=3 exit to 0xB698, and unchanged r272..r283 join (PB=3 at r283, r284 compatible). Chosen over the best pure-reactive V21 clear (3,992f, minE=38, PB=4, 6/13 V8 delays); static delay tolerance is 1/13 (d=0 only)."
+    }
+  ]
+}

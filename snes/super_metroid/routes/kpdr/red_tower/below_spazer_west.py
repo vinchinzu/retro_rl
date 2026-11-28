@@ -1,10 +1,14 @@
-"""Below Spazer floor/water → West Tunnel (RIGHT runner only).
+"""Below Spazer floor/water → West Tunnel.
 
-Shared by red-stack spine hops and Spazer detour exit so neither package
-imports the other for this hop.
+:func:`play_below_spazer_floor_to_west` is the RIGHT runner shared by red-stack
+spine hops and the Spazer detour exit, so neither package imports the other for
+this hop. :func:`play_below_spazer_pits_to_west` crosses from the natural left
+sill over the flooded pits when Spazer is skipped.
 """
 
 from __future__ import annotations
+
+from dataclasses import dataclass
 
 from super_metroid.ram import SuperMetroidState
 from super_metroid.routes.controller_common import (
@@ -16,6 +20,10 @@ from super_metroid.routes.controller_common import (
 )
 from super_metroid.routes.kpdr.rooms import ROOM_BELOW_SPAZER, ROOM_WEST_TUNNEL
 from super_metroid.routes.runtime import ControllerSession
+from super_metroid.routes.skills.door_exit import (
+    HorizontalDoorExitConfig,
+    dash_exit_horizontal,
+)
 
 
 def play_below_spazer_floor_to_west(
@@ -50,4 +58,98 @@ def play_below_spazer_floor_to_west(
     )
 
 
-__all__ = ["play_below_spazer_floor_to_west"]
+@dataclass(frozen=True)
+class PitHop:
+    """One jump across the flooded floor, steered on live ``samus_x``."""
+
+    target_x: int
+    hold_a: int
+    land_x: tuple[int, int]
+    land_y: int
+    rise_y: int | None = None
+    walk: int = 0
+    run_to_x: int | None = None
+
+
+# Left sill -> two pillars -> middle platform -> far pillar -> far ledge
+# (y is Samus center). Each hop was restore-searched so one knob set lands from
+# all 16 entry delays between 0 and 120 frames.
+SKIP_SPAZER_HOPS = (
+    PitHop(96, 11, (90, 120), 427),
+    PitHop(176, 40, (168, 200), 427, walk=4),
+    PitHop(240, 40, (224, 330), 395, walk=12),
+    PitHop(376, 28, (362, 394), 427, run_to_x=270),
+    PitHop(448, 40, (420, 500), 395),
+)
+
+
+def _pit_hop(session: ControllerSession, hop: PitHop, *, label: str) -> None:
+    if hop.walk:
+        hold(session, hop.walk, "RIGHT", reason=f"{label}_walk")
+    if hop.run_to_x is not None:
+        for _ in range(180):
+            if session.state.samus_x >= hop.run_to_x:
+                break
+            hold(session, 1, "RIGHT", "B", reason=f"{label}_run")
+    hold(session, 1, reason=f"{label}_release")
+    for frame in range(240):
+        state = session.state
+        if state.room_id != ROOM_BELOW_SPAZER or state.health <= 0:
+            break
+        if frame > 3 and state.vertical_direction == 0:
+            break
+        steer: tuple[str, ...] = ()
+        rising_below_lip = (
+            hop.rise_y is not None
+            and state.samus_y > hop.rise_y
+            and state.vertical_direction == 1
+        )
+        if not rising_below_lip:
+            if state.samus_x < hop.target_x - 4:
+                steer = ("RIGHT", "B")
+            elif state.samus_x > hop.target_x + 4:
+                steer = ("LEFT",)
+        jump = ("A",) if frame < hop.hold_a else ()
+        hold(session, 1, *steer, *jump, reason=f"{label}_air")
+    state = session.state
+    if not (
+        state.room_id == ROOM_BELOW_SPAZER
+        and state.vertical_direction == 0
+        and hop.land_x[0] <= state.samus_x <= hop.land_x[1]
+        and abs(state.samus_y - hop.land_y) <= 2
+    ):
+        raise TimeoutError(f"{label}: missed landing {hop}: {state}")
+
+
+def play_below_spazer_pits_to_west(session: ControllerSession) -> SuperMetroidState:
+    """Cross the flooded floor from the left sill without collecting Spazer."""
+    label = "below_spazer_pits_to_west"
+    require_room(session, ROOM_BELOW_SPAZER, label)
+    select_weapon(session, 0)
+    for _ in range(90):
+        if session.state.vertical_direction == 0:
+            break
+        hold(session, 1, reason=f"{label}_land")
+    for index, hop in enumerate(SKIP_SPAZER_HOPS, start=1):
+        _pit_hop(session, hop, label=f"{label}_hop{index}")
+    return dash_exit_horizontal(
+        session,
+        ROOM_WEST_TUNNEL,
+        HorizontalDoorExitConfig(
+            direction="RIGHT",
+            shoot_x_range=(420, 500),
+            shoot_y_range=(340, 410),
+            shoot_every=8,
+            timeout=420,
+            allowed_rooms=(ROOM_BELOW_SPAZER, ROOM_WEST_TUNNEL),
+        ),
+        label=label,
+    )
+
+
+__all__ = [
+    "SKIP_SPAZER_HOPS",
+    "PitHop",
+    "play_below_spazer_floor_to_west",
+    "play_below_spazer_pits_to_west",
+]

@@ -223,3 +223,59 @@ def test_door_kinematics_from_mapping_roundtrip() -> None:
     assert again.samus_x == 90
     assert again.velocity_x == -4
     assert again.speed_band is SpeedBand.RUN
+
+
+def test_door_exit_trace_and_jump_arc_clocks() -> None:
+    from super_metroid.door_kinematics import DoorExitTrace, JumpArcTrace
+
+    base = parse_state(np.zeros(0x10000, dtype=np.uint8))
+    entry = DoorKinematics.from_state(replace(base, frame=100, room_id=0x91F8, samus_x=1152))
+    trig = DoorKinematics.from_state(replace(base, frame=700, room_id=0x91F8, samus_x=20, velocity_x=2, momentum_x=2))
+    settled = DoorKinematics.from_state(replace(base, frame=874, room_id=0x92FD, samus_x=1240, velocity_x=2, momentum_x=2))
+    arc = JumpArcTrace(
+        label="west_step",
+        launch_frame=620,
+        launch_x=130,
+        launch_y=187,
+        launch_vx=2,
+        launch_mx=2,
+        launch_pose=10,
+        release_frame=632,
+        release_x=90,
+        release_y=122,
+        release_vy=3,
+        release_reason="y_threshold",
+        peak_y=118,
+        land_frame=655,
+        land_x=40,
+        land_y=139,
+    )
+    assert arc.hold_frames == 12
+    assert arc.air_frames == 35
+    trace = DoorExitTrace(
+        label="flyway",
+        from_room=0x9879,
+        target_room=0x92FD,
+        direction="LEFT",
+        start_frame=100,
+        entry_kinematics=entry,
+        first_control_frame=374,
+        input_frames=326,
+        wait_cutscene_frames=274,
+        door_trigger_frame=700,
+        room_flip_frame=743,
+        settled_frame=874,
+        trigger_kinematics=trig,
+        settled_kinematics=settled,
+        jumps=[arc],
+        shots_fired=1,
+    )
+    assert trace.total_frames == 774
+    assert trace.active_to_trigger_frames == 326
+    assert trace.transition_frames == 174
+    assert trace.flip_to_settle_frames == 131
+    payload = trace.to_dict()
+    assert payload["from_room"] == "0x9879"
+    assert payload["target_room"] == "0x92FD"
+    assert payload["jumps"][0]["release_reason"] == "y_threshold"
+    assert payload["jumps"][0]["hold_frames"] == 12

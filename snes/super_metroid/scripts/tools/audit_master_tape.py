@@ -13,6 +13,15 @@ load, RAM write, assist or harness code can have contributed.
 
 ``--headed`` opens the shared viewer at real time; use [ and ] to change speed.
 Skipped frames before ``--from-frame`` still run, unrendered and unthrottled.
+
+``--video OUT.mp4`` encodes the same replay (with audio and a frame/clock/
+button footer) while it audits, so the watchable file and the PASS come from
+one power-on run. The encoder is the shared ``retro_harness.video`` writer; it
+only reads frames and never touches the core.
+
+    uv run python snes/super_metroid/scripts/tools/audit_master_tape.py \\
+        --stem speed_benchmarks/v9_ridley_to_credits_sol/v9_ridley_credits_clean \\
+        --video snes/super_metroid/recordings/v9_full_run.mp4
 """
 
 from __future__ import annotations
@@ -42,6 +51,8 @@ def main() -> int:
     ap.add_argument("--headed", action="store_true")
     ap.add_argument("--from-frame", type=int, default=0)
     ap.add_argument("--max-frames", type=int, default=0)
+    ap.add_argument("--video", type=Path, default=None, help="write an MP4 of the replay from --from-frame")
+    ap.add_argument("--video-layout", choices=("native", "youtube"), default="native")
     args = ap.parse_args()
 
     report = json.loads((REC / f"{args.stem}.json").read_text())
@@ -68,11 +79,26 @@ def main() -> int:
     row_end = len(tape) - tail_frames
     deaths = 0
     leave_got: tuple[int, int, int, int] | None = None
+    writer = None
+    if args.video is not None:
+        from retro_harness.video import FrameVideoWriter, VideoCaptureConfig
+
+        cfg = VideoCaptureConfig.youtube() if args.video_layout == "youtube" else VideoCaptureConfig(scale=3, preset="veryfast")
+        h, w = env.observation_space.shape[:2]
+        # The SNES runs at ~60.1 fps but the footer clock and every report use
+        # 60. Slow the audio by the same ratio so it stays in sync for an hour.
+        audio_rate = env.em.get_audio_rate() * cfg.fps / env.em.get_screen_rate()
+        writer = FrameVideoWriter(
+            args.video, width=w, height=h, fps=cfg.fps, scale=cfg.scale, crf=cfg.crf,
+            preset=cfg.preset, audio_rate=audio_rate, footer=cfg.footer, layout=cfg.layout,
+        )
     for i in range(frames):
         if args.headed and i == args.from_frame:
             from retro_harness.headed import attach_headed
             attach_headed(env, title="Super Metroid tape replay", speed=1.0)
-        env.step(tape[i])
+        obs = env.step(tape[i])[0]
+        if writer is not None and i >= args.from_frame:
+            writer.write(obs, audio=env.em.get_audio(), action=tape[i], frame_index=i)
         if i + 1 == row_end:
             ram = env.get_ram()
             leave_got = (word(ram, 0x79B), word(ram, 0xAF6), word(ram, 0xAFA), word(ram, 0x9C2))
@@ -85,6 +111,8 @@ def main() -> int:
             ram = env.get_ram()
             print(f"frame {i:>7} room 0x{word(ram, 0x79B):04X} "
                   f"({word(ram, 0xAF6)},{word(ram, 0xAFA)}) energy {word(ram, 0x9C2)}", flush=True)
+    if writer is not None:
+        print(f"video {writer.close()} ({writer.frames} frames)", flush=True)
 
     ram = env.get_ram()
     got = {

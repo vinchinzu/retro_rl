@@ -188,3 +188,30 @@ def test_draygon_and_space_jump_skills_registered_in_v7_policy() -> None:
     assert (by_id["draygon_r210"].from_room, by_id["draygon_r210"].to_room) == ("0xDA60", "0xD9AA")
     assert by_id["space_jump_pickup_r211"].target == "maridia.space_jump_pickup"
     assert (by_id["space_jump_pickup_r211"].from_room, by_id["space_jump_pickup_r211"].to_room) == ("0xD9AA", "0xD9AA")
+
+
+def test_v9_gravity_to_draygon_opt_in_profile_and_contracts() -> None:
+    from pathlib import Path
+    from super_metroid.splice.route_policy import resolve_skill
+
+    profile_path = Path(
+        "snes/super_metroid/recordings/speed_benchmarks/v9_gravity_to_draygon_neon/v9_gravity_to_draygon_neon.json"
+    )
+    if not profile_path.is_file():
+        return
+    pol = load_policy(profile_path)
+    active = pol.active_rules()
+    by_id = {r.rule_id: r for r in active}
+    assert "red_tower_maridia_r156_160" in by_id
+    assert by_id["red_tower_maridia_r156_160"].target == "red_tower.hellway_to_skree_maridia"
+    for rule in active:
+        assert rule.mode == "skill"
+        assert rule.target in SKILL_REGISTRY
+        fn, resolved = resolve_skill(rule.target)
+        assert callable(fn) and resolved == rule.target
+    sj = by_id["space_jump_pickup_r211"]
+    assert sj.exit_contract is not None
+    assert sj.exit_contract.items_mask == 0x3325
+    assert sj.exit_contract.beams_mask == 0x1007
+    assert sj.exit_contract.min_power_bombs == 3
+    assert sj.exit_contract.min_missiles == 5

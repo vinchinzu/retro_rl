@@ -55,6 +55,24 @@ SKILL_REGISTRY: dict[str, SkillEntry] = {
         func="play_ceres_elevator_to_landing",
         description="Ceres right-wall kick, ledge hops and Landing Site handoff",
     ),
+    "crateria.landing_to_parlor_fast": SkillEntry(
+        skill_id="crateria.landing_to_parlor_fast",
+        module="super_metroid.routes.kpdr.early_spine",
+        func="play_landing_to_parlor_fast",
+        description="Landing Site (0x91F8 -> 0x92FD) reactive west dash with diagonal pre-open shot and carried exit",
+    ),
+    "crateria.flyway_to_parlor_fast": SkillEntry(
+        skill_id="crateria.flyway_to_parlor_fast",
+        module="super_metroid.routes.kpdr.early_spine",
+        func="play_flyway_to_parlor_fast",
+        description="Flyway (0x9879 -> 0x92FD) arm-pump west dash with diagonal pre-open shot, short-hop, and carried exit",
+    ),
+    "crateria.parlor_walljump_to_terminator": SkillEntry(
+        skill_id="crateria.parlor_walljump_to_terminator",
+        module="super_metroid.routes.kpdr.crateria.alcatraz_escape",
+        func="play_parlor_walljump_to_terminator",
+        description="Post-Bombs Parlor (0x92FD -> 0x990D): wall-jump the Alcatraz chute, bomb the corridor wall",
+    ),
     "crateria.bombs_pickup": SkillEntry(
         skill_id="crateria.bombs_pickup",
         module="super_metroid.combat.bomb_torizo",
@@ -73,11 +91,65 @@ SKILL_REGISTRY: dict[str, SkillEntry] = {
         func="play_bomb_torizo_fast_leave",
         description="Bomb Torizo statue-side fight and Flyway exit",
     ),
+    "brinstar.green_pirates_to_mushrooms": SkillEntry(
+        skill_id="brinstar.green_pirates_to_mushrooms",
+        module="super_metroid.routes.kpdr.brinstar.early_brinstar",
+        func="play_green_pirates_to_mushrooms",
+        description="Green Pirates Shaft (0x99BD -> 0x9969) state-relative zigzag descent to Lower Mushrooms",
+    ),
+    "brinstar.green_pirates_to_main_shaft": SkillEntry(
+        skill_id="brinstar.green_pirates_to_main_shaft",
+        module="super_metroid.routes.kpdr.brinstar.early_brinstar",
+        func="play_green_pirates_to_main_shaft",
+        description="Green Pirates Shaft -> Lower Mushrooms -> Green Brinstar Elevator -> Main Shaft (0x99BD -> 0x9AD9)",
+    ),
+    "brinstar.dachora_to_big_pink": SkillEntry(
+        skill_id="brinstar.dachora_to_big_pink",
+        module="super_metroid.routes.kpdr.brinstar.early_brinstar",
+        func="play_dachora_to_big_pink",
+        description="Dachora Room (0x9CB3 -> 0x9D19) reactive sprint, bomb wall, and Big Pink exit",
+    ),
+    "brinstar.post_charge_to_warehouse": SkillEntry(
+        skill_id="brinstar.post_charge_to_warehouse",
+        module="super_metroid.routes.kpdr.brinstar.early_brinstar",
+        func="play_post_charge_to_warehouse",
+        description="GHZ -> Noob Bridge -> Red Tower -> Skree Boost -> Spazer -> Warehouse Entrance (0x9E52 -> 0xA6A1, skips Sloaters when healthy)",
+    ),
+    "brinstar.post_charge_to_warehouse_no_spazer": SkillEntry(
+        skill_id="brinstar.post_charge_to_warehouse_no_spazer",
+        module="super_metroid.routes.kpdr.brinstar.early_brinstar",
+        func="play_post_charge_to_warehouse_no_spazer",
+        description="Opt-in WIP: GHZ -> Warehouse Entrance (0x9E52 -> 0xA6A1) skipping both Sloaters refill and Spazer Beam",
+    ),
     "kraid.warehouse_direct": SkillEntry(
         skill_id="kraid.warehouse_direct",
         module="super_metroid.routes.kpdr.kraid.to_kraid",
         func="play_warehouse_to_zeela_without_hijump",
         description="Warehouse Entrance to Zeela on one Super and a wall jump",
+    ),
+    "kraid.zeela_to_kihunter_clean": SkillEntry(
+        skill_id="kraid.zeela_to_kihunter_clean",
+        module="super_metroid.routes.kpdr.kraid.to_kraid",
+        func="play_zeela_to_kihunter_clean",
+        description="Tile-driven Zeela Room descent and ceiling-door entry to Warehouse Kihunter (0xA471 -> 0xA4DA)",
+    ),
+    "kraid.kihunter_to_baby": SkillEntry(
+        skill_id="kraid.kihunter_to_baby",
+        module="super_metroid.routes.kpdr.kraid.to_kraid",
+        func="play_kihunter_to_baby_kraid",
+        description="Warehouse Kihunter floor drop to Baby Kraid Room (0xA4DA -> 0xA521)",
+    ),
+    "kraid.baby_kraid_to_eye_clean": SkillEntry(
+        skill_id="kraid.baby_kraid_to_eye_clean",
+        module="super_metroid.routes.kpdr.kraid.from_kraid",
+        func="play_baby_kraid_to_eye_clean",
+        description="Charge-only reactive Baby Kraid Room eastbound clear and drop harvest (0xA521 -> 0xA56B)",
+    ),
+    "kraid.baby_kraid_return_clean": SkillEntry(
+        skill_id="kraid.baby_kraid_return_clean",
+        module="super_metroid.routes.kpdr.kraid.from_kraid",
+        func="play_baby_kraid_return_clean",
+        description="Charge-only reactive Baby Kraid Room westbound return clear and drop harvest (0xA521 -> 0xA4DA)",
     ),
     "kraid.eye_door_direct": SkillEntry(
         skill_id="kraid.eye_door_direct",
@@ -85,17 +157,53 @@ SKILL_REGISTRY: dict[str, SkillEntry] = {
         func="play_eye_to_kraid_no_hijump",
         description="Kraid Eye Door Room crossing and one-Super eye open without Hi-Jump",
     ),
+    "kraid.eye_door_reactive": SkillEntry(
+        skill_id="kraid.eye_door_reactive",
+        module="super_metroid.routes.kpdr.kraid.to_kraid",
+        func="play_eye_to_kraid_reactive",
+        description="State-driven Kraid Eye Door Room crossing and PLM-gated 1-Super eye open (no Hi-Jump/Spazer)",
+    ),
     "kraid.quick_kill_no_hijump": SkillEntry(
         skill_id="kraid.quick_kill_no_hijump",
         module="super_metroid.combat.kraid",
         func="play_kraid_quick_kill_no_hijump",
-        description="Restore-free Charge+Spazer + 3 Supers + 1 Missile Phase-1 Kraid quick kill and Varia exit without Hi-Jump",
+        description="Restore-free Charge (with or without Spazer) + 3 Supers + 1 Missile Phase-1 Kraid quick kill and Varia exit",
+    ),
+    "kraid.varia_collect": SkillEntry(
+        skill_id="kraid.varia_collect",
+        module="super_metroid.combat.kraid",
+        func="play_varia_collect_state",
+        description="Varia Suit pickup in 0xA6E2",
+    ),
+    "kraid.kraid_to_eye_return": SkillEntry(
+        skill_id="kraid.kraid_to_eye_return",
+        module="super_metroid.routes.kpdr.kraid.varia_return",
+        func="play_kraid_to_eye_return",
+        description="Kraid Room -> Eye Door Room return (0xA59F -> 0xA56B)",
+    ),
+    "kraid.eye_to_baby_return": SkillEntry(
+        skill_id="kraid.eye_to_baby_return",
+        module="super_metroid.routes.kpdr.kraid.from_kraid",
+        func="play_eye_to_baby_return",
+        description="Eye Door Room -> Baby Kraid Room return (0xA56B -> 0xA521)",
     ),
     "kraid.kihunter_return": SkillEntry(
         skill_id="kraid.kihunter_return",
         module="super_metroid.routes.kpdr.kraid.to_kraid",
         func="play_kihunter_return_no_hijump",
         description="Warehouse Kihunter Room return via wall-jump and fast IBJ without Hi-Jump",
+    ),
+    "kraid.kihunter_return_clean": SkillEntry(
+        skill_id="kraid.kihunter_return_clean",
+        module="super_metroid.routes.kpdr.kraid.from_kraid",
+        func="play_kihunter_return_clean",
+        description="Warehouse Kihunter Room return via wall-jump and settled/retried IBJ (0xA4DA -> 0xA471)",
+    ),
+    "kraid.zeela_to_etank_clean": SkillEntry(
+        skill_id="kraid.zeela_to_etank_clean",
+        module="super_metroid.routes.kpdr.kraid.from_kraid",
+        func="play_zeela_to_etank_clean",
+        description="Zeela Room lower morph roll into Warehouse Energy Tank Room (0xA471 -> 0xA4B1)",
     ),
     "kraid.warehouse_etank": SkillEntry(
         skill_id="kraid.warehouse_etank",
@@ -108,6 +216,12 @@ SKILL_REGISTRY: dict[str, SkillEntry] = {
         module="super_metroid.routes.kpdr.kraid.to_kraid",
         func="play_zeela_return_no_hijump",
         description="Warehouse Zeela Room climb to Warehouse Entrance without Hi-Jump",
+    ),
+    "kraid.zeela_return_clean": SkillEntry(
+        skill_id="kraid.zeela_return_clean",
+        module="super_metroid.routes.kpdr.kraid.from_kraid",
+        func="play_zeela_return_clean",
+        description="Warehouse Zeela Room return climb with tile-verified r10 c2 clear and wall-kick retry (no Spazer)",
     ),
     "kraid.warehouse_to_business": SkillEntry(
         skill_id="kraid.warehouse_to_business",
@@ -139,6 +253,12 @@ SKILL_REGISTRY: dict[str, SkillEntry] = {
         func="play_bubble_to_bat_cave_clean",
         description="Bubble Mountain direct climb -> Bat Cave (1-Super Clean, skips double Save Room loop)",
     ),
+    "norfair.bubble_to_bat_hijump_clean": SkillEntry(
+        skill_id="norfair.bubble_to_bat_hijump_clean",
+        module="super_metroid.routes.kpdr.norfair._to_bat_cave_mid",
+        func="play_bubble_to_bat_hijump_clean",
+        description="Bubble Mountain Hi-Jump climb + mid-top leap -> Bat Cave (1-Super Clean, skips double Save Room)",
+    ),
     "norfair.bubble_to_bat_no_hijump": SkillEntry(
         skill_id="norfair.bubble_to_bat_no_hijump",
         module="super_metroid.routes.kpdr.norfair.to_bat_cave",
@@ -149,7 +269,13 @@ SKILL_REGISTRY: dict[str, SkillEntry] = {
         skill_id="norfair.cathedral_entrance_no_hijump",
         module="super_metroid.routes.kpdr.norfair.cathedral",
         func="play_cathedral_entrance_no_hijump",
-        description="Cathedral Entrance crossing without Hi-Jump via mid-shelf IBJ",
+        description="Cathedral Entrance crossing via mid-shelf IBJ (prefers 5 Missiles when available to save Supers)",
+    ),
+    "norfair.cathedral_hijump_clean": SkillEntry(
+        skill_id="norfair.cathedral_hijump_clean",
+        module="super_metroid.routes.kpdr.norfair.rising_tide",
+        func="play_cathedral_hijump_clean",
+        description="Cathedral Hi-Jump crossing with stalactite-safe hops and overhang recovery (0xA788 -> 0xAFA3)",
     ),
     "norfair.cathedral_no_hijump": SkillEntry(
         skill_id="norfair.cathedral_no_hijump",
@@ -163,11 +289,395 @@ SKILL_REGISTRY: dict[str, SkillEntry] = {
         func="play_rising_tide_no_hijump",
         description="Rising Tide crossing without Hi-Jump via bottom morph tunnel",
     ),
+    "norfair.bat_cave_to_speed_clean": SkillEntry(
+        skill_id="norfair.bat_cave_to_speed_clean",
+        module="super_metroid.routes.kpdr.norfair.to_speed",
+        func="play_bat_cave_to_speed_clean",
+        description="Tile-verified Charge-safe Bat Cave climb -> Speed Booster Hall (0xB07A -> 0xACF0)",
+    ),
+    "norfair.speed_hall_to_speed": SkillEntry(
+        skill_id="norfair.speed_hall_to_speed",
+        module="super_metroid.routes.kpdr.norfair.to_speed",
+        func="play_speed_hall_to_speed",
+        description="Speed Booster Hall dash + 1-Super door + Speed Booster collect (0xACF0 -> 0xAD1B)",
+    ),
+    "norfair.speed_room_to_bat_cave": SkillEntry(
+        skill_id="norfair.speed_room_to_bat_cave",
+        module="super_metroid.routes.kpdr.norfair.speed_return",
+        func="play_speed_room_to_bat_cave",
+        description="Speed Booster Room exit + reverse Speed Hall dash -> Bat Cave (0xAD1B -> 0xB07A)",
+    ),
+    "norfair.bubble_floor_exit": SkillEntry(
+        skill_id="norfair.bubble_floor_exit",
+        module="super_metroid.routes.kpdr.norfair.to_bat_cave",
+        func="play_bubble_floor_exit",
+        description="Bubble Mountain (0xACB3 -> 0xAEDF) reactive 1-PB floor exit without Spring Ball",
+    ),
     "norfair.bat_cave_return": SkillEntry(
         skill_id="norfair.bat_cave_return",
         module="super_metroid.routes.kpdr.norfair.to_speed",
         func="play_bat_cave_return_farm",
         description="Bat Cave return (0xB07A -> 0xACB3) farming upper Gamets for M>=6 and S>=1",
+    ),
+    "norfair.bat_cave_return_clean": SkillEntry(
+        skill_id="norfair.bat_cave_return_clean",
+        module="super_metroid.routes.kpdr.norfair.to_speed",
+        func="play_bat_cave_return_clean",
+        description="Bat Cave return (0xB07A -> 0xACB3) farming upper Gamets for Wave/Ice ammo + HP and pulsing lava exit",
+    ),
+    "norfair.bubble_to_single": SkillEntry(
+        skill_id="norfair.bubble_to_single",
+        module="super_metroid.routes.kpdr.wave.bubble_to_single",
+        func="play_bubble_to_single_chamber",
+        description="Bubble Mountain -> Single Chamber (0xACB3 -> 0xAD5E)",
+    ),
+    "norfair.single_to_double": SkillEntry(
+        skill_id="norfair.single_to_double",
+        module="super_metroid.routes.kpdr.wave.single_to_double",
+        func="play_single_to_double_chamber",
+        description="Single Chamber -> Double Chamber (0xAD5E -> 0xADAD)",
+    ),
+    "norfair.double_to_wave": SkillEntry(
+        skill_id="norfair.double_to_wave",
+        module="super_metroid.routes.kpdr.wave.double_to_wave",
+        func="play_double_chamber_to_wave",
+        description="Double Chamber -> Wave Beam Room collect (0xADAD -> 0xADDE)",
+    ),
+    "norfair.wave_to_double": SkillEntry(
+        skill_id="norfair.wave_to_double",
+        module="super_metroid.routes.kpdr.wave.wave_to_double",
+        func="play_wave_to_double_chamber",
+        description="Wave Beam Room -> Double Chamber return (0xADDE -> 0xADAD)",
+    ),
+    "norfair.double_to_single": SkillEntry(
+        skill_id="norfair.double_to_single",
+        module="super_metroid.routes.kpdr.wave.double_to_single",
+        func="play_double_to_single_chamber",
+        description="Double Chamber -> Single Chamber return (0xADAD -> 0xAD5E)",
+    ),
+    "norfair.single_to_bubble": SkillEntry(
+        skill_id="norfair.single_to_bubble",
+        module="super_metroid.routes.kpdr.wave.single_to_bubble",
+        func="play_single_to_bubble",
+        description="Single Chamber -> Bubble Mountain return (0xAD5E -> 0xACB3)",
+    ),
+    "norfair.bubble_to_farm": SkillEntry(
+        skill_id="norfair.bubble_to_farm",
+        module="super_metroid.routes.kpdr.wave.bubble_to_farm",
+        func="play_bubble_to_farm",
+        description="Bubble Mountain -> Upper Norfair Farming Room (0xACB3 -> 0xAF72)",
+    ),
+    "norfair.farm_to_speedway": SkillEntry(
+        skill_id="norfair.farm_to_speedway",
+        module="super_metroid.routes.kpdr.wave.farm_to_speedway",
+        func="play_farm_to_speedway",
+        description="Upper Norfair Farming Room -> Frog Speedway (0xAF72 -> 0xB106)",
+    ),
+    "norfair.speedway_to_frog": SkillEntry(
+        skill_id="norfair.speedway_to_frog",
+        module="super_metroid.routes.kpdr.wave.speedway_to_frog",
+        func="play_speedway_to_frog_save",
+        description="Frog Speedway -> Frog Savestation (0xB106 -> 0xB167)",
+    ),
+    "norfair.frog_to_business": SkillEntry(
+        skill_id="norfair.frog_to_business",
+        module="super_metroid.routes.kpdr.wave.frog_to_business",
+        func="play_frog_save_to_business",
+        description="Frog Savestation -> Business Center (0xB167 -> 0xA7DE)",
+    ),
+    "norfair.speedway_to_business": SkillEntry(
+        skill_id="norfair.speedway_to_business",
+        module="super_metroid.routes.kpdr.wave.frog_to_business",
+        func="play_speedway_to_business",
+        description="Frog Speedway -> Frog Savestation -> Business Center floor (0xB106 -> 0xA7DE)",
+    ),
+    "norfair.business_floor_to_ice_gate": SkillEntry(
+        skill_id="norfair.business_floor_to_ice_gate",
+        module="super_metroid.routes.kpdr.ice.business_to_gate",
+        func="play_business_to_ice_gate",
+        description="Business Center (floor or elevator) -> Ice Beam Gate Room (0xA7DE -> 0xA815)",
+    ),
+    "norfair.business_floor_to_ice_gate_search": SkillEntry(
+        skill_id="norfair.business_floor_to_ice_gate_search",
+        module="super_metroid.routes.kpdr.ice.business_to_gate",
+        func="play_business_floor_to_ice_gate_search",
+        description="Business Center floor -> Ice Beam Gate Room: beam search to the Super lip along the human line (460f vs 3,786f climb-and-drop)",
+    ),
+    "norfair.ice_gate_to_acid": SkillEntry(
+        skill_id="norfair.ice_gate_to_acid",
+        module="super_metroid.routes.kpdr.ice.gate_to_acid",
+        func="play_ice_gate_to_acid",
+        description="Ice Beam Gate Room -> Ice Beam Acid/Trippers Room (0xA815 -> 0xA75D)",
+    ),
+    "norfair.ice_acid_to_snake": SkillEntry(
+        skill_id="norfair.ice_acid_to_snake",
+        module="super_metroid.routes.kpdr.ice.acid_to_snake",
+        func="play_ice_acid_to_snake",
+        description="Ice Beam Acid/Trippers Room -> Ice Beam Snake Room (0xA75D -> 0xA8B9)",
+    ),
+    "norfair.ice_snake_to_ice": SkillEntry(
+        skill_id="norfair.ice_snake_to_ice",
+        module="super_metroid.routes.kpdr.ice.snake_to_ice",
+        func="play_ice_snake_to_ice",
+        description="Ice Beam Snake Room -> Ice Beam Room collect (0xA8B9 -> 0xA890)",
+    ),
+    "norfair.ice_to_snake": SkillEntry(
+        skill_id="norfair.ice_to_snake",
+        module="super_metroid.routes.kpdr.ice.ice_to_snake",
+        func="play_ice_to_snake",
+        description="Ice Beam Room -> Ice Beam Snake Room return (0xA890 -> 0xA8B9)",
+    ),
+    "norfair.golden_torizo_clean": SkillEntry(
+        skill_id="norfair.golden_torizo_clean",
+        module="super_metroid.combat.golden_torizo",
+        func="play_golden_torizo_clean_room",
+        description="Golden Torizo (0xB283 -> 0xB6C1) restore-free Charged Plasma fight, Super drop sweep, and Screw Attack Room exit",
+    ),
+    "norfair.metal_pirates_clean": SkillEntry(
+        skill_id="norfair.metal_pirates_clean",
+        module="super_metroid.combat.metal_pirates",
+        func="play_metal_pirates_clean_room",
+        description="Metal Pirates (0xB62B -> 0xB482) restore-free timed Charged Plasma kills, drop sweep, and gated alcove door exit",
+    ),
+    "norfair.ridley_autopilot": SkillEntry(
+        skill_id="norfair.ridley_autopilot",
+        module="super_metroid.combat.ridley",
+        func="play_ridley_autopilot",
+        description="Ridley (0xB32E -> 0xB698) restore-free dispatcher: fingerprint-guarded benchmark fast path, reactive fight, death-grab/drop sweep, lava-safe left exit",
+    ),
+    "norfair.ridley_autopilot_reactive": SkillEntry(
+        skill_id="norfair.ridley_autopilot_reactive",
+        module="super_metroid.combat.ridley",
+        func="play_ridley_autopilot_reactive",
+        description="Ridley autopilot with the benchmark fast path disabled (coverage / A-B mode)",
+    ),
+    "norfair.ridley_tank_roundtrip": SkillEntry(
+        skill_id="norfair.ridley_tank_roundtrip",
+        module="super_metroid.routes.kpdr.norfair.ridley_return",
+        func="play_ridley_tank_roundtrip",
+        description="Ridley Tank Room (0xB698 -> 0xB32E): reactive E-Tank pickup (max_E=499) and east exit",
+    ),
+    "norfair.ridley_room_return": SkillEntry(
+        skill_id="norfair.ridley_room_return",
+        module="super_metroid.routes.kpdr.norfair.ridley_return",
+        func="play_ridley_room_return",
+        description="Ridley's Room return (0xB32E -> 0xB37A): Space Jump climb to top-east door",
+    ),
+    "norfair.ln_farming_return": SkillEntry(
+        skill_id="norfair.ln_farming_return",
+        module="super_metroid.routes.kpdr.norfair.ridley_return",
+        func="play_ln_farming_return",
+        description="Lower Norfair Farming Room return (0xB37A -> 0xB482): Screw Attack dash-hop east",
+    ),
+    "norfair.plowerhouse_return": SkillEntry(
+        skill_id="norfair.plowerhouse_return",
+        module="super_metroid.routes.kpdr.norfair.ridley_return",
+        func="play_plowerhouse_return",
+        description="Plowerhouse Room return (0xB482 -> 0xB62B): platform sprint and spin-hop across lava",
+    ),
+    "norfair.metal_pirates_return": SkillEntry(
+        skill_id="norfair.metal_pirates_return",
+        module="super_metroid.routes.kpdr.norfair.ridley_return",
+        func="play_metal_pirates_return",
+        description="Metal Pirates Room return (0xB62B -> 0xB5D5): floor sprint hopping both pirates",
+    ),
+    "norfair.wasteland_return": SkillEntry(
+        skill_id="norfair.wasteland_return",
+        module="super_metroid.routes.kpdr.norfair.ridley_return",
+        func="play_wasteland_return",
+        description="Wasteland return (0xB5D5 -> 0xB585): Space Jump shaft, 1 PB ceiling, morph bomb tunnel, ceiling door",
+    ),
+    "norfair.red_kihunter_return": SkillEntry(
+        skill_id="norfair.red_kihunter_return",
+        module="super_metroid.routes.kpdr.norfair.ridley_return",
+        func="play_red_kihunter_return",
+        description="Red Kihunter Shaft return (0xB585 -> 0xB6EE): morph bomb tunnel and Screw/Space Jump climb",
+    ),
+    "norfair.fireflea_return": SkillEntry(
+        skill_id="norfair.fireflea_return",
+        module="super_metroid.routes.kpdr.norfair.ridley_return",
+        func="play_fireflea_return",
+        description="Lower Norfair Fireflea Room return (0xB6EE -> 0xB510): Space Jump shaft climb to top-west door",
+    ),
+    "norfair.spring_ball_maze_return": SkillEntry(
+        skill_id="norfair.spring_ball_maze_return",
+        module="super_metroid.routes.kpdr.norfair.ridley_return",
+        func="play_spring_ball_maze_return",
+        description="Spring Ball Maze return (0xB510 -> 0xB656): shaft climb + +5M pickup (max_M=25) + west exit",
+    ),
+    "norfair.spring_ball_maze_direct": SkillEntry(
+        skill_id="norfair.spring_ball_maze_direct",
+        module="super_metroid.routes.kpdr.norfair.ridley_return",
+        func="play_spring_ball_maze_direct",
+        description="Spring Ball Maze return (0xB510 -> 0xB656) direct without +5M pickup (alt)",
+    ),
+    "norfair.three_musketeers_return": SkillEntry(
+        skill_id="norfair.three_musketeers_return",
+        module="super_metroid.routes.kpdr.norfair.ridley_return",
+        func="play_three_musketeers_return",
+        description="Three Musketeers' Room return (0xB656 -> 0xAD5E): east slalom, r44 morph tunnel, 3 chimneys, west exit",
+    ),
+    "norfair.single_chamber_return": SkillEntry(
+        skill_id="norfair.single_chamber_return",
+        module="super_metroid.routes.kpdr.norfair.ridley_return",
+        func="play_single_chamber_return",
+        description="Single Chamber return (0xAD5E -> 0xACB3): crumble drop, c61/c48 bombs, r08 morph tunnel -> Bubble",
+    ),
+    "norfair.speed_hall_to_speed_room": SkillEntry(
+        skill_id="norfair.speed_hall_to_speed_room",
+        module="super_metroid.routes.kpdr.norfair.to_speed",
+        func="play_speed_hall_to_speed_room",
+        description="Speed Booster Hall crumble dash + RAM-verified 1-Super door (0xACF0 -> 0xAD1B, M=0 safe)",
+    ),
+    "norfair.bubble_direct_to_farm": SkillEntry(
+        skill_id="norfair.bubble_direct_to_farm",
+        module="super_metroid.routes.kpdr.norfair.business_frog",
+        func="play_bubble_direct_to_farm",
+        description="Bubble Mountain direct (0xACB3 -> 0xAF72): 1-PB bottom-west exit skipping Purple Shaft detour",
+    ),
+    "norfair.un_farm_to_frog_speedway": SkillEntry(
+        skill_id="norfair.un_farm_to_frog_speedway",
+        module="super_metroid.routes.kpdr.norfair.business_frog",
+        func="play_un_farm_to_frog_speedway",
+        description="Upper Norfair Farming Room return (0xAF72 -> 0xB106): west sprint hopping central pit",
+    ),
+    "norfair.frog_speedway_return": SkillEntry(
+        skill_id="norfair.frog_speedway_return",
+        module="super_metroid.routes.kpdr.norfair.business_frog",
+        func="play_frog_speedway_return",
+        description="Frog Speedway return (0xB106 -> 0xB167): full Speed Booster west sprint",
+    ),
+    "norfair.frog_save_return": SkillEntry(
+        skill_id="norfair.frog_save_return",
+        module="super_metroid.routes.kpdr.norfair.business_frog",
+        func="play_frog_save_return",
+        description="Frog Savestation return (0xB167 -> 0xA7DE): west sprint into Business Center",
+    ),
+    "norfair.business_center_to_warehouse": SkillEntry(
+        skill_id="norfair.business_center_to_warehouse",
+        module="super_metroid.routes.kpdr.norfair.business_frog",
+        func="play_business_center_to_warehouse",
+        description="Business Center return (0xA7DE -> 0xA6A1): Space Jump shaft climb and Warehouse elevator UP",
+    ),
+    "red_tower.warehouse_return": SkillEntry(
+        skill_id="red_tower.warehouse_return",
+        module="super_metroid.routes.kpdr.red_tower.red_stack",
+        func="play_warehouse_return_to_boyon",
+        description="Warehouse Entrance return (0xA6A1 -> 0xCF80): elevator settle and west sprint",
+    ),
+    "red_tower.boyon_return": SkillEntry(
+        skill_id="red_tower.boyon_return",
+        module="super_metroid.routes.kpdr.red_tower.red_stack",
+        func="play_boyon_return_to_tube",
+        description="Boyon Gate Hall lower return (0xCF80 -> 0xCEFB): west sprint",
+    ),
+    "red_tower.maridia_tube_return": SkillEntry(
+        skill_id="red_tower.maridia_tube_return",
+        module="super_metroid.routes.kpdr.red_tower.red_stack",
+        func="play_maridia_tube_return",
+        description="Maridia Tube return (0xCEFB -> 0xCF54): west sprint hopping broken glass shaft",
+    ),
+    "red_tower.west_tube_return": SkillEntry(
+        skill_id="red_tower.west_tube_return",
+        module="super_metroid.routes.kpdr.red_tower.red_stack",
+        func="play_west_tube_return",
+        description="West Maridia Tube Tunnel return (0xCF54 -> 0xA408): west sprint",
+    ),
+    "red_tower.below_spazer_return": SkillEntry(
+        skill_id="red_tower.below_spazer_return",
+        module="super_metroid.routes.kpdr.red_tower.red_stack",
+        func="play_below_spazer_return",
+        description="Below Spazer return (0xA408 -> 0xA3DD): west sprint hopping floor gaps",
+    ),
+    "red_tower.skree_boost_return": SkillEntry(
+        skill_id="red_tower.skree_boost_return",
+        module="super_metroid.routes.kpdr.red_tower.red_stack",
+        func="play_skree_boost_return",
+        description="Skree Boost Room return (0xA3DD -> 0xA253): west sprint across pits into Red Tower",
+    ),
+    "red_tower.direct_to_hellway": SkillEntry(
+        skill_id="red_tower.direct_to_hellway",
+        module="super_metroid.routes.kpdr.red_tower.red_stack",
+        func="play_red_tower_direct_to_hellway",
+        description="Red Tower direct climb (0xA253 -> 0xA2F7): bottom-to-top Space Jump skipping Skree loop (0 Supers)",
+    ),
+    "red_tower.hellway_direct": SkillEntry(
+        skill_id="red_tower.hellway_direct",
+        module="super_metroid.routes.kpdr.red_tower.red_stack",
+        func="play_hellway_direct",
+        description="Hellway direct (0xA2F7 -> 0xA322): Screw Attack Space Jump east crossing",
+    ),
+    "red_tower.caterpillar_to_elevator": SkillEntry(
+        skill_id="red_tower.caterpillar_to_elevator",
+        module="super_metroid.routes.kpdr.red_tower.red_stack",
+        func="play_caterpillar_to_elevator",
+        description="Caterpillar Room return (0xA322 -> 0x962A): Space Jump climb and Red Brinstar elevator UP",
+    ),
+    "red_tower.red_elevator_to_crateria": SkillEntry(
+        skill_id="red_tower.red_elevator_to_crateria",
+        module="super_metroid.routes.kpdr.red_tower.red_stack",
+        func="play_red_elevator_to_crateria",
+        description="Red Brinstar Elevator Room (0x962A -> 0x948C): elevator settle, ceiling cap shot, climb out",
+    ),
+    "tourian.crateria_kihunter_return": SkillEntry(
+        skill_id="tourian.crateria_kihunter_return",
+        module="super_metroid.routes.kpdr.tourian.entry",
+        func="play_crateria_kihunter_return",
+        description="Crateria Kihunter Room return (0x948C -> 0x95D4): shaft Space Jump, ceiling shot, west sprint",
+    ),
+    "tourian.crateria_tube_return": SkillEntry(
+        skill_id="tourian.crateria_tube_return",
+        module="super_metroid.routes.kpdr.tourian.entry",
+        func="play_crateria_tube_return",
+        description="Crateria Tube return (0x95D4 -> 0x91F8): west sprint to Landing Site",
+    ),
+    "tourian.landing_site_gunship_refill": SkillEntry(
+        skill_id="tourian.landing_site_gunship_refill",
+        module="super_metroid.routes.kpdr.tourian.entry",
+        func="play_landing_site_gunship_refill",
+        description="Landing Site (0x91F8 -> 0x92FD): Speed Booster approach, Gunship full refill (499E/25M/10S/5PB), west sprint",
+    ),
+    "tourian.landing_site_direct": SkillEntry(
+        skill_id="tourian.landing_site_direct",
+        module="super_metroid.routes.kpdr.tourian.entry",
+        func="play_landing_site_direct",
+        description="Landing Site direct (0x91F8 -> 0x92FD): Speed Booster west sprint skipping Gunship (alt)",
+    ),
+    "tourian.parlor_to_terminator": SkillEntry(
+        skill_id="tourian.parlor_to_terminator",
+        module="super_metroid.routes.kpdr.tourian.entry",
+        func="play_parlor_to_terminator",
+        description="Parlor and Alcatraz (0x92FD -> 0x990D): upper hall crossing and c15 bomb wall to Terminator",
+    ),
+    "tourian.terminator_to_green_pirates": SkillEntry(
+        skill_id="tourian.terminator_to_green_pirates",
+        module="super_metroid.routes.kpdr.tourian.entry",
+        func="play_terminator_to_green_pirates",
+        description="Terminator Room (0x990D -> 0x99BD): Speed Booster down-ramp sprint to Green Pirates",
+    ),
+    "tourian.green_pirates_fast": SkillEntry(
+        skill_id="tourian.green_pirates_fast",
+        module="super_metroid.routes.kpdr.tourian.entry",
+        func="play_green_pirates_fast",
+        description="Green Pirates Shaft (0x99BD -> 0xA5ED): fast inner-edge zigzag + pre-selected 1-Super red door",
+    ),
+    "tourian.statues_hallway_sprint": SkillEntry(
+        skill_id="tourian.statues_hallway_sprint",
+        module="super_metroid.routes.kpdr.tourian.entry",
+        func="play_statues_hallway_sprint",
+        description="Statues Hallway (0xA5ED -> 0xA66A): Speed Booster east sprint and east-sill vault",
+    ),
+    "tourian.statues_room_to_tourian": SkillEntry(
+        skill_id="tourian.statues_room_to_tourian",
+        module="super_metroid.routes.kpdr.tourian.entry",
+        func="play_statues_room_to_tourian",
+        description="Golden Four Statues Room (0xA66A -> 0xDAAE): reactive unlock, r21 bar clear, and Tourian elevator descent",
+    ),
+    "tourian.green_pirates_to_statues": SkillEntry(
+        skill_id="tourian.green_pirates_to_statues",
+        module="super_metroid.routes.kpdr.tourian.entry",
+        func="play_green_pirates_to_statues",
+        description="Green Pirates Shaft (0x99BD -> 0xA5ED) direct moonwalk-safe descent and 1-Super red door to Statues Hallway",
     ),
     "tourian.first_room_direct": SkillEntry(
         skill_id="tourian.first_room_direct",
@@ -217,6 +727,30 @@ SKILL_REGISTRY: dict[str, SkillEntry] = {
         func="play_rinka_shaft_direct",
         description="Rinka Shaft direct drop -> Mother Brain (rows 328-330, skips Lower Tourian Save Room)",
     ),
+    "tourian.mother_brain_phase12": SkillEntry(
+        skill_id="tourian.mother_brain_phase12",
+        module="super_metroid.combat.mother_brain",
+        func="play_mother_brain_phase12",
+        description="Mother Brain (0xDD58) reactive Ice Zebetite Skip, r09 tunnels, Glass/MB1, and zero-restore MB2 -> Rainbow Kneel",
+    ),
+    "tourian.mother_brain_phase12_v8": SkillEntry(
+        skill_id="tourian.mother_brain_phase12_v8",
+        module="super_metroid.combat.mother_brain",
+        func="play_mother_brain_phase12_v8_entry",
+        description="Mother Brain phase 1 & 2 after the searched V8 post-G4 entry delay (arrival-RNG specific)",
+    ),
+    "tourian.mother_brain_phase12_v8_fast": SkillEntry(
+        skill_id="tourian.mother_brain_phase12_v8_fast",
+        module="super_metroid.combat.mother_brain",
+        func="play_mother_brain_phase12_v8_fast_entry",
+        description="Mother Brain phase 1 & 2, delay searched for the fast V8 Metroid-room line (arrival-RNG specific)",
+    ),
+    "tourian.metroid_rooms_v8": SkillEntry(
+        skill_id="tourian.metroid_rooms_v8",
+        module="super_metroid.routes.kpdr.tourian.metroid_rooms",
+        func="play_metroid_rooms_v8_entry",
+        description="Metroid Rooms 1-4 (rows 316-319) after the searched V8 arrival delay (arrival-RNG specific)",
+    ),
     "kraid.varia_to_kraid": SkillEntry(
         skill_id="kraid.varia_to_kraid",
         module="super_metroid.routes.kpdr.kraid.varia_return",
@@ -234,6 +768,12 @@ SKILL_REGISTRY: dict[str, SkillEntry] = {
         module="super_metroid.routes.kpdr.red_tower.red_stack",
         func="play_red_upper_space_jump",
         description="Red Tower upper shaft Space Jumps, ceiling shot and Hellway exit",
+    ),
+    "red_tower.hellway_to_skree_maridia": SkillEntry(
+        skill_id="red_tower.hellway_to_skree_maridia",
+        module="super_metroid.routes.kpdr.red_tower.red_stack",
+        func="play_red_tower_hellway_to_skree_maridia",
+        description="Red Tower Hellway descent (0xA253 -> 0xA3DD): Geega PB/HP farm, Wave floor clear (0 PB), Sloaters HP fallback",
     ),
     "wrecked_ship.moat": SkillEntry(
         skill_id="wrecked_ship.moat",
@@ -259,11 +799,48 @@ SKILL_REGISTRY: dict[str, SkillEntry] = {
         func="play_phantoon_clean_fight_and_exit",
         description="Phantoon Clean reactive right-wall sniper + drop harvest + loot exit (0xCD13 -> 0xCC6F)",
     ),
+    "wrecked_ship.phantoon_search": SkillEntry(
+        skill_id="wrecked_ship.phantoon_search",
+        module="super_metroid.routes.kpdr.wrecked_ship.phantoon_fight",
+        func="play_phantoon_search_fight_and_exit",
+        description="Phantoon lookahead fight planned in worker emulators from the live entry + loot exit (0xCD13 -> 0xCC6F)",
+        restore_free=False,
+    ),
     "wrecked_ship.attic_beam_harvest": SkillEntry(
         skill_id="wrecked_ship.attic_beam_harvest",
         module="super_metroid.routes.kpdr.wrecked_ship.gravity_collect",
         func="play_attic_beam_harvest",
         description="Attic beam-only kill-all + drop harvest + running exit to West Ocean (keeps the Power Bomb)",
+    ),
+    "maridia.tube_direct": SkillEntry(
+        skill_id="maridia.tube_direct",
+        module="super_metroid.routes.kpdr.maridia.entry",
+        func="play_tube_direct",
+        description="Maridia Tube break (0xCEFB -> 0xCFC9): momentum-safe PB select, break glass, climb to Main Street",
+    ),
+    "maridia.everest_short_sparks": SkillEntry(
+        skill_id="maridia.everest_short_sparks",
+        module="super_metroid.routes.kpdr.maridia.entry",
+        func="play_everest_short_sparks",
+        description="Mt. Everest (0xD0B9 -> 0xD1A3): two vertical short-charge shinesparks to Crab Shaft",
+    ),
+    "maridia.crab_shaft_direct": SkillEntry(
+        skill_id="maridia.crab_shaft_direct",
+        module="super_metroid.routes.kpdr.maridia.entry",
+        func="play_crab_shaft_direct",
+        description="Crab Shaft (0xD1A3 -> 0xD5A7): beam floor clear and 1-Super green door to Aqueduct",
+    ),
+    "maridia.aqueduct_short_spark": SkillEntry(
+        skill_id="maridia.aqueduct_short_spark",
+        module="super_metroid.routes.kpdr.maridia.entry",
+        func="play_aqueduct_short_spark",
+        description="Aqueduct (0xD5A7 -> 0xD617): 1-PB floor clear and vertical short spark to Botwoon Hallway",
+    ),
+    "maridia.botwoon_hallway_direct": SkillEntry(
+        skill_id="maridia.botwoon_hallway_direct",
+        module="super_metroid.routes.kpdr.maridia.entry",
+        func="play_botwoon_hallway_direct",
+        description="Botwoon Hallway (0xD617 -> 0xD95E): c36 shot-block verified short-charge to Botwoon",
     ),
     "maridia.draygon_clean": SkillEntry(
         skill_id="maridia.draygon_clean",
@@ -307,6 +884,276 @@ SKILL_REGISTRY: dict[str, SkillEntry] = {
         func="play_west_cactus_drop",
         description="West Cactus Alley direct drop to Butterfly Room",
     ),
+    "maridia.colosseum_recharge": SkillEntry(
+        skill_id="maridia.colosseum_recharge",
+        module="super_metroid.routes.kpdr.maridia.post_draygon",
+        func="play_colosseum_recharge",
+        description="Colosseum five-Missile red hatch, Energy Recharge and carried-speed Space Jump to Halfie Climb",
+    ),
+    "maridia.east_cactus_direct": SkillEntry(
+        skill_id="maridia.east_cactus_direct",
+        module="super_metroid.routes.kpdr.maridia.post_draygon",
+        func="play_east_cactus_direct",
+        description="East Cactus Alley top corridor, floor passage, morph slot and west shaft",
+    ),
+    "maridia.plasma_spark_ascent": SkillEntry(
+        skill_id="maridia.plasma_spark_ascent",
+        module="super_metroid.routes.kpdr.maridia.post_draygon",
+        func="play_plasma_spark_ascent",
+        description="Plasma Spark Room Space Jump from the Butterfly hatch to Kassiuz",
+    ),
+    "maridia.kassiuz_climb": SkillEntry(
+        skill_id="maridia.kassiuz_climb",
+        module="super_metroid.routes.kpdr.maridia.post_draygon",
+        func="play_kassiuz_climb",
+        description="Kassiuz Room Space Jump climb to the Plasma Tutorial hatch",
+    ),
+    "maridia.plasma_pickup": SkillEntry(
+        skill_id="maridia.plasma_pickup",
+        module="super_metroid.routes.kpdr.maridia.post_draygon",
+        func="play_plasma_pickup",
+        description="Plasma Room descent, orb, pickup and fanfare until control returns",
+    ),
+    "maridia.plasma_room_exit": SkillEntry(
+        skill_id="maridia.plasma_room_exit",
+        module="super_metroid.routes.kpdr.maridia.post_draygon",
+        func="play_plasma_room_exit",
+        description="Plasma Room pirates and Tutorial hatch without spending ammo",
+    ),
+    "maridia.plasma_spark_return": SkillEntry(
+        skill_id="maridia.plasma_spark_return",
+        module="super_metroid.routes.kpdr.maridia.post_draygon",
+        func="play_plasma_spark_return",
+        description="Plasma Spark west shaft descent and one-Super Toilet Bowl hatch",
+    ),
+    "maridia.crab_tunnel_turnback": SkillEntry(
+        skill_id="maridia.crab_tunnel_turnback",
+        module="super_metroid.routes.kpdr.maridia.post_draygon",
+        func="play_crab_tunnel_turnback",
+        description="Crab Tunnel turnback through the entry hatch to Crab Hole",
+    ),
+    "maridia.boyon_gate_with_super": SkillEntry(
+        skill_id="maridia.boyon_gate_with_super",
+        module="super_metroid.routes.kpdr.maridia.post_draygon",
+        func="play_boyon_gate_with_super",
+        description="East Tunnel one-Super gate shot and Warehouse Entrance drop",
+    ),
+    "maridia.plasma_tutorial_return": SkillEntry(
+        skill_id="maridia.plasma_tutorial_return",
+        module="super_metroid.routes.kpdr.maridia.plasma_return",
+        func="play_plasma_tutorial_return",
+        description="Plasma Tutorial return (0xD27E -> 0xD387): Puyo sweep with live 0xF345 S/PB drop collection",
+    ),
+    "maridia.kassiuz_return": SkillEntry(
+        skill_id="maridia.kassiuz_return",
+        module="super_metroid.routes.kpdr.maridia.plasma_return",
+        func="play_kassiuz_return",
+        description="Kassiuz Room return (0xD387 -> 0xD340): fast drop when S>=1, else en-route Hiru harvest",
+    ),
+    "maridia.plasma_spark_return_reliable": SkillEntry(
+        skill_id="maridia.plasma_spark_return_reliable",
+        module="super_metroid.routes.kpdr.maridia.plasma_return",
+        func="play_plasma_spark_return_reliable",
+        description="Plasma Spark return (0xD340 -> 0xD408): zero-overhead when S>=1, en-route s8/s7 Hiru + bounded Kassiuz bounce when S==0",
+    ),
+    "maridia.toilet_bowl_drop": SkillEntry(
+        skill_id="maridia.toilet_bowl_drop",
+        module="super_metroid.routes.kpdr.maridia.plasma_return",
+        func="play_toilet_bowl_drop",
+        description="Toilet Bowl vertical drop (0xD408 -> 0xD48E)",
+    ),
+    "maridia.oasis_to_west_sand": SkillEntry(
+        skill_id="maridia.oasis_to_west_sand",
+        module="super_metroid.routes.kpdr.maridia.plasma_return",
+        func="play_oasis_to_west_sand",
+        description="Oasis chute drop, r21 bomb clear, and west exit to West Sand Hall (0xD48E -> 0xD461)",
+    ),
+    "maridia.west_sand_direct": SkillEntry(
+        skill_id="maridia.west_sand_direct",
+        module="super_metroid.routes.kpdr.maridia.plasma_return",
+        func="play_west_sand_direct",
+        description="West Sand Hall Space Jump glide west over quicksand (0xD461 -> 0xD252, retires static override)",
+    ),
+    "maridia.lonely_crab_direct": SkillEntry(
+        skill_id="maridia.lonely_crab_direct",
+        module="super_metroid.routes.kpdr.maridia.plasma_return",
+        func="play_lonely_crab_direct",
+        description="Lonely Crab Room west sprint with conditional ceiling Sciser PB top-off (0xD252 -> 0xD21C)",
+    ),
+    "maridia.crab_hole_direct": SkillEntry(
+        skill_id="maridia.crab_hole_direct",
+        module="super_metroid.routes.kpdr.maridia.plasma_return",
+        func="play_crab_hole_direct",
+        description="Crab Hole direct morph chute to Boyon Gate (r232-234 collapsed, 0xD21C -> 0xCF80, skips Crab Tunnel)",
+    ),
+    "maridia.boyon_gate_reliable": SkillEntry(
+        skill_id="maridia.boyon_gate_reliable",
+        module="super_metroid.routes.kpdr.maridia.plasma_return",
+        func="play_boyon_gate_reliable",
+        description="Boyon Gate Hall (0xCF80 -> 0xA6A1): zero-overhead when S>=1 with bounded Zebbo S==0 fallback",
+    ),
+    "norfair.warehouse_down_to_business": SkillEntry(
+        skill_id="norfair.warehouse_down_to_business",
+        module="super_metroid.routes.kpdr.norfair.lower_norfair_approach",
+        func="play_warehouse_down_to_business",
+        description="Warehouse Entrance elevator DOWN to Business Center (0xA6A1 -> 0xA7DE)",
+    ),
+    "norfair.frog_save_east": SkillEntry(
+        skill_id="norfair.frog_save_east",
+        module="super_metroid.routes.kpdr.norfair.lower_norfair_approach",
+        func="play_frog_save_east",
+        description="Frog Savestation east crossing into Frog Speedway (0xB167 -> 0xB106)",
+    ),
+    "norfair.frog_speedway_east": SkillEntry(
+        skill_id="norfair.frog_speedway_east",
+        module="super_metroid.routes.kpdr.norfair.lower_norfair_approach",
+        func="play_frog_speedway_east",
+        description="Frog Speedway east Speed Booster sprint to UN Farm (0xB106 -> 0xAF72)",
+    ),
+    "norfair.un_farm_east": SkillEntry(
+        skill_id="norfair.un_farm_east",
+        module="super_metroid.routes.kpdr.norfair.lower_norfair_approach",
+        func="play_un_farm_east",
+        description="Upper Norfair Farming Room east crossing to Bubble Mountain (0xAF72 -> 0xACB3)",
+    ),
+    "norfair.bubble_bottom_drop": SkillEntry(
+        skill_id="norfair.bubble_bottom_drop",
+        module="super_metroid.routes.kpdr.norfair.lower_norfair_approach",
+        func="play_bubble_bottom_drop",
+        description="Bubble Mountain bottom-west floor shot and drop into Purple Shaft (0xACB3 -> 0xAEDF)",
+    ),
+    "norfair.purple_shaft_return": SkillEntry(
+        skill_id="norfair.purple_shaft_return",
+        module="super_metroid.routes.kpdr.norfair.lower_norfair_approach",
+        func="play_purple_shaft_return",
+        description="Purple Shaft direct drop (0xAEDF -> 0xAEB4) with bounded Gamet refill only if E<210 or PB<4",
+    ),
+    "norfair.magdollite_direct": SkillEntry(
+        skill_id="norfair.magdollite_direct",
+        module="super_metroid.routes.kpdr.norfair.lower_norfair_approach",
+        func="play_magdollite_direct",
+        description="Magdollite Tunnel Space Jump glide east (0xAEB4 -> 0xAE74)",
+    ),
+    "norfair.kronic_boost_direct": SkillEntry(
+        skill_id="norfair.kronic_boost_direct",
+        module="super_metroid.routes.kpdr.norfair.lower_norfair_approach",
+        func="play_kronic_boost_direct",
+        description="Kronic Boost Room east shaft drop and 1-PB yellow door to Lava Dive (0xAE74 -> 0xAF14)",
+    ),
+    "norfair.lava_dive_direct": SkillEntry(
+        skill_id="norfair.lava_dive_direct",
+        module="super_metroid.routes.kpdr.norfair.lower_norfair_approach",
+        func="play_lava_dive_direct",
+        description="Lava Dive Room under-rock descent and spike-free climb to LN Elevator (0xAF14 -> 0xAF3F)",
+    ),
+    "norfair.ln_elevator_down": SkillEntry(
+        skill_id="norfair.ln_elevator_down",
+        module="super_metroid.routes.kpdr.norfair.lower_norfair_approach",
+        func="play_ln_elevator_down",
+        description="Lower Norfair Elevator DOWN to Main Hall (0xAF3F -> 0xB236)",
+    ),
+    "norfair.main_hall_west": SkillEntry(
+        skill_id="norfair.main_hall_west",
+        module="super_metroid.routes.kpdr.norfair.lower_norfair_approach",
+        func="play_main_hall_west",
+        description="Lower Norfair Main Hall elevator settle and Space Jump glide west to Acid Statue (0xB236 -> 0xB1E5)",
+    ),
+    "norfair.acid_statue_1pb": SkillEntry(
+        skill_id="norfair.acid_statue_1pb",
+        module="super_metroid.routes.kpdr.norfair.lower_norfair_approach",
+        func="play_acid_statue_1pb",
+        description="Acid Statue Room (0xB1E5 -> 0xB283): 1 mandatory PB for Chozo + normal bombs at r40..41 (saves 1 PB)",
+    ),
+    "norfair.screw_attack_pickup_and_exit": SkillEntry(
+        skill_id="norfair.screw_attack_pickup_and_exit",
+        module="super_metroid.routes.kpdr.norfair.lower_norfair_approach",
+        func="play_screw_attack_pickup_and_exit",
+        description="Screw Attack pickup + fanfare + west exit to Golden Torizo (r252-253 collapsed, 0xB6C1 -> 0xB283)",
+    ),
+    "norfair.gt_supers_pickup": SkillEntry(
+        skill_id="norfair.gt_supers_pickup",
+        module="super_metroid.routes.kpdr.norfair.lower_norfair_approach",
+        func="play_gt_supers_pickup",
+        description="Golden Torizo ceiling Super expansion pickup (maxS=10) and east exit (0xB283 -> 0xB6C1)",
+    ),
+    "norfair.screw_attack_to_recharge": SkillEntry(
+        skill_id="norfair.screw_attack_to_recharge",
+        module="super_metroid.routes.kpdr.norfair.lower_norfair_approach",
+        func="play_screw_attack_to_recharge",
+        description="Screw Attack Room climb to middle-east GT Energy Recharge door (0xB6C1 -> 0xB305)",
+    ),
+    "norfair.gt_recharge_roundtrip": SkillEntry(
+        skill_id="norfair.gt_recharge_roundtrip",
+        module="super_metroid.routes.kpdr.norfair.lower_norfair_approach",
+        func="play_gt_recharge_roundtrip",
+        description="GT Energy Recharge full health refill and west exit (0xB305 -> 0xB6C1)",
+    ),
+    "norfair.screw_attack_to_fast_ripper": SkillEntry(
+        skill_id="norfair.screw_attack_to_fast_ripper",
+        module="super_metroid.routes.kpdr.norfair.lower_norfair_approach",
+        func="play_screw_attack_to_fast_ripper",
+        description="Screw Attack Room upper climb to top-east Fast Ripper door (0xB6C1 -> 0xB2DA)",
+    ),
+    "norfair.fast_ripper_direct": SkillEntry(
+        skill_id="norfair.fast_ripper_direct",
+        module="super_metroid.routes.kpdr.norfair.lower_norfair_gauntlet",
+        func="play_fast_ripper_direct",
+        description="Fast Ripper Room Screw Attack glide east and c52 gate open (0xB2DA -> 0xB3A5)",
+    ),
+    "norfair.fast_pillars_direct": SkillEntry(
+        skill_id="norfair.fast_pillars_direct",
+        module="super_metroid.routes.kpdr.norfair.lower_norfair_gauntlet",
+        func="play_fast_pillars_direct",
+        description="Fast Pillars Setup Room flat bottom sprint east (0xB3A5 -> 0xB457)",
+    ),
+    "norfair.pillar_room_direct": SkillEntry(
+        skill_id="norfair.pillar_room_direct",
+        module="super_metroid.routes.kpdr.norfair.lower_norfair_gauntlet",
+        func="play_pillar_room_direct",
+        description="Lower Norfair Pillar Room Screw Attack glide east above r9 bases (0xB457 -> 0xB4AD)",
+    ),
+    "norfair.worst_room_direct": SkillEntry(
+        skill_id="norfair.worst_room_direct",
+        module="super_metroid.routes.kpdr.norfair.lower_norfair_gauntlet",
+        func="play_worst_room_direct",
+        description="Worst Room in the Game Screw Attack Space Jump climb to east door (0xB4AD -> 0xB4E5)",
+    ),
+    "norfair.amphitheatre_direct": SkillEntry(
+        skill_id="norfair.amphitheatre_direct",
+        module="super_metroid.routes.kpdr.norfair.lower_norfair_gauntlet",
+        func="play_amphitheatre_direct",
+        description="Amphitheatre direct under-wall drop and c31..33 chimney climb (0xB4E5 -> 0xB585)",
+    ),
+    "norfair.red_kihunter_direct": SkillEntry(
+        skill_id="norfair.red_kihunter_direct",
+        module="super_metroid.routes.kpdr.norfair.lower_norfair_gauntlet",
+        func="play_red_kihunter_direct",
+        description="Red Kihunter Shaft direct descent + morph bombs + 1-PB yellow hatch (r263-265 collapsed, 0xB585 -> 0xB5D5)",
+    ),
+    "norfair.wasteland_direct": SkillEntry(
+        skill_id="norfair.wasteland_direct",
+        module="super_metroid.routes.kpdr.norfair.lower_norfair_gauntlet",
+        func="play_wasteland_direct",
+        description="Wasteland direct r9 morph tunnel, 1-PB floor, spike shaft + alcove, 1-Super green door (0xB5D5 -> 0xB62B)",
+    ),
+    "norfair.metal_pirates_from_door": SkillEntry(
+        skill_id="norfair.metal_pirates_from_door",
+        module="super_metroid.routes.kpdr.norfair.lower_norfair_gauntlet",
+        func="play_metal_pirates_from_door",
+        description="Metal Pirates entry ledge drop + metal_pirates_clean (r267-268 collapsed, 0xB62B -> 0xB482)",
+    ),
+    "norfair.plowerhouse_west": SkillEntry(
+        skill_id="norfair.plowerhouse_west",
+        module="super_metroid.routes.kpdr.norfair.lower_norfair_gauntlet",
+        func="play_plowerhouse_west",
+        description="Plowerhouse Room west platform dash-hop over lava (0xB482 -> 0xB37A)",
+    ),
+    "norfair.ln_farming_to_ridley": SkillEntry(
+        skill_id="norfair.ln_farming_to_ridley",
+        module="super_metroid.routes.kpdr.norfair.lower_norfair_gauntlet",
+        func="play_ln_farming_to_ridley",
+        description="Lower Norfair Farming Room west glide, 1-Super green eye door kill, settled Ridley entrance (0xB37A -> 0xB32E)",
+    ),
     "maridia.botwoon_clean": SkillEntry(
         skill_id="maridia.botwoon_clean",
         module="super_metroid.routes.kpdr.maridia.entry",
@@ -343,6 +1190,36 @@ SKILL_REGISTRY: dict[str, SkillEntry] = {
         func="play_escape_climb",
         description="Crateria Climb escape ascent (dash+walk entry tuning)",
     ),
+    "escape.climb_spark": SkillEntry(
+        skill_id="escape.climb_spark",
+        module="super_metroid.combat.escape",
+        func="play_escape_climb_spark",
+        description="Escape Climb short-charge vertical shinespark with Space Jump fallback",
+    ),
+    "escape.mb3_close": SkillEntry(
+        skill_id="escape.mb3_close",
+        module="super_metroid.combat.mother_brain",
+        func="play_mother_brain_closeout_close",
+        description="Mother Brain 3 close-range lookahead Hyper kill -> Escape Room 1",
+    ),
+    "escape.room3_search": SkillEntry(
+        skill_id="escape.room3_search",
+        module="super_metroid.combat.escape",
+        func="play_tourian_escape_three_search",
+        description="Tourian Escape Room 3 live beam-search route",
+    ),
+    "escape.room4_search": SkillEntry(
+        skill_id="escape.room4_search",
+        module="super_metroid.combat.escape",
+        func="play_tourian_escape_four_search",
+        description="Tourian Escape Room 4 live beam-search route",
+    ),
+    "escape.parlor_search": SkillEntry(
+        skill_id="escape.parlor_search",
+        module="super_metroid.combat.escape",
+        func="play_escape_parlor_search",
+        description="Escape Parlor live beam-search route",
+    ),
 }
 
 
@@ -355,6 +1232,131 @@ def resolve_skill(target: str) -> tuple[Callable[[Any], Any], str]:
         mod, fn = target.split(":", 1)
         return getattr(importlib.import_module(mod), fn), target
     raise KeyError(f"unknown skill {target!r}; available: {sorted(SKILL_REGISTRY)}")
+
+
+def _parse_int_mask(value: Any) -> int:
+    if value is None:
+        return 0
+    return int(value, 0) if isinstance(value, str) else int(value)
+
+
+def _parse_range(value: Any) -> tuple[int, int] | None:
+    if value is None:
+        return None
+    if len(value) != 2:
+        raise ValueError(f"range must have 2 elements, got {value!r}")
+    lo, hi = int(value[0]), int(value[1])
+    if lo > hi:
+        raise ValueError(f"range low {lo} exceeds high {hi}")
+    return (lo, hi)
+
+
+@dataclass(frozen=True)
+class StateContract:
+    """State-aware entry/exit contract checked against live RAM summaries."""
+
+    room: str | None = None
+    min_energy: int | None = None
+    min_missiles: int | None = None
+    min_max_missiles: int | None = None
+    min_supers: int | None = None
+    min_max_supers: int | None = None
+    min_power_bombs: int | None = None
+    items_mask: int = 0
+    forbid_items_mask: int = 0
+    beams_mask: int = 0
+    forbid_beams_mask: int = 0
+    x_range: tuple[int, int] | None = None
+    y_range: tuple[int, int] | None = None
+    require_settled: bool = True
+
+    @classmethod
+    def from_dict(cls, data: Mapping[str, Any]) -> StateContract:
+        return cls(
+            room=None if data.get("room") is None else str(data["room"]),
+            min_energy=None if data.get("min_energy") is None else int(data["min_energy"]),
+            min_missiles=None if data.get("min_missiles") is None else int(data["min_missiles"]),
+            min_max_missiles=None if data.get("min_max_missiles") is None else int(data["min_max_missiles"]),
+            min_supers=None if data.get("min_supers") is None else int(data["min_supers"]),
+            min_max_supers=None if data.get("min_max_supers") is None else int(data["min_max_supers"]),
+            min_power_bombs=None if data.get("min_power_bombs") is None else int(data["min_power_bombs"]),
+            items_mask=_parse_int_mask(data.get("items_mask", 0)),
+            forbid_items_mask=_parse_int_mask(data.get("forbid_items_mask", 0)),
+            beams_mask=_parse_int_mask(data.get("beams_mask", 0)),
+            forbid_beams_mask=_parse_int_mask(data.get("forbid_beams_mask", 0)),
+            x_range=_parse_range(data.get("x_range")),
+            y_range=_parse_range(data.get("y_range")),
+            require_settled=bool(data.get("require_settled", True)),
+        )
+
+    def to_dict(self) -> dict[str, Any]:
+        out: dict[str, Any] = {}
+        if self.room is not None:
+            out["room"] = self.room
+        for field_name in (
+            "min_energy", "min_missiles", "min_max_missiles",
+            "min_supers", "min_max_supers", "min_power_bombs",
+        ):
+            val = getattr(self, field_name)
+            if val is not None:
+                out[field_name] = val
+        if self.items_mask:
+            out["items_mask"] = f"0x{self.items_mask:04X}"
+        if self.forbid_items_mask:
+            out["forbid_items_mask"] = f"0x{self.forbid_items_mask:04X}"
+        if self.beams_mask:
+            out["beams_mask"] = f"0x{self.beams_mask:04X}"
+        if self.forbid_beams_mask:
+            out["forbid_beams_mask"] = f"0x{self.forbid_beams_mask:04X}"
+        if self.x_range is not None:
+            out["x_range"] = list(self.x_range)
+        if self.y_range is not None:
+            out["y_range"] = list(self.y_range)
+        if not self.require_settled:
+            out["require_settled"] = False
+        return out
+
+    def check(self, summary: Mapping[str, Any]) -> list[str]:
+        """Return list of human-readable contract violation messages (empty = pass)."""
+        failures: list[str] = []
+        if self.room is not None and _parse_int_mask(self.room) != _parse_int_mask(summary.get("room", 0)):
+            failures.append(f"room {summary.get('room')} != expected {self.room}")
+        if self.require_settled:
+            gs = int(summary.get("game_state", 0))
+            door = int(summary.get("door_transition", 0))
+            energy = int(summary.get("energy", 0))
+            if gs != 8 or door != 0 or energy <= 0:
+                failures.append(f"unsettled/dead state (gs={gs}, door={door}, E={energy})")
+        checks = (
+            ("min_energy", "energy", "E"),
+            ("min_missiles", "missiles", "M"),
+            ("min_max_missiles", "max_missiles", "max_M"),
+            ("min_supers", "supers", "S"),
+            ("min_max_supers", "max_supers", "max_S"),
+            ("min_power_bombs", "power_bombs", "PB"),
+        )
+        for attr, key, label in checks:
+            req = getattr(self, attr)
+            if req is not None:
+                got = int(summary.get(key, 0))
+                if got < req:
+                    failures.append(f"{label}={got} < required {req}")
+        items = _parse_int_mask(summary.get("items", 0))
+        beams = _parse_int_mask(summary.get("beams", 0))
+        if self.items_mask and (items & self.items_mask) != self.items_mask:
+            failures.append(f"items 0x{items:04X} missing mask 0x{self.items_mask:04X}")
+        if self.forbid_items_mask and (items & self.forbid_items_mask):
+            failures.append(f"items 0x{items:04X} has forbidden mask 0x{self.forbid_items_mask:04X}")
+        if self.beams_mask and (beams & self.beams_mask) != self.beams_mask:
+            failures.append(f"beams 0x{beams:04X} missing mask 0x{self.beams_mask:04X}")
+        if self.forbid_beams_mask and (beams & self.forbid_beams_mask):
+            failures.append(f"beams 0x{beams:04X} has forbidden mask 0x{self.forbid_beams_mask:04X}")
+        xy = summary.get("xy") or (0, 0)
+        if self.x_range is not None and not (self.x_range[0] <= int(xy[0]) <= self.x_range[1]):
+            failures.append(f"x={int(xy[0])} outside {list(self.x_range)}")
+        if self.y_range is not None and not (self.y_range[0] <= int(xy[1]) <= self.y_range[1]):
+            failures.append(f"y={int(xy[1])} outside {list(self.y_range)}")
+        return failures
 
 
 @dataclass(frozen=True)
@@ -372,12 +1374,16 @@ class SegmentRule:
     follow_rows: int = 3         # downstream rows checked in local A/B
     name: str = ""
     notes: str = ""
+    entry_contract: StateContract | None = None
+    exit_contract: StateContract | None = None
 
     @classmethod
     def from_dict(cls, data: Mapping[str, Any]) -> SegmentRule:
         mode = str(data.get("mode", "tape"))
         if mode not in ("tape", "skill", "override"):
             raise ValueError(f"invalid rule mode {mode!r} in {data.get('rule_id')!r}")
+        entry_raw = data.get("entry_contract")
+        exit_raw = data.get("exit_contract")
         return cls(
             rule_id=str(data["rule_id"]),
             start_row=int(data["start_row"]),
@@ -390,10 +1396,12 @@ class SegmentRule:
             follow_rows=int(data.get("follow_rows", 3)),
             name=str(data.get("name", data["rule_id"])),
             notes=str(data.get("notes", "")),
+            entry_contract=None if entry_raw is None else StateContract.from_dict(entry_raw),
+            exit_contract=None if exit_raw is None else StateContract.from_dict(exit_raw),
         )
 
     def to_dict(self) -> dict[str, Any]:
-        return {
+        out = {
             "rule_id": self.rule_id,
             "name": self.name,
             "start_row": self.start_row,
@@ -406,6 +1414,11 @@ class SegmentRule:
             "follow_rows": self.follow_rows,
             "notes": self.notes,
         }
+        if self.entry_contract is not None:
+            out["entry_contract"] = self.entry_contract.to_dict()
+        if self.exit_contract is not None:
+            out["exit_contract"] = self.exit_contract.to_dict()
+        return out
 
     def is_active(self) -> bool:
         return self.enabled and self.mode != "tape"
@@ -507,6 +1520,103 @@ def load_policy(policy_ref: str | Path, *, profiles_dir: Path = PROFILES_DIR) ->
         parent=parent_id,
         rules=ordered,
     )
+
+
+def _profile_rule_index(search_dirs: Sequence[Path]) -> dict[str, list[tuple[Path, dict[str, Any]]]]:
+    """Every rule dict in every route profile JSON under ``search_dirs``, by rule_id."""
+    index: dict[str, list[tuple[Path, dict[str, Any]]]] = {}
+    for base in search_dirs:
+        for path in sorted(base.rglob("*.json")):
+            if path.name.endswith(("_clean.json", "_ledger.json", "_splits.json")):
+                continue
+            try:
+                raw = json.loads(path.read_text())
+            except (OSError, ValueError):
+                continue
+            if not (isinstance(raw, dict) and "policy_id" in raw and isinstance(raw.get("rules"), list)):
+                continue
+            for rule in raw["rules"]:
+                if isinstance(rule, dict) and "rule_id" in rule:
+                    index.setdefault(str(rule["rule_id"]), []).append((path, rule))
+    return index
+
+
+def flatten_lineage(
+    stem: Path,
+    *,
+    from_row: int = 0,
+    search_dirs: Sequence[Path] = (PROFILES_DIR, GAME_DIR / "recordings"),
+) -> tuple[list[SegmentRule], list[str]]:
+    """Recover the rule behind every policy row of a built stem.
+
+    Each version's profile lists only its own changes, and the next version
+    builds on the older version's *buttons*. Those buttons are frozen: when an
+    upstream change shifts RNG or resources they stop joining, even where a
+    reactive Skill produced them. Flattening reads the stem's ledger, finds the
+    rule that made each row (the ledger names the controller or override file
+    that ran), and returns them as one list a new build can re-run live.
+
+    Only rows whose executor actually ran in that build are recovered. A
+    ``saved+idle``/``saved-trim`` row is a retimed copy of older buttons; its
+    rule may be faster live but leaves a different state, which broke the
+    no-Spazer pit hops at row 48 on the first V10 mainline try. Those rows stay
+    tape (the builder still tries their controller if the copy stops joining).
+
+    Returns ``(rules, problems)``; a row whose rule cannot be pinned down is
+    reported in ``problems`` and left to the source tape.
+    """
+    import numpy as np
+
+    report, actions, slices = _row_slices(stem)
+    index = _profile_rule_index(search_dirs)
+    rules: list[SegmentRule] = []
+    problems: list[str] = []
+    for row in report["rows"]:
+        rid = row.get("policy_rule_id")
+        if not rid or int(row["row"]) < from_row:
+            continue
+        ran = str(row.get("method", ""))
+        if not (ran == "room-controller" or ran.startswith(("override:", "skill:"))):
+            continue
+        span = tuple(row.get("replaced_rows") or (row["row"], row["row"]))
+        cands = [(p, r) for p, r in index.get(rid, ()) if (int(r["start_row"]), int(r["end_row"])) == span]
+        method = str(row.get("method", ""))
+        chosen: dict[str, Any] | None = None
+        if row.get("policy_target"):
+            chosen = next((r for _, r in cands if r.get("target") == row["policy_target"]), None)
+        elif method.startswith("override:"):
+            name = method.split(":", 1)[1]
+            off, n, _ = slices[int(row["row"])]
+            body = actions[off : off + n]
+            for _, r in cands:
+                if r.get("mode") != "override" or Path(str(r.get("target"))).name != name:
+                    continue
+                p = Path(str(r["target"]))
+                p = p if p.is_absolute() else GAME_DIR / p
+                if p.is_file():
+                    saved = np.load(p)["actions"]
+                    k = min(len(saved), len(body))
+                    if np.array_equal(saved[:k], body[:k]):
+                        chosen = r
+                        break
+        elif row.get("controller_id"):
+            want = resolve_skill(str(row["controller_id"]))[0]
+            for _, r in cands:
+                if r.get("mode") == "skill" and r.get("target"):
+                    try:
+                        if resolve_skill(str(r["target"]))[0] is want:
+                            chosen = r
+                            break
+                    except (KeyError, AttributeError, ImportError):
+                        continue
+            if chosen is None and cands:
+                # The ledger's controller is authoritative; keep the rule's rooms and contracts.
+                chosen = dict(cands[0][1]) | {"mode": "skill", "target": str(row["controller_id"])}
+        if chosen is None:
+            problems.append(f"row {row['row']} {rid} ({method}): no defining rule found")
+            continue
+        rules.append(SegmentRule.from_dict(dict(chosen) | {"enabled": True}))
+    return rules, problems
 
 
 def _row_slices(source_stem: Path) -> tuple[dict[str, Any], Any, dict[int, tuple[int, int, dict[str, Any]]]]:
@@ -621,9 +1731,105 @@ def _retime_saved_row(
         env.em.set_state(snap)
 
 
-def _rejoin_row(
+def _diagnose_rejoin_failure(
+    env: Any,
+    saved_body: Any,
+    row: Mapping[str, Any],
+    *,
+    max_delay: int,
+    skill_attempted: str | None = None,
+    skill_error: str | None = None,
+    skill_leave: Mapping[str, Any] | None = None,
+) -> tuple[dict[str, Any], int]:
+    """Capture actionable diagnostics on a failed row rejoin without mutating env."""
+    from super_metroid.ram import GameplayPhase, parse_env_state
+
+    snap = env.em.get_state()
+    entry = _state_summary(env)
+    want_room = str(row.get("to_room") or row["room"])
+    rooms_visited = [entry["room"]]
+    died_at: int | None = None
+    end_state: dict[str, Any] | None = None
+    try:
+        for idx, action in enumerate(saved_body):
+            env.step(action)
+            st = parse_env_state(env, mode="nav")
+            rm = f"0x{st.room_id:04X}"
+            if rm != rooms_visited[-1]:
+                rooms_visited.append(rm)
+            if st.phase is GameplayPhase.DEATH_OR_GAME_OVER or (st.game_state == 8 and st.health <= 0):
+                died_at = idx + 1
+                end_state = _state_summary(env)
+                break
+        if end_state is None:
+            end_state = _state_summary(env)
+    finally:
+        env.em.set_state(snap)
+
+    if entry["room"] != row["room"]:
+        hint = f"entry room mismatch: arrived in {entry['room']} instead of {row['room']}"
+    elif skill_error:
+        hint = f"live skill {skill_attempted} raised {skill_error}; verbatim tape " + (
+            f"died at f={died_at}" if died_at is not None else f"ended in {end_state['room']} xy={end_state['xy']} E={end_state['energy']}"
+        )
+    elif skill_leave is not None:
+        hint = (
+            f"live skill {skill_attempted} left unsettled/wrong room {skill_leave['room']} "
+            f"gs={skill_leave['game_state']} door={skill_leave['door_transition']} E={skill_leave['energy']} (want {want_room})"
+        )
+    elif died_at is not None:
+        hint = (
+            f"saved tape died at row frame {died_at}/{len(saved_body)} in {end_state['room']} "
+            f"xy={end_state['xy']} (entry E={entry['energy']}, M={entry['missiles']}, S={entry['supers']})"
+        )
+    elif end_state["room"] != want_room:
+        hint = (
+            f"saved tape ended in {end_state['room']} xy={end_state['xy']} pose={end_state['pose']} "
+            f"E={end_state['energy']} M={end_state['missiles']} S={end_state['supers']} instead of {want_room}; "
+            f"visited {'->'.join(rooms_visited)}"
+        )
+    else:
+        hint = (
+            f"saved tape reached {want_room} but did not settle "
+            f"(gs={end_state['game_state']} door={end_state['door_transition']} xy={end_state['xy']} E={end_state['energy']})"
+        )
+
+    diag = {
+        "row": int(row["row"]),
+        "name": row.get("name"),
+        "expected_from_room": row["room"],
+        "expected_to_room": want_room,
+        "entry": entry,
+        "expected_baseline_leave": {
+            "energy": row.get("energy"),
+            "leave_x": row.get("leave_x"),
+            "leave_y": row.get("leave_y"),
+        },
+        "max_delay_tried": max_delay,
+        "skill_attempted": skill_attempted,
+        "skill_error": skill_error,
+        "skill_leave": dict(skill_leave) if skill_leave is not None else None,
+        "verbatim_replay": {
+            "frames": len(saved_body),
+            "died_at_frame": died_at,
+            "rooms_visited": rooms_visited,
+            "end_state": end_state,
+        },
+        "suggested_rule": {
+            "start_row": int(row["row"]),
+            "end_row": int(row["row"]),
+            "from_room": row["room"],
+            "to_room": row.get("to_room"),
+            "mode": "skill",
+        },
+        "hint": hint,
+    }
+    return diag, 1
+
+
+def _rejoin_row_with_diag(
     env: Any, body: Any, row: Mapping[str, Any], *, max_delay: int,
-) -> tuple[Any | None, str, int]:
+) -> tuple[Any | None, str, int, dict[str, Any] | None]:
     from super_metroid.ram import parse_env_state
     from super_metroid.splice.assemble import _chain_controller, _record_chain_controller
 
@@ -632,8 +1838,11 @@ def _rejoin_row(
     if not skill:
         found, method, restores = _retime_saved_row(env, body, row, max_delay=max_delay)
         if found is not None:
-            return found, method, restores
+            return found, method, restores, None
     snap = env.em.get_state()
+    skill_error: str | None = None
+    skill_leave: dict[str, Any] | None = None
+    result = None
     try:
         if skill:
             play, _ = resolve_skill(skill)
@@ -644,18 +1853,126 @@ def _rejoin_row(
             leave = parse_env_state(env, mode="nav")
             target = int(row.get("to_room") or row["room"], 16)
             if leave.room_id != target or leave.game_state != 8 or leave.door_transition or leave.health <= 0:
+                skill_leave = _state_summary(env)
                 result = None
-    except (RuntimeError, TimeoutError):
+    except (RuntimeError, TimeoutError, ValueError, KeyError) as exc:
+        skill_error = f"{type(exc).__name__}: {exc}"
         result = None
     finally:
         env.em.set_state(snap)
         restores += 1
     if result is not None:
-        return result[0], "room-controller", restores + result[1]
+        return result[0], "room-controller", restores + result[1], None
     if skill:
         found, method, extra = _retime_saved_row(env, body, row, max_delay=max_delay)
-        return found, method, restores + extra
-    return None, "failed", restores
+        restores += extra
+        if found is not None:
+            return found, method, restores, None
+    diag, diag_restores = _diagnose_rejoin_failure(
+        env,
+        body,
+        row,
+        max_delay=max_delay,
+        skill_attempted=skill,
+        skill_error=skill_error,
+        skill_leave=skill_leave,
+    )
+    return None, "failed", restores + diag_restores, diag
+
+
+def _rejoin_row(
+    env: Any, body: Any, row: Mapping[str, Any], *, max_delay: int,
+) -> tuple[Any | None, str, int]:
+    found, method, restores, _ = _rejoin_row_with_diag(env, body, row, max_delay=max_delay)
+    return found, method, restores
+
+
+def summarize_tape_dependencies(
+    rows: Sequence[Mapping[str, Any]],
+    *,
+    source_rows: Sequence[Mapping[str, Any]] | None = None,
+) -> dict[str, Any]:
+    """Summarize controller coverage, tape frames removed, and surviving tape rows."""
+    controller_frames = 0
+    override_frames = 0
+    tape_frames = 0
+    surviving_tape_rows: list[dict[str, Any]] = []
+    replaced_row_ids: set[int] = set()
+    replaced_skill_frames = 0
+
+    for r in rows:
+        n = int(r["frames"])
+        method = str(r.get("method", ""))
+        is_ctrl = (
+            method == "room-controller"
+            or method.startswith(("skill:", "policy:"))
+            or bool(r.get("controller_id"))
+        )
+        if is_ctrl:
+            controller_frames += n
+            if r.get("policy_rule_id"):
+                span = r.get("replaced_rows") or (r["row"], r["row"])
+                replaced_row_ids.update(range(int(span[0]), int(span[1]) + 1))
+                replaced_skill_frames += n
+        elif method.startswith("override:"):
+            override_frames += n
+            surviving_tape_rows.append({
+                "row": int(r["row"]), "frames": n, "method": method,
+                "name": r.get("name"), "tape": r.get("tape"),
+            })
+        else:
+            tape_frames += n
+            surviving_tape_rows.append({
+                "row": int(r["row"]), "frames": n, "method": method,
+                "name": r.get("name"), "tape": r.get("tape"),
+            })
+
+    total_frames = controller_frames + override_frames + tape_frames
+    # Group surviving tape/override rows into compact contiguous spans.
+    spans: list[dict[str, Any]] = []
+    for item in surviving_tape_rows:
+        if spans and item["row"] == spans[-1]["end_row"] + 1 and item["tape"] == spans[-1]["tape"]:
+            spans[-1]["end_row"] = item["row"]
+            spans[-1]["frames"] += item["frames"]
+            spans[-1]["row_count"] += 1
+            if item["method"] not in spans[-1]["methods"]:
+                spans[-1]["methods"].append(item["method"])
+        else:
+            spans.append({
+                "start_row": item["row"],
+                "end_row": item["row"],
+                "row_count": 1,
+                "frames": item["frames"],
+                "tape": item["tape"],
+                "methods": [item["method"]],
+            })
+
+    out: dict[str, Any] = {
+        "total_frames": total_frames,
+        "controller_frames": controller_frames,
+        "controller_pct": round(100.0 * controller_frames / (total_frames or 1), 2),
+        "override_frames": override_frames,
+        "tape_frames": tape_frames,
+        "non_controller_frames": override_frames + tape_frames,
+        "surviving_tape_row_count": len(surviving_tape_rows),
+        "surviving_tape_spans": spans,
+    }
+    if source_rows is not None:
+        max_row = max((int((r.get("replaced_rows") or (r["row"], r["row"]))[-1]) for r in rows), default=0)
+        src_scoped = [r for r in source_rows if int(r["row"]) <= max_row]
+        src_ctrl = sum(int(r["frames"]) for r in src_scoped if str(r.get("method", "")) == "room-controller" or r.get("controller_id"))
+        src_total = sum(int(r["frames"]) for r in src_scoped)
+        src_non_ctrl = src_total - src_ctrl
+        out["baseline_scoped_frames"] = src_total
+        out["baseline_controller_frames"] = src_ctrl
+        out["baseline_non_controller_frames"] = src_non_ctrl
+        out["tape_frames_removed"] = src_non_ctrl - (override_frames + tape_frames)
+        out["replaced_span_baseline_tape_frames"] = sum(
+            int(r["frames"]) for r in src_scoped
+            if int(r["row"]) in replaced_row_ids and not (str(r.get("method", "")) == "room-controller" or r.get("controller_id"))
+        )
+        out["replaced_span_skill_frames"] = replaced_skill_frames
+    return out
 
 
 def _execute_rule(
@@ -803,6 +2120,10 @@ def ab_test_policy_rule(
         cand_end: dict[str, Any] | None = None
 
         try:
+            if rule.entry_contract is not None:
+                entry_errs = rule.entry_contract.check(entry_summary)
+                if entry_errs:
+                    raise RuntimeError(f"entry contract failed: {'; '.join(entry_errs)}")
             cand_actions, cand_method, cand_restores = _execute_rule(env, rule, source_actions, slices)
             cand_seg_frames = len(cand_actions)
             cand_leave = _state_summary(env)
@@ -812,6 +2133,10 @@ def ab_test_policy_rule(
                     f"candidate left in {cand_leave['room']} gs={cand_leave['game_state']} "
                     f"door={cand_leave['door_transition']}, expected settled {want_room}"
                 )
+            if rule.exit_contract is not None:
+                exit_errs = rule.exit_contract.check(cand_leave)
+                if exit_errs:
+                    raise RuntimeError(f"exit contract failed: {'; '.join(exit_errs)}")
             if save_npz is not None:
                 save_npz.parent.mkdir(parents=True, exist_ok=True)
                 np.savez_compressed(save_npz, actions=np.asarray(cand_actions, dtype=np.int8))
@@ -821,13 +2146,14 @@ def ab_test_policy_rule(
             for rnum in downstream_nums:
                 off, n, meta = slices[rnum]
                 saved_body = source_actions[off : off + n]
-                found, method, r_cnt = _rejoin_row(env, saved_body, meta, max_delay=max_delay)
+                found, method, r_cnt, diag = _rejoin_row_with_diag(env, saved_body, meta, max_delay=max_delay)
                 cand_restores += r_cnt
                 if found is None:
                     downstream_ok = False
                     downstream_results.append({
                         "row": rnum, "name": meta["name"], "ok": False, "method": "failed",
                         "baseline_frames": n, "candidate_frames": None,
+                        "diagnostics": diag,
                     })
                     break
                 for act in found:
@@ -949,26 +2275,41 @@ def build_policy_chain(
     active_by_start = {rule.start_row: rule for rule in active_rules}
     first_active = min(active_by_start, default=None)
     prefix_report, prefix_actions, prefix_slices = source_report, source_actions, slices
+    prefix_boundary = 0
     if prefix_stem is not None:
-        if first_active is None or predecessors[first_active] == 0:
-            raise ValueError("a prefix stem requires a first active rule after the opening row")
         prefix_report, prefix_actions, prefix_slices = _row_slices(prefix_stem)
-    prefix_rows = [
-        row for row in prefix_report["rows"]
-        if first_active is not None and int(row["row"]) < first_active
-    ]
-    prefix_end = int(prefix_rows[-1]["row"]) if prefix_rows else 0
-    if prefix_stem is not None:
-        source_end = predecessors[first_active]
-        source_meta = slices[source_end][2]
-        prefix_meta = prefix_rows[-1] if prefix_rows else {}
-        if (
-            prefix_meta.get("replaced_rows", (prefix_end, prefix_end))[-1]
-            != source_meta.get("replaced_rows", (source_end, source_end))[-1]
-            or (prefix_meta.get("to_room") or prefix_meta.get("room"))
-            != (source_meta.get("to_room") or source_meta.get("room"))
+        prefix_rows = [
+            row for row in prefix_report["rows"]
+            if first_active is None or int(row["row"]) < first_active
+        ]
+        if not prefix_rows:
+            raise ValueError("prefix tape has no rows before the first active rule")
+        prefix_end = int(prefix_rows[-1]["row"])
+        prefix_meta = prefix_rows[-1]
+        prefix_boundary = int(prefix_meta.get("replaced_rows", (prefix_end, prefix_end))[-1])
+        source_by_boundary = {
+            int(meta.get("replaced_rows", (n, n))[-1]): meta for n, (_, _, meta) in slices.items()
+        }
+        source_meta = source_by_boundary.get(prefix_boundary)
+        if source_meta is None:
+            raise ValueError(f"prefix boundary row {prefix_boundary} is not a source tape boundary")
+        if first_active is not None:
+            source_end = predecessors[first_active]
+            source_end_boundary = int(slices[source_end][2].get("replaced_rows", (source_end, source_end))[-1])
+            if prefix_boundary > source_end_boundary:
+                raise ValueError("prefix tape passes the first active rule")
+        if (prefix_meta.get("to_room") or prefix_meta.get("room")) != (
+            source_meta.get("to_room") or source_meta.get("room")
         ):
-            raise ValueError("prefix tape must reach the source boundary before the first active rule")
+            raise ValueError("prefix tape exit room does not match source boundary room")
+    else:
+        prefix_rows = [
+            row for row in prefix_report["rows"]
+            if first_active is not None and int(row["row"]) < first_active
+        ]
+        prefix_end = int(prefix_rows[-1]["row"]) if prefix_rows else 0
+        if prefix_rows:
+            prefix_boundary = int(prefix_rows[-1].get("replaced_rows", (prefix_end, prefix_end))[-1])
     skipped_rows: set[int] = set()
     for r in active_rules:
         for n in range(r.start_row + 1, r.end_row + 1):
@@ -1000,7 +2341,7 @@ def build_policy_chain(
         play_hops(session, splits, [AssemblyHop(label, play, session.state.room_id, target, label, label)])
         master.extend(actions_arr)
 
-    diverged_from_source = False
+    diverged_from_source = prefix_stem is not None
     stopped: dict[str, Any] | None = None
 
     ckpt_dir = checkpoint_dir or checkpoint_dir_for(prefix_report["tape_sha256"])
@@ -1036,7 +2377,7 @@ def build_policy_chain(
             rnum = int(src_row["row"])
             if through_row is not None and rnum > through_row:
                 break
-            if first_active is not None and rnum < first_active:
+            if prefix_boundary and rnum <= prefix_boundary:
                 continue
             if rnum in skipped_rows:
                 continue
@@ -1044,15 +2385,45 @@ def build_policy_chain(
             if rnum in active_by_start:
                 rule = active_by_start[rnum]
                 base_frames = sum(slices[n][1] for n in range(rule.start_row, rule.end_row + 1) if n in slices)
+                entry_snap = _state_summary(env)
                 if int(rule.from_room, 16) not in (0, session.state.room_id):
-                    stopped = {"row": rnum, "rule_id": rule.rule_id, "error": f"expected entry {rule.from_room}"}
+                    stopped = {
+                        "row": rnum,
+                        "rule_id": rule.rule_id,
+                        "error": f"expected entry {rule.from_room}, got {entry_snap['room']}",
+                        "diagnostics": {"entry": entry_snap, "phase": "entry_room"},
+                    }
+                    print(f"[policy] STOP at row {rnum} ({rule.rule_id}): {stopped['error']}", flush=True)
                     break
+                if rule.entry_contract is not None:
+                    entry_errs = rule.entry_contract.check(entry_snap)
+                    if entry_errs:
+                        stopped = {
+                            "row": rnum,
+                            "rule_id": rule.rule_id,
+                            "error": f"entry contract failed: {'; '.join(entry_errs)}",
+                            "diagnostics": {"entry": entry_snap, "phase": "entry_contract", "failures": entry_errs},
+                        }
+                        print(f"[policy] STOP at row {rnum} ({rule.rule_id}): {stopped['error']}", flush=True)
+                        break
                 snap = env.em.get_state()
                 try:
                     cand_actions, cand_method, r_cnt = _execute_rule(env, rule, source_actions, slices)
                     rollout_restores += r_cnt
-                except (RuntimeError, TimeoutError) as exc:
-                    stopped = {"row": rnum, "rule_id": rule.rule_id, "error": str(exc)}
+                except (RuntimeError, TimeoutError, ValueError) as exc:
+                    fail_state = _state_summary(env)
+                    stopped = {
+                        "row": rnum,
+                        "rule_id": rule.rule_id,
+                        "error": f"{type(exc).__name__}: {exc}",
+                        "diagnostics": {"entry": entry_snap, "fail_state": fail_state, "phase": "execute"},
+                    }
+                    print(
+                        f"[policy] STOP at row {rnum} ({rule.rule_id}): {stopped['error']} "
+                        f"| fail_state={fail_state['room']} xy={fail_state['xy']} E={fail_state['energy']} "
+                        f"M={fail_state['missiles']}/{fail_state['max_missiles']} S={fail_state['supers']}/{fail_state['max_supers']}",
+                        flush=True,
+                    )
                     break
                 finally:
                     env.em.set_state(snap)
@@ -1060,12 +2431,26 @@ def build_policy_chain(
                 target = int(rule.to_room or rule.from_room, 16)
                 commit(cand_actions, f"policy:{rule.rule_id}", target)
                 st = session.state
+                exit_snap = _state_summary(env)
                 if st.room_id != target or st.game_state != 8 or st.door_transition != 0 or st.health <= 0:
                     stopped = {
                         "row": rnum, "rule_id": rule.rule_id,
                         "error": f"skill left in 0x{st.room_id:04X} gs={st.game_state} door={st.door_transition} E={st.health}",
+                        "diagnostics": {"entry": entry_snap, "exit": exit_snap, "phase": "exit_room"},
                     }
+                    print(f"[policy] STOP at row {rnum} ({rule.rule_id}): {stopped['error']}", flush=True)
                     break
+                if rule.exit_contract is not None:
+                    exit_errs = rule.exit_contract.check(exit_snap)
+                    if exit_errs:
+                        stopped = {
+                            "row": rnum,
+                            "rule_id": rule.rule_id,
+                            "error": f"exit contract failed: {'; '.join(exit_errs)}",
+                            "diagnostics": {"entry": entry_snap, "exit": exit_snap, "phase": "exit_contract", "failures": exit_errs},
+                        }
+                        print(f"[policy] STOP at row {rnum} ({rule.rule_id}): {stopped['error']}", flush=True)
+                        break
                 end_meta = slices[rule.end_row][2] if rule.end_row in slices else src_row
                 ledger.append({
                     "row": rnum,
@@ -1084,9 +2469,17 @@ def build_policy_chain(
                     "frames": len(cand_actions),
                     "method": "room-controller" if rule.mode == "skill" else cand_method,
                     "policy_rule_id": rule.rule_id,
+                    "policy_target": rule.target,
                     "replaced_rows": [rule.start_row, rule.end_row],
                     "energy": st.health,
                     "max_energy": st.max_health,
+                    "missiles": exit_snap["missiles"],
+                    "max_missiles": exit_snap["max_missiles"],
+                    "supers": exit_snap["supers"],
+                    "max_supers": exit_snap["max_supers"],
+                    "power_bombs": exit_snap["power_bombs"],
+                    "items": exit_snap["items"],
+                    "beams": exit_snap["beams"],
                     "leave_x": st.samus_x,
                     "leave_y": st.samus_y,
                 })
@@ -1100,12 +2493,15 @@ def build_policy_chain(
                     "seconds_saved": round(saved / FPS_CONVENTION, 2),
                     "method": cand_method,
                     "energy_after": st.health,
+                    "entry_state": entry_snap,
+                    "exit_state": exit_snap,
                 })
                 diverged_from_source = True
                 print(
                     f"[policy] {rule.rule_id} (rows {rule.start_row}..{rule.end_row}): "
                     f"{len(cand_actions)}f vs {base_frames}f (saved {saved:+d}f / {saved/FPS_CONVENTION:+.2f}s), "
-                    f"E={st.health}/{st.max_health}",
+                    f"E={st.health}/{st.max_health} M={exit_snap['missiles']}/{exit_snap['max_missiles']} "
+                    f"S={exit_snap['supers']}/{exit_snap['max_supers']} beams={exit_snap['beams']}",
                     flush=True,
                 )
                 continue
@@ -1133,7 +2529,7 @@ def build_policy_chain(
                         env.em.set_state(snap)
                         rollout_restores += 1
                 else:
-                    found, retime_method, r_cnt = _rejoin_row(env, saved_body, src_row, max_delay=max_delay)
+                    found, retime_method, r_cnt, diag = _rejoin_row_with_diag(env, saved_body, src_row, max_delay=max_delay)
                     rollout_restores += r_cnt
                     if found is None:
                         stopped = {
@@ -1141,8 +2537,10 @@ def build_policy_chain(
                             "room": src_row["room"],
                             "name": src_row.get("name"),
                             "error": f"downstream row {rnum} ({src_row.get('name')}) failed to re-sync after policy change",
+                            "diagnostics": diag,
                         }
-                        print(f"[policy] STOP at row {rnum}: {stopped['error']}", flush=True)
+                        hint = diag["hint"] if diag else stopped["error"]
+                        print(f"[policy] STOP at row {rnum}: {stopped['error']}\n  -> {hint}", flush=True)
                         break
                     chosen = found
                     if retime_method != "saved+idle:0" or src_row.get("policy_rule_id"):
@@ -1150,12 +2548,20 @@ def build_policy_chain(
 
             commit(chosen, f"policy:row:{rnum}", target)
             st = session.state
+            row_snap = _state_summary(env)
             ledger.append(
                 dict(src_row) | {
                     "frames": len(chosen),
                     "method": method,
                     "energy": st.health,
                     "max_energy": st.max_health,
+                    "missiles": row_snap["missiles"],
+                    "max_missiles": row_snap["max_missiles"],
+                    "supers": row_snap["supers"],
+                    "max_supers": row_snap["max_supers"],
+                    "power_bombs": row_snap["power_bombs"],
+                    "items": row_snap["items"],
+                    "beams": row_snap["beams"],
                     "leave_x": st.samus_x,
                     "leave_y": st.samus_y,
                 }
@@ -1185,6 +2591,7 @@ def build_policy_chain(
             "source_stem": str(source_stem),
             **({"prefix_stem": str(prefix_stem)} if prefix_stem is not None else {}),
             "policy_rules_applied": rule_summaries,
+            "tape_dependencies": summarize_tape_dependencies(ledger, source_rows=source_report["rows"]),
             "rows": ledger,
             "rollout_restores": rollout_restores,
             "stopped": stopped,

@@ -27,5 +27,6 @@ def test_post_ice_spine_fight_and_attic_are_not_door_hops() -> None:
     assert leave.emits_door_edge is True
     assert leave.exit_direction == "left"
 
-    assert "ws_main_to_attic" not in hop_ids
+    # The Attic leg belongs to the post-Ice spine now; the Phantoon tip still stops short of it.
+    assert "ws_main_to_attic" in hop_ids
     assert "ws_main_to_attic" not in {h.hop_id for h in PHANTOON_ONLY_HOPS}

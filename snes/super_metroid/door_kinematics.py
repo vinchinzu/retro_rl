@@ -483,9 +483,174 @@ def require_door_kinematics(
         )
 
 
+@dataclass(frozen=True)
+class JumpArcTrace:
+    """Instrumented record of one jump/short-hop arc during a room exit."""
+
+    label: str
+    launch_frame: int
+    launch_x: int
+    launch_y: int
+    launch_vx: int
+    launch_mx: int
+    launch_pose: int
+    release_frame: int | None = None
+    release_x: int | None = None
+    release_y: int | None = None
+    release_vy: int | None = None
+    release_reason: str = ""
+    peak_y: int = 0
+    land_frame: int | None = None
+    land_x: int | None = None
+    land_y: int | None = None
+    repress_count: int = 0
+
+    @property
+    def hold_frames(self) -> int | None:
+        if self.release_frame is None:
+            return None
+        return max(0, self.release_frame - self.launch_frame)
+
+    @property
+    def air_frames(self) -> int | None:
+        if self.land_frame is None:
+            return None
+        return max(0, self.land_frame - self.launch_frame)
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "label": self.label,
+            "launch_frame": self.launch_frame,
+            "launch_x": self.launch_x,
+            "launch_y": self.launch_y,
+            "launch_vx": self.launch_vx,
+            "launch_mx": self.launch_mx,
+            "launch_pose": self.launch_pose,
+            "release_frame": self.release_frame,
+            "release_x": self.release_x,
+            "release_y": self.release_y,
+            "release_vy": self.release_vy,
+            "release_reason": self.release_reason,
+            "hold_frames": self.hold_frames,
+            "peak_y": self.peak_y,
+            "land_frame": self.land_frame,
+            "land_x": self.land_x,
+            "land_y": self.land_y,
+            "air_frames": self.air_frames,
+            "repress_count": self.repress_count,
+        }
+
+
+@dataclass
+class DoorExitTrace:
+    """Separate multi-clock telemetry for jump and horizontal door-exit trimming.
+
+    Distinguishes cutscene/entry wait, active input clock, jump launch/release
+    windows, door trigger (``gs!=8`` or ``door_transition!=0``), room flip
+    (``room_id == target_room``), and first settled control in the target room
+    (``gs==8`` and ``door_transition==0``), plus resource deltas and carried
+    boundary kinematics.
+    """
+
+    label: str
+    from_room: int
+    target_room: int
+    direction: str
+    start_frame: int
+    entry_kinematics: DoorKinematics
+    first_control_frame: int | None = None
+    input_frames: int = 0
+    wait_cutscene_frames: int = 0
+    door_trigger_frame: int | None = None
+    room_flip_frame: int | None = None
+    settled_frame: int | None = None
+    trigger_kinematics: DoorKinematics | None = None
+    settled_kinematics: DoorKinematics | None = None
+    resource_deltas: dict[str, int] | None = None
+    jumps: list[JumpArcTrace] | None = None
+    shots_fired: int = 0
+    stall_recoveries: int = 0
+
+    def __post_init__(self) -> None:
+        if self.jumps is None:
+            self.jumps = []
+        if self.resource_deltas is None:
+            self.resource_deltas = {
+                "health": 0,
+                "missiles": 0,
+                "super_missiles": 0,
+                "power_bombs": 0,
+            }
+
+    @property
+    def total_frames(self) -> int | None:
+        if self.settled_frame is None:
+            return None
+        return self.settled_frame - self.start_frame
+
+    @property
+    def active_to_trigger_frames(self) -> int | None:
+        if self.door_trigger_frame is None:
+            return None
+        anchor = (
+            self.first_control_frame
+            if self.first_control_frame is not None
+            else self.start_frame
+        )
+        return self.door_trigger_frame - anchor
+
+    @property
+    def transition_frames(self) -> int | None:
+        if self.door_trigger_frame is None or self.settled_frame is None:
+            return None
+        return self.settled_frame - self.door_trigger_frame
+
+    @property
+    def flip_to_settle_frames(self) -> int | None:
+        if self.room_flip_frame is None or self.settled_frame is None:
+            return None
+        return self.settled_frame - self.room_flip_frame
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "label": self.label,
+            "from_room": f"0x{self.from_room:04X}",
+            "target_room": f"0x{self.target_room:04X}",
+            "direction": self.direction,
+            "start_frame": self.start_frame,
+            "first_control_frame": self.first_control_frame,
+            "wait_cutscene_frames": self.wait_cutscene_frames,
+            "input_frames": self.input_frames,
+            "door_trigger_frame": self.door_trigger_frame,
+            "room_flip_frame": self.room_flip_frame,
+            "settled_frame": self.settled_frame,
+            "total_frames": self.total_frames,
+            "active_to_trigger_frames": self.active_to_trigger_frames,
+            "transition_frames": self.transition_frames,
+            "flip_to_settle_frames": self.flip_to_settle_frames,
+            "shots_fired": self.shots_fired,
+            "stall_recoveries": self.stall_recoveries,
+            "resource_deltas": dict(self.resource_deltas or {}),
+            "entry_kinematics": self.entry_kinematics.to_dict(),
+            "trigger_kinematics": (
+                self.trigger_kinematics.to_dict()
+                if self.trigger_kinematics is not None
+                else None
+            ),
+            "settled_kinematics": (
+                self.settled_kinematics.to_dict()
+                if self.settled_kinematics is not None
+                else None
+            ),
+            "jumps": [j.to_dict() for j in (self.jumps or ())],
+        }
+
+
 __all__ = [
+    "DoorExitTrace",
     "DoorKinematics",
     "DoorKinematicsRequirement",
+    "JumpArcTrace",
     "SpeedBand",
     "classify_speed_band",
     "require_door_kinematics",

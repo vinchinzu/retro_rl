@@ -261,8 +261,8 @@ class BotwoonCleanConfig:
     aim_tol_diag: int = 17
     ammo_max_speed: float = 3.6
     prehop_charge: int = 48
-    harvest_until_dt: int = 260
-    corpse_avoid_until_dt: int = 185
+    harvest_until_dt: int = 310
+    corpse_avoid_until_dt: int = 195
     max_fight_frames: int = 5_500
 
 

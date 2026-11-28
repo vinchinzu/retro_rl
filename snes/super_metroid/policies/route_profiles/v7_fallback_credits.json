@@ -1,0 +1,98 @@
+{
+  "policy_id": "v7_fallback_credits",
+  "route_variant": "early_ice",
+  "description": "V7 post-r229 finish policy on top of audited prefix v7_plasma_fallback_r229_clean: explicit verified Sol fallback overrides (r230/r235/r251/r268/r271) plus live restore-free reactive Skills for Bubble Mountain floor exit (r284), Green Pirates direct to Statues (r310), and Mother Brain Phase 1 & 2 (r331) through live escape, ship launch, and credits.",
+  "rules": [
+    {
+      "rule_id": "west_sand_hall_r230",
+      "name": "West Sand Hall fallback override",
+      "start_row": 230,
+      "end_row": 230,
+      "from_room": "0xD461",
+      "to_room": "0xD252",
+      "mode": "override",
+      "target": "recordings/speed_benchmarks/v7_early_supers_overrides/sol_fallback_r230.npz",
+      "notes": "Explicitly selected verified Sol fallback repair_230.npz from v7_fallback_r270_clean / v7_fallback_r283_clean."
+    },
+    {
+      "rule_id": "boyon_gate_r235",
+      "name": "Boyon Gate Hall fallback override",
+      "start_row": 235,
+      "end_row": 235,
+      "from_room": "0xCF80",
+      "to_room": "0xA6A1",
+      "mode": "override",
+      "target": "recordings/speed_benchmarks/v7_early_supers_overrides/sol_fallback_r235.npz",
+      "notes": "Explicitly selected verified Sol fallback repair_235.npz (S=0 Boyon Super drop + gate crossing; 0/4 static delay tolerance)."
+    },
+    {
+      "rule_id": "golden_torizo_r251",
+      "name": "Golden Torizo fallback override",
+      "start_row": 251,
+      "end_row": 251,
+      "from_room": "0xB283",
+      "to_room": "0xB6C1",
+      "mode": "override",
+      "target": "recordings/speed_benchmarks/v7_early_supers_overrides/sol_fallback_r251.npz",
+      "notes": "Explicitly selected verified Sol fallback repair_251.npz (0/4 static delay tolerance)."
+    },
+    {
+      "rule_id": "metal_pirates_r268",
+      "name": "Metal Pirates fallback override",
+      "start_row": 268,
+      "end_row": 268,
+      "from_room": "0xB62B",
+      "to_room": "0xB482",
+      "mode": "override",
+      "target": "recordings/speed_benchmarks/v7_early_supers_overrides/sol_fallback_r268.npz",
+      "notes": "Explicitly selected verified Sol fallback repair_268.npz (0/4 static delay tolerance)."
+    },
+    {
+      "rule_id": "ridley_r271",
+      "name": "Ridley fallback override",
+      "start_row": 271,
+      "end_row": 271,
+      "from_room": "0xB32E",
+      "to_room": "0xB698",
+      "mode": "override",
+      "target": "recordings/speed_benchmarks/v7_early_supers_overrides/sol_fallback_r271.npz",
+      "notes": "Explicitly selected verified Sol fallback repair_271.npz (yields PB=5 leaving Ridley; 0/4 static delay tolerance)."
+    },
+    {
+      "rule_id": "bubble_floor_exit_r284",
+      "name": "Bubble Mountain reactive 1-PB floor exit without Spring Ball",
+      "start_row": 284,
+      "end_row": 284,
+      "from_room": "0xACB3",
+      "to_room": "0xAEDF",
+      "mode": "skill",
+      "target": "norfair.bubble_floor_exit",
+      "follow_rows": 3,
+      "notes": "Restore-free reactive controller using live pose, signed vy, Bank $7F tile checks, and 1 verified PB threading r47 c04."
+    },
+    {
+      "rule_id": "green_pirates_direct_r310",
+      "name": "Green Pirates Shaft direct descent to Statues Hallway",
+      "start_row": 310,
+      "end_row": 310,
+      "from_room": "0x99BD",
+      "to_room": "0xA5ED",
+      "mode": "skill",
+      "target": "tourian.green_pirates_to_statues",
+      "follow_rows": 3,
+      "notes": "Replaces V5's 10,469f Brinstar Reserve+Early Supers detour (Early Supers already taken in r39) with moonwalk-safe descent + 1-Super red door."
+    },
+    {
+      "rule_id": "mother_brain_phase12_r331",
+      "name": "Mother Brain Phase 1 & 2 reactive Ice Zebetite Skip and zero-restore MB2",
+      "start_row": 331,
+      "end_row": 331,
+      "from_room": "0xDD58",
+      "to_room": null,
+      "mode": "skill",
+      "target": "tourian.mother_brain_phase12",
+      "follow_rows": 1,
+      "notes": "Reactive Ice Zebetite Skip (0 ammo, Screw Attack on), two r09 morph tunnels, dry-ledge Glass+MB1, and zero-restore MB2 with live projectile/laser evasion to Rainbow Kneel (pose 233)."
+    }
+  ]
+}

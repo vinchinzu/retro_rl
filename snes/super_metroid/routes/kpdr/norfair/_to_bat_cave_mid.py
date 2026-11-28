@@ -621,3 +621,184 @@ def run_mid_loop(
 
 # Historical name used by product hop re-exports / docs.
 run_bubble_mid_loop = run_mid_loop
+
+
+def play_bubble_to_bat_hijump_clean(session: ControllerSession) -> SuperMetroidState:
+    """Bubble Mountain (0xACB3 -> 0xB07A) col-6 IBJ + wall-kick top-gap crossing + 1 Super.
+
+    Skips V9's double Save Room loop and avoids ``bubble_run_mid``'s 39k-frame
+    delay-sensitive stall by climbing the enemy-free col-6 vertical air lane,
+    waiting for the top-pillar Ripper II (0xCFFF) to clear before launching gap 2,
+    and opening the Bat Cave green door with 1 Super.
+    """
+    from super_metroid.routes.controller_common import (
+        ensure_beam_ready,
+        fast_select_weapon,
+        morph_pose_confirmed,
+        require_room,
+        stand_fully,
+        unmorph,
+        wait_ordinary_room,
+    )
+    from super_metroid.routes.kpdr.rooms import ROOM_BAT_CAVE, ROOM_BUBBLE
+
+    label = "bubble_to_bat_hj_clean"
+    env = session.env
+    require_room(session, ROOM_BUBBLE, label)
+    unmorph(session)
+    ensure_beam_ready(session, label=label)
+    ground_poses = frozenset({1, 2, 9, 10, 11, 12, 37, 38, 137, 138, 165, 166})
+
+    # 1. Hop onto mid-left shelf then left onto col-6 IBJ launch shelf (y~472).
+    hold(session, 10, "RIGHT", "B", reason=f"{label}_j1r")
+    hold(session, 24, "RIGHT", "B", "A", reason=f"{label}_j1j")
+    for _ in range(30):
+        st = session.state
+        if st.velocity_y == 0 and st.vertical_direction == 0 and st.samus_y <= 575:
+            break
+        hold(session, 1, "RIGHT", "B", reason=f"{label}_j1l")
+    hold(session, 4, "LEFT", reason=f"{label}_j2f")
+    hold(session, 28, "LEFT", "B", "A", reason=f"{label}_j2j")
+    for _ in range(35):
+        st = session.state
+        if st.velocity_y == 0 and st.vertical_direction == 0 and st.pose in (1, 2, 9, 10, 37, 38):
+            break
+        hold(session, 1, "LEFT", reason=f"{label}_j2l")
+
+    # 2. Morph on col 6 and vertical IBJ up open air to y <= 122 (auto-retry if bumped).
+    morph_pose_confirmed(session, label=f"{label}_m")
+    for _ in range(3):
+        for _ in range(60):
+            st = session.state
+            if st.vertical_direction == 0 and st.samus_y >= 460:
+                break
+            btn = ("LEFT",) if st.samus_x > 96 else (("RIGHT",) if st.samus_x < 86 else ())
+            hold(session, 1, *btn, reason=f"{label}_land")
+        for _ in range(25):
+            st = session.state
+            if 86 <= st.samus_x <= 96:
+                break
+            hold(session, 1, "LEFT" if st.samus_x > 96 else "RIGHT", reason=f"{label}_al")
+        hold(session, 8, reason=f"{label}_st")
+        min_y, stall_f = session.state.samus_y, 0
+        for t in range(950):
+            st = session.state
+            if st.samus_y <= 122:
+                break
+            if st.samus_y < min_y - 4:
+                min_y, stall_f = st.samus_y, 0
+            else:
+                stall_f += 1
+            if t > 180 and stall_f > 180 and st.samus_y > 380:
+                break
+            fire = (t in (0, 1, 45, 46)) or (t >= 45 and ((t - 45) % 26) in (0, 1))
+            hold(session, 1, *(("X",) if fire else ()), reason=f"{label}_ibj")
+        if session.state.samus_y <= 122:
+            break
+    else:
+        raise TimeoutError(f"{label}: IBJ missed at ({session.state.samus_x},{session.state.samus_y})")
+
+    # 3. Roll onto top-left ledge, stand, and clear any Geruta ahead.
+    for _ in range(60):
+        st = session.state
+        if st.samus_x <= 52 and st.velocity_y == 0 and st.samus_y <= 165:
+            break
+        hold(session, 1, "LEFT", reason=f"{label}_tlr")
+    stand_fully(session, label=f"{label}_tlu")
+    for _ in range(30):
+        if session.state.samus_x <= 36:
+            break
+        hold(session, 1, "LEFT", reason=f"{label}_tlb")
+    hold(session, 3, "RIGHT", reason=f"{label}_tlf")
+    for i in range(16):
+        hold(session, 1, *(("RIGHT", "X") if i % 4 == 0 else ()), reason=f"{label}_tlc")
+
+    def _ripper_x() -> int | None:
+        ram = env.get_ram()  # type: ignore[attr-defined]
+        for slot in range(16):
+            b = 0x0F78 + slot * 0x40
+            if (int(ram[b]) | (int(ram[b + 1]) << 8)) == 0xCFFF:
+                return int(ram[b + 2]) | (int(ram[b + 3]) << 8)
+        return None
+
+    def _cross_gap(launch_x: int, land_x_min: int, wall_x_min: int) -> None:
+        for _ in range(32):
+            st = session.state
+            if st.samus_x >= launch_x or st.velocity_y != 0:
+                break
+            hold(session, 1, "RIGHT", "B", reason=f"{label}_gr")
+        prev_x, same, away_t = -1, 0, 0
+        for _ in range(240):
+            st = session.state
+            if st.samus_x >= land_x_min and 125 <= st.samus_y <= 170 and st.velocity_y == 0 and st.pose in ground_poses:
+                return
+            if st.samus_y > 380:
+                raise RuntimeError(f"{label}: fell crossing upper gap at ({st.samus_x},{st.samus_y})")
+            if away_t > 0:
+                away_t -= 1
+                if st.samus_y <= 125:
+                    away_t = 0
+                    hold(session, 1, "RIGHT", "B", "A", reason=f"{label}_wjt")
+                else:
+                    hold(session, 1, "LEFT", "A", reason=f"{label}_wjr")
+                prev_x, same = st.samus_x, 0
+                continue
+            if st.samus_x == prev_x and st.samus_x >= wall_x_min and 145 < st.samus_y < 330 and st.movement_type == 3:
+                same += 1
+            else:
+                same = 0
+            prev_x = st.samus_x
+            if same >= 1:
+                hold(session, 2, "LEFT", reason=f"{label}_wjl")
+                hold(session, 1, "LEFT", "A", reason=f"{label}_wjk")
+                away_t, same = 16, 0
+                continue
+            hold(session, 1, "RIGHT", "B", "A", reason=f"{label}_gj")
+        raise TimeoutError(f"{label}: gap crossing timed out at ({session.state.samus_x},{session.state.samus_y})")
+
+    # 4. Cross gap 1 onto mid-top pillar, wait for Ripper II lane clear, then cross gap 2.
+    _cross_gap(68, 250, 244)
+    for _ in range(24):
+        if session.state.samus_x <= 278:
+            break
+        hold(session, 1, "LEFT", reason=f"{label}_g2b")
+    for _ in range(4):
+        if session.state.facing == 8:
+            break
+        hold(session, 1, "RIGHT", reason=f"{label}_g2f")
+    # Wait up to 90f if Ripper II sits directly in the gap-2 launch corridor (x in [270..335]).
+    for _ in range(90):
+        rx = _ripper_x()
+        if rx is None or not (270 <= rx <= 338):
+            break
+        hold(session, 1, reason=f"{label}_ripper_wait")
+    _cross_gap(308, 405, 385)
+
+    # 5. Hop onto Bat Cave door sill, open green door with 1 Super, and settle 0xB07A.
+    for _ in range(90):
+        st = session.state
+        if st.samus_x >= 450 and st.samus_y <= 142 and st.velocity_y == 0 and st.vertical_direction == 0:
+            break
+        if st.samus_y > 142 and st.vertical_direction == 0:
+            hold(session, 14, "RIGHT", "B", "A", reason=f"{label}_sh")
+        else:
+            hold(session, 1, "RIGHT", "B", reason=f"{label}_sw")
+    hold(session, 2, "RIGHT", reason=f"{label}_sf")
+    fast_select_weapon(session, 2, label=f"{label}_s")
+    s0 = session.state.super_missiles
+    for _ in range(10):
+        hold(session, 2, "RIGHT", "X", reason=f"{label}_fs")
+        hold(session, 4, reason=f"{label}_fw")
+        if session.state.super_missiles < s0:
+            break
+    fast_select_weapon(session, 0, label=f"{label}_b")
+    hold(session, 14, "RIGHT", "B", reason=f"{label}_sp")
+    for f in range(220):
+        st = session.state
+        if st.room_id == ROOM_BAT_CAVE or st.door_transition:
+            return wait_ordinary_room(session, ROOM_BAT_CAVE, settle_frames=280, label=label)
+        if st.samus_y > 142 and st.vertical_direction == 0:
+            hold(session, 14, "RIGHT", "B", "A", reason=f"{label}_sh2")
+        else:
+            hold(session, 1, "RIGHT", "B", *(("X",) if f % 7 == 0 else ()), reason=f"{label}_in")
+    raise TimeoutError(f"{label}: Bat Cave door missed at ({session.state.samus_x},{session.state.samus_y})")

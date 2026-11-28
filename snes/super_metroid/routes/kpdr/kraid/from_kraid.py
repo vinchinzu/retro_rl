@@ -322,3 +322,282 @@ def play_zeela_to_warehouse_return(session: ControllerSession) -> SuperMetroidSt
         settle_frames=320,
         label=label,
     )
+
+
+def _active_baby_kraid_enemies(env: object) -> list[tuple[int, int, int, int, int]]:
+    ram = env.get_ram()  # type: ignore[attr-defined]
+    out: list[tuple[int, int, int, int, int]] = []
+    for slot in range(16):
+        base = 0x0F78 + slot * 0x40
+        eid = int(ram[base]) | (int(ram[base + 1]) << 8)
+        if eid not in (0xF693, 0xE0FF):
+            continue
+        hp = int(ram[base + 0x14]) | (int(ram[base + 0x15]) << 8)
+        if hp <= 0:
+            continue
+        ex = int(ram[base + 2]) | (int(ram[base + 3]) << 8)
+        ey = int(ram[base + 6]) | (int(ram[base + 7]) << 8)
+        out.append((slot, eid, ex, ey, hp))
+    return out
+
+
+def _active_item_drops(env: object) -> list[tuple[int, int, int, int]]:
+    ram = env.get_ram()  # type: ignore[attr-defined]
+    out: list[tuple[int, int, int, int]] = []
+    for slot in range(18):
+        pid = int(ram[0x1997 + 2 * slot]) | (int(ram[0x1998 + 2 * slot]) << 8)
+        if pid not in (0xF345, 0xF337):
+            continue
+        px = int(ram[0x1A4B + 2 * slot]) | (int(ram[0x1A4C + 2 * slot]) << 8)
+        py = int(ram[0x1A93 + 2 * slot]) | (int(ram[0x1A94 + 2 * slot]) << 8)
+        out.append((slot, pid, px, py))
+    return out
+
+
+def play_baby_kraid_clean(
+    session: ControllerSession,
+    *,
+    direction: str = "RIGHT",
+) -> SuperMetroidState:
+    """Bidirectional Charge-only Baby Kraid Room (0xA521 -> 0xA56B or 0xA4DA).
+
+    Clears all 3 Pink Space Pirates (0xF693, immune to uncharged Power Beam) and
+    Mini-Kraid (0xE0FF) with WRAM-gated ($0CD0 >= 60) Charged Beam shots and
+    moonwalk-safe turns, harvests drops (including Mini-Kraid's Super drops),
+    and exits through the unlocked gray door using zero ammo.
+    """
+    from super_metroid.ram import read_wram_u16
+    from super_metroid.routes.controller_common import check_alive_and_room, ensure_beam_ready
+
+    if direction not in ("RIGHT", "LEFT"):
+        raise ValueError(f"direction must be RIGHT or LEFT, got {direction!r}")
+    target_room = ROOM_KRAID_EYE if direction == "RIGHT" else ROOM_WAREHOUSE_KIHUNTER
+    label = f"baby_kraid_clean_{direction.lower()}"
+    env = session.env
+    require_room(session, ROOM_BABY_KRAID, label)
+    unmorph(session)
+    ensure_beam_ready(session, label=label)
+
+    for _ in range(45):
+        if session.state.vertical_direction == 0 and session.state.samus_y >= 165:
+            break
+        hold(session, 1, direction, "X", reason=f"{label}_drop")
+
+    for f in range(2800):
+        st = check_alive_and_room(session, (ROOM_BABY_KRAID, target_room), label=label)
+        if st.room_id == target_room:
+            return wait_ordinary_room(session, target_room, settle_frames=280, label=label)
+        enemies = _active_baby_kraid_enemies(env)
+        drops = _active_item_drops(env)
+        if drops and (not enemies or min(abs(e[2] - st.samus_x) for e in enemies) > 85):
+            dx = drops[0][2] - st.samus_x
+            if abs(dx) <= 180:
+                keys: list[str] = ["RIGHT", "B"] if dx > 4 else (["LEFT", "B"] if dx < -4 else [])
+                if st.samus_y - drops[0][3] > 18 and st.vertical_direction == 0:
+                    keys.append("A")
+                hold(session, 1, *keys, reason=f"{label}_collect")
+                continue
+        if not enemies:
+            keys = [direction, "B"] + (["X"] if f % 8 == 0 else [])
+            near_sill = (st.samus_x >= 1380) if direction == "RIGHT" else (st.samus_x <= 156)
+            if near_sill and st.samus_y > 142 and f % 28 < 18:
+                keys.append("A")
+            hold(session, 1, *keys, reason=f"{label}_exit")
+            continue
+
+        _, eid, ex, ey, _ = min(enemies, key=lambda e: abs(e[2] - st.samus_x))
+        dist = ex - st.samus_x
+        standoff = 110 if eid == 0xE0FF else 78
+        if dist >= 0:
+            if dist > standoff + 16:
+                move: tuple[str, ...] = ("RIGHT", "B")
+            elif dist < standoff - 24 and st.samus_x > 120:
+                move = ("LEFT", "B")
+            elif not st.facing_right:
+                move = ("RIGHT",)
+            else:
+                move = ()
+        else:
+            if -dist > standoff + 16:
+                move = ("LEFT", "B")
+            elif -dist < standoff - 24 and st.samus_x < 1420:
+                move = ("RIGHT", "B")
+            elif not st.facing_left:
+                move = ("LEFT",)
+            else:
+                move = ()
+        facing = (dist >= 0 and st.facing_right) or (dist < 0 and st.facing_left)
+        if not facing and st.vertical_direction == 0 and abs(dist) <= standoff + 40:
+            hold(session, 2, "RIGHT" if dist >= 0 else "LEFT", reason=f"{label}_turn")
+            continue
+        chg = read_wram_u16(env, 0x0CD0)
+        if chg >= 60 and abs(dist) <= 210 and facing and st.vertical_direction == 0 and st.movement_type != 3:
+            hold(session, 3, *(("UP",) if ey < st.samus_y - 28 else ()), reason=f"{label}_release")
+            continue
+        fire = ("X",) if facing else ()
+        hop = (
+            ("A",)
+            if (
+                chg < 50
+                and st.vertical_direction == 0
+                and (st.movement_type == 21 or (eid == 0xE0FF and abs(dist) < 145 and (f % 75 < 8)))
+            )
+            else ()
+        )
+        hold(session, 1, *move, *fire, *hop, reason=f"{label}_fight")
+    raise TimeoutError(f"{label}: timed out at {session.state}")
+
+
+def play_baby_kraid_to_eye_clean(session: ControllerSession) -> SuperMetroidState:
+    """Eastbound Charge-only Baby Kraid Room (0xA521 -> 0xA56B)."""
+    return play_baby_kraid_clean(session, direction="RIGHT")
+
+
+def play_baby_kraid_return_clean(session: ControllerSession) -> SuperMetroidState:
+    """Westbound Charge-only Baby Kraid Room return (0xA521 -> 0xA4DA)."""
+    return play_baby_kraid_clean(session, direction="LEFT")
+
+
+def play_kihunter_return_clean(session: ControllerSession) -> SuperMetroidState:
+    """Warehouse Kihunter Return (0xA4DA -> 0xA471) via wall-jump + settled/retried IBJ."""
+    from super_metroid.routes.controller_common import hold_until, morph_pose_confirmed
+
+    label = "kihunter_return_clean"
+    require_room(session, ROOM_WAREHOUSE_KIHUNTER, label)
+    if session.state.selected_item:
+        hold(session, 1, "Y", reason=f"{label}_beam")
+    hold_until(session, lambda s: s.samus_x <= 390 and s.samus_y >= 390, "LEFT", "B", timeout=90, reason=f"{label}_app")
+    hold_until(session, lambda s: s.samus_x <= 359 and s.samus_y <= 345, "LEFT", "B", "A", timeout=50, reason=f"{label}_wj_in")
+    hold(session, 2, "RIGHT", reason=f"{label}_latch")
+    hold(session, 1, "RIGHT", "A", "B", reason=f"{label}_kick")
+    hold_until(
+        session,
+        lambda s: s.samus_x >= 365 and s.samus_y <= 305 and s.velocity_y == 0 and s.vertical_direction == 0,
+        "RIGHT", "B", "A", timeout=65, reason=f"{label}_land",
+    )
+    morph_pose_confirmed(session, label=f"{label}_morph")
+    hold_until(session, lambda s: s.samus_x >= 379 and s.samus_y >= 310, "RIGHT", timeout=45, reason=f"{label}_align")
+    bomb_frames = {0, 1, 45, 46}
+    for k in range(1, 24):
+        bf = 45 + k * 26
+        bomb_frames.add(bf)
+        bomb_frames.add(bf + 1)
+    for _ in range(3):
+        hold(session, 10, reason=f"{label}_ibj_settle")
+        for f in range(520):
+            if session.state.samus_y <= 185:
+                break
+            hold(session, 1, *(("X",) if f in bomb_frames else ()), reason=f"{label}_ibj")
+        if session.state.samus_y <= 185:
+            break
+        for _ in range(40):
+            if session.state.samus_y >= 310 and session.state.vertical_direction == 0:
+                break
+            hold(session, 1, reason=f"{label}_ibj_fall")
+        hold_until(session, lambda s: s.samus_x >= 379, "RIGHT", timeout=45, reason=f"{label}_realign")
+    if session.state.samus_y > 185:
+        raise TimeoutError(f"{label}: IBJ climb failed: {session.state}")
+
+    hold_until(session, lambda s: s.samus_x <= 150 and s.samus_y >= 180, "LEFT", timeout=190, reason=f"{label}_roll")
+    for f in range(360):
+        st = session.state
+        if st.room_id == ROOM_ZEELA and st.game_state == 8 and not st.door_transition:
+            return st
+        if st.room_id != ROOM_WAREHOUSE_KIHUNTER or st.door_transition:
+            hold(session, 1, reason=f"{label}_settle")
+        elif st.samus_x > 148:
+            hold(session, 1, "LEFT", reason=f"{label}_hl")
+        elif st.samus_x < 142:
+            hold(session, 1, "RIGHT", reason=f"{label}_hr")
+        else:
+            hold(session, 1, "X" if f % 40 < 2 else "DOWN", reason=f"{label}_hb")
+    raise TimeoutError(f"{label}: Zeela room did not settle: {session.state}")
+
+
+def play_zeela_to_etank_clean(session: ControllerSession) -> SuperMetroidState:
+    """Zeela Room bottom-right drop (0xA471 -> 0xA4B1 Warehouse Energy Tank Room)."""
+    from super_metroid.routes.controller_common import ensure_beam_ready, ensure_morph
+
+    label = "zeela_to_etank_clean"
+    require_room(session, ROOM_ZEELA, label)
+    ensure_morph(session)
+    for _ in range(260):
+        if session.state.samus_x <= 130:
+            break
+        hold(session, 1, "LEFT", reason=f"{label}_roll")
+    for f in range(360):
+        st = session.state
+        if st.room_id == 0xA4B1 or st.door_transition:
+            return wait_ordinary_room(session, 0xA4B1, settle_frames=240, label=label)
+        if st.samus_x <= 72:
+            unmorph(session)
+            ensure_beam_ready(session, label=label)
+            hold(session, 1, "LEFT", "B", *(("X",) if f % 7 == 0 else ()), reason=f"{label}_door")
+        else:
+            hold(session, 1, "LEFT", *(("X",) if f % 50 < 2 else ()), reason=f"{label}_bomb")
+    raise TimeoutError(f"{label}: Warehouse E-Tank door missed: {session.state}")
+
+
+def play_zeela_return_clean(session: ControllerSession) -> SuperMetroidState:
+    """Zeela Room return climb (0xA471 -> 0xA6A1) without Hi-Jump or Spazer (tile-verified r10 c2 clear)."""
+    from super_metroid.routes.controller_common import hold_until, read_room_tile_type
+
+    label = "zeela_return_clean"
+    env = session.env
+    require_room(session, ROOM_ZEELA, label)
+    if session.state.selected_item:
+        hold(session, 1, "Y", reason=f"{label}_beam")
+    hold(session, 20, "RIGHT", "B", reason=f"{label}_s1")
+    hold(session, 4, "RIGHT", "B", "A", reason=f"{label}_j1a")
+    hold(session, 19, "RIGHT", "A", reason=f"{label}_j1b")
+    hold(session, 10, "RIGHT", reason=f"{label}_l1")
+    hold(session, 6, reason=f"{label}_st1")
+    hold(session, 16, "A", reason=f"{label}_j2a")
+    hold(session, 7, "LEFT", "A", reason=f"{label}_j2b")
+    hold(session, 11, "LEFT", "A", "X", reason=f"{label}_j2s")
+    hold(session, 15, "LEFT", "X", reason=f"{label}_l2s")
+    hold(session, 5, "LEFT", reason=f"{label}_l2")
+    hold(session, 1, "LEFT", "X", reason=f"{label}_cs")
+    hold(session, 5, "UP", "LEFT", "X", reason=f"{label}_us1")
+    hold(session, 5, "UP", "LEFT", reason=f"{label}_um1")
+    hold(session, 9, "UP", "LEFT", "X", reason=f"{label}_us2")
+    hold(session, 4, "UP", "LEFT", reason=f"{label}_um2")
+    hold(session, 4, "UP", "LEFT", "A", reason=f"{label}_h3a")
+    hold(session, 7, "LEFT", "A", reason=f"{label}_h3b")
+    hold(session, 22, "LEFT", reason=f"{label}_sl")
+
+    for _ in range(3):
+        for f in range(60):
+            st = session.state
+            if read_room_tile_type(env, 10, 2) == 0:
+                break
+            if st.samus_x > 44:
+                hold(session, 1, "LEFT", reason=f"{label}_c2l")
+            else:
+                hold(session, 1, "UP", *(("X",) if f % 4 == 0 else ()), reason=f"{label}_c2u")
+        hold(session, 4, reason=f"{label}_st2")
+        hold(session, 10, "RIGHT", reason=f"{label}_wjs")
+        hold(session, 3, "LEFT", "B", reason=f"{label}_wjt")
+        hold_until(
+            session, lambda s: s.samus_x <= 38 and s.samus_y <= 178,
+            "LEFT", "B", "A", timeout=50, reason=f"{label}_wjw",
+        )
+        hold(session, 2, "RIGHT", reason=f"{label}_wjl")
+        hold(session, 1, "RIGHT", "A", "B", reason=f"{label}_wjk")
+        for frame in range(180):
+            st = session.state
+            if st.room_id == ROOM_WAREHOUSE and st.game_state == 8 and not st.door_transition:
+                return st
+            if st.room_id == ROOM_WAREHOUSE or st.door_transition:
+                hold(session, 1, reason=f"{label}_swh")
+            elif frame < 4:
+                hold(session, 1, "RIGHT", "B", "A", reason=f"{label}_wjr")
+            elif frame < 24:
+                hold(session, 1, "LEFT", "B", "A", reason=f"{label}_wjstr")
+            elif st.samus_y >= 210 and st.vertical_direction == 0:
+                break
+            else:
+                hold(session, 1, "LEFT", "B", *(("X",) if frame % 6 == 0 else ()), reason=f"{label}_ewh")
+        if session.state.room_id == ROOM_WAREHOUSE:
+            return wait_ordinary_room(session, ROOM_WAREHOUSE, settle_frames=260, label=label)
+    raise TimeoutError(f"{label}: Warehouse door not settled: {session.state}")

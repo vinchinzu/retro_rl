@@ -7,7 +7,8 @@ then the remaining blue shell. Enter ``0xCD13`` and settle. Do not fight.
 
 from __future__ import annotations
 
-from super_metroid.ram import SuperMetroidState
+from super_metroid.plm import ADDR_PLM_ID, ADDR_PLM_INST, N_PLMS, snapshot_plms
+from super_metroid.ram import SuperMetroidState, read_wram_u16
 from super_metroid.routes.controller_common import (
     ensure_morph,
     hold,
@@ -30,6 +31,11 @@ from super_metroid.routes.skills.knockback import (
 )
 
 WEAPON_SUPER = 2
+WEAPON_MISSILE = 1
+
+_GADORA = 0xDB56
+_GADORA_OPEN = 0xD846
+_GADORA_DEFEATED = frozenset({0xD8D7, 0xD8DB, 0xC4B8})
 
 # Pin lands on the center platform ~(657,91) p165 after a few idle frames.
 # Floor standing ~y=187; morph ~y=201. Map door is far left.
@@ -245,6 +251,102 @@ def play_ws_basement_to_phantoon(session: ControllerSession) -> SuperMetroidStat
     )
 
 
+def _gadora_ledge(session: ControllerSession, label: str) -> None:
+    """Roll under the low ceiling before unmorphing beside the eye ledge."""
+    for _ in range(40):
+        _guard(session, label)
+        if session.state.samus_x >= 1186:
+            hold(session, 1, "UP", "RIGHT", reason=f"{label}_unmorph_approach")
+            hold(session, 2, "UP", reason=f"{label}_unmorph")
+            hold(session, 10, reason=f"{label}_unmorph_settle")
+            return
+        hold(session, 1, "RIGHT", reason=f"{label}_roll_to_ledge")
+    raise TimeoutError(f"{label}: failed to reach the eye ledge")
+
+
+def _shoot_gadora(session: ControllerSession, weapon: int, label: str) -> None:
+    """Send shots at the live open eye from a jump, then crouch under its fire."""
+    env = session.env
+    slot = next((p["i"] for p in snapshot_plms(env.get_ram()) if p["id"] == _GADORA), None)
+    if slot is None:
+        raise RuntimeError(f"{label}: missing Gadora PLM")
+    select_weapon(session, weapon)
+    slot_offset = 2 * slot
+    ammo = "missiles" if weapon == WEAPON_MISSILE else "super_missiles"
+    allowed_shots = 3 if weapon == WEAPON_MISSILE else 1
+    initial_ammo = getattr(session.state, ammo)
+    last_shot = -50
+    jump_at = -30
+    for frame in range(600):
+        state = session.state
+        _guard(session, label)
+        header = read_wram_u16(env, ADDR_PLM_ID + slot_offset)
+        instruction = read_wram_u16(env, ADDR_PLM_INST + slot_offset)
+        if header != _GADORA or instruction in _GADORA_DEFEATED:
+            return
+        if initial_ammo - getattr(state, ammo) >= allowed_shots and frame - last_shot >= 16:
+            raise RuntimeError(f"{label}: Gadora still alive after {allowed_shots} shots")
+        opened = instruction == _GADORA_OPEN
+        x, y = state.samus_x, state.samus_y
+        if opened and x >= 1195 and 119 <= y <= 136 and frame - last_shot >= 16:
+            hold(session, 1, "X", reason=f"{label}_shoot_open_eye")
+            last_shot = frame
+            continue
+        grounded = state.vertical_direction == 0 and state.velocity_y == 0
+        if grounded and x >= 1184 and (y > 155 or opened) and frame - jump_at > 25:
+            jump_at = frame
+        keys = ("A",) if frame - jump_at < 16 else ()
+        if x < 1212:
+            keys += ("RIGHT",)
+        if not keys and grounded and not opened:
+            keys = ("DOWN",)
+        hold(session, 1, *keys, reason=f"{label}_align_eye")
+    raise TimeoutError(f"{label}: Gadora did not open within the jump budget")
+
+
+def play_ws_basement_stocked_arrival(
+    session: ControllerSession, *, weapon: int | None = None
+) -> SuperMetroidState:
+    """Keep a Super when possible and use regular bombs and a beam on the shell."""
+    label = "ws_basement_stocked_arrival"
+    require_room(session, ROOM_WS_BASEMENT, label)
+    state = session.state
+    if state.game_state != 8 or state.door_transition:
+        raise RuntimeError(f"{label}: Basement entry must have settled")
+    if weapon is None:
+        weapon = WEAPON_SUPER if state.super_missiles >= 2 else WEAPON_MISSILE
+    if weapon not in (WEAPON_MISSILE, WEAPON_SUPER):
+        raise ValueError(f"{label}: invalid eye-door weapon {weapon}")
+    if (weapon == WEAPON_MISSILE and state.missiles < 3) or (
+        weapon == WEAPON_SUPER and state.super_missiles < 1
+    ):
+        raise RuntimeError(f"{label}: insufficient Gadora ammo")
+    _land(session, label)
+    if session.state.selected_item:
+        hold(session, 1, "Y", reason=f"{label}_select_regular_bombs")
+    _run_to_morph_seat(session, label)
+    _bomb_tunnel(session, label)
+    _gadora_ledge(session, label)
+    _shoot_gadora(session, weapon, label)
+    if session.state.selected_item:
+        hold(session, 1, "Y", reason=f"{label}_select_beam")
+    for frame in range(400):
+        state = session.state
+        _guard(session, label)
+        if ws_basement_phantoon_settled(state):
+            return state
+        if state.room_id == ROOM_PHANTOON or state.game_state != 8:
+            hold(session, 1, reason=f"{label}_settle")
+            continue
+        keys = ("RIGHT",)
+        if state.samus_x < 1239 and frame % 38 < 24:
+            keys += ("A",)
+        if frame % 8 == 0:
+            keys += ("X",)
+        hold(session, 1, *keys, reason=f"{label}_blue_shell")
+    raise TimeoutError(f"{label}: did not reach settled Phantoon entry")
+
+
 __all__ = [
     "ROOM_PHANTOON",
     "ROOM_WS_BASEMENT",
@@ -256,6 +358,7 @@ __all__ = [
     "WS_BASEMENT_MORPH_X_MIN",
     "at_ws_basement_bomb_blocks",
     "at_ws_basement_eye_seat",
+    "play_ws_basement_stocked_arrival",
     "play_ws_basement_to_phantoon",
     "ws_basement_phantoon_settled",
 ]

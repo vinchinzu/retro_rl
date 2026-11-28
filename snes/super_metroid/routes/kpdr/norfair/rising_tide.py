@@ -275,7 +275,156 @@ def play_rising_tide_no_hijump(session: ControllerSession) -> SuperMetroidState:
     raise TimeoutError(f"{label}: Bubble Mountain did not settle: {session.state}")
 
 
+def play_cathedral_hijump_clean(session: ControllerSession) -> SuperMetroidState:
+    """Cathedral (0xA788 -> 0xAFA3) with Hi-Jump + Varia: stalactite-safe hops and overhang recovery."""
+    from super_metroid.routes.controller_common import (
+        check_alive_and_room,
+        ensure_beam_ready,
+        fast_select_weapon,
+        read_room_tile_type,
+    )
+    from super_metroid.routes.kpdr.rooms import ROOM_CATHEDRAL
+
+    env = session.env
+    label = "cathedral_hijump_clean"
+    require_room(session, ROOM_CATHEDRAL, label)
+    if session.state.super_missiles < 1:
+        raise RuntimeError(f"{label}: need >=1 Super for green exit door")
+    ensure_beam_ready(session, label=label)
+    unmorph(session)
+
+    door_opened, door_opened_f, hop_left, prev_x, stuck = False, 0, 0, -1, 0
+    for frame in range(900):
+        st = check_alive_and_room(session, (ROOM_CATHEDRAL, ROOM_RISING_TIDE), label=label)
+        if st.room_id == ROOM_RISING_TIDE or st.game_state != 8 or st.door_transition:
+            return wait_ordinary_room(session, ROOM_RISING_TIDE, settle_frames=320, label=label)
+        if st.samus_x >= 645:
+            if st.samus_y < 365:
+                if not door_opened and st.samus_y >= 260 and st.selected_item != 2:
+                    fast_select_weapon(session, 2, label=f"{label}_s")
+                btn = ("RIGHT",) if st.samus_x < 688 else (("LEFT",) if st.samus_x > 708 else ())
+                hold(session, 1, *btn, reason=f"{label}_drop")
+                hop_left = 0
+                continue
+            if not door_opened or (frame - door_opened_f > 70 and st.super_missiles >= 1):
+                if st.samus_x < 685:
+                    hold(session, 1, "RIGHT", "B", reason=f"{label}_tod")
+                    continue
+                if st.selected_item != 2:
+                    fast_select_weapon(session, 2, label=f"{label}_s2")
+                if not st.facing_right:
+                    hold(session, 1, "RIGHT", reason=f"{label}_face")
+                s0 = session.state.super_missiles
+                for _ in range(10):
+                    if session.state.room_id == ROOM_RISING_TIDE or session.state.door_transition:
+                        return wait_ordinary_room(session, ROOM_RISING_TIDE, settle_frames=320, label=label)
+                    hold(session, 2, "RIGHT", "X", reason=f"{label}_fs")
+                    hold(session, 3, "RIGHT", reason=f"{label}_ws")
+                    if session.state.super_missiles < s0:
+                        break
+                fast_select_weapon(session, 0, label=f"{label}_b")
+                hold(session, 14, "RIGHT", "B", reason=f"{label}_push")
+                door_opened, door_opened_f = True, frame
+            else:
+                hold(session, 1, "RIGHT", "B", *(("X",) if frame % 7 == 0 else ()), reason=f"{label}_in")
+            continue
+        if st.vertical_direction == 0 and 255 <= st.samus_x <= 385 and st.samus_y >= 245:
+            for _ in range(50):
+                if session.state.samus_x <= 252:
+                    break
+                hold(session, 1, "LEFT", "B", reason=f"{label}_ovl")
+            hold(session, 3, "RIGHT", reason=f"{label}_ovt")
+            for _ in range(34):
+                s2 = hold(session, 1, "RIGHT", "B", "A", reason=f"{label}_ovj")
+                if s2.samus_y <= 210 and s2.samus_x >= 305:
+                    break
+            hop_left, stuck, prev_x = 0, 0, -1
+            continue
+        if st.vertical_direction == 0 and 145 <= st.samus_x <= 195 and st.samus_y >= 210:
+            for _ in range(30):
+                if session.state.samus_x <= 145:
+                    break
+                hold(session, 1, "LEFT", "B", reason=f"{label}_lpl")
+            hold(session, 3, "RIGHT", reason=f"{label}_lpt")
+            for _ in range(38):
+                hold(session, 1, "RIGHT", "B", "A", reason=f"{label}_lpj")
+            hop_left, stuck, prev_x = 0, 0, -1
+            continue
+        if st.vertical_direction == 0 and 485 <= st.samus_x <= 595 and st.samus_y >= 245:
+            if st.samus_x > 542:
+                for _ in range(30):
+                    if session.state.samus_x <= 528 or session.state.vertical_direction != 0:
+                        break
+                    hold(session, 1, "LEFT", reason=f"{label}_rpl")
+            elif st.samus_x < 508:
+                for _ in range(25):
+                    if session.state.samus_x >= 522 or session.state.vertical_direction != 0:
+                        break
+                    hold(session, 1, "RIGHT", "B", reason=f"{label}_rpr")
+            hold(session, 2, "RIGHT", reason=f"{label}_rpt")
+            for f2 in range(44):
+                keys = ("A",) if f2 < 18 else ("RIGHT", "B", "A")
+                if hold(session, 1, *keys, reason=f"{label}_rpj").samus_x >= 645:
+                    break
+            hop_left, stuck, prev_x = 0, 0, -1
+            continue
+        stuck = stuck + 1 if (abs(st.samus_x - prev_x) <= 1 and st.samus_x < 645) else 0
+        prev_x = st.samus_x
+        if stuck >= 12 and st.vertical_direction == 0:
+            tl = max(48, st.samus_x - 52)
+            for _ in range(34):
+                if session.state.samus_x <= tl:
+                    break
+                hold(session, 1, "LEFT", "B", reason=f"{label}_bk")
+            hold(session, 3, "RIGHT", reason=f"{label}_bkt")
+            for _ in range(40):
+                if hold(session, 1, "RIGHT", "B", "A", reason=f"{label}_bkj").samus_x >= 645:
+                    break
+            hop_left, stuck, prev_x = 0, 0, -1
+            continue
+        if st.pose == 83 and st.samus_x < 645:
+            hold(session, 2, "LEFT", "A", reason=f"{label}_wk")
+            hold(session, 18, "RIGHT", "B", "A", reason=f"{label}_wkr")
+            hop_left, stuck = 0, 0
+            continue
+        if st.vertical_direction == 0 and not st.facing_right:
+            hold(session, 1, "RIGHT", reason=f"{label}_fr")
+            hop_left = 0
+            continue
+        if st.vertical_direction == 0 and 285 <= st.samus_x <= 385 and 205 <= st.samus_y <= 232:
+            if st.samus_x > 348:
+                for _ in range(20):
+                    if session.state.samus_x <= 325:
+                        break
+                    hold(session, 1, "LEFT", reason=f"{label}_sb")
+                hold(session, 2, "RIGHT", reason=f"{label}_st")
+            for _ in range(34):
+                s2 = hold(session, 1, "RIGHT", "B", "A", reason=f"{label}_su")
+                if s2.samus_x >= 390 and s2.samus_y <= 145:
+                    break
+            hop_left = 0
+            continue
+        col, foot_row = st.samus_x // 16, (st.samus_y + 22) // 16
+        af = read_room_tile_type(env, min(31, foot_row), min(47, col + 1))
+        aw = read_room_tile_type(env, max(0, foot_row - 1), min(47, col + 2))
+        if hop_left > 0:
+            hop_left -= 1
+            jump = True
+        elif st.vertical_direction == 0 and ((st.samus_x >= 60 and af == 0) or aw in (0x8, 0x1) or st.movement_type == 21):
+            hop_left = 16 if st.samus_y <= 165 else 30
+            jump = True
+        else:
+            jump = False
+        hold(
+            session, 1, "RIGHT", "B",
+            *(("A",) if jump else ()), *(("X",) if (not jump and frame % 9 == 0) else ()),
+            reason=f"{label}_go",
+        )
+    raise TimeoutError(f"{label}: Rising Tide did not settle: {session.state}")
+
+
 __all__ = [
+    "play_cathedral_hijump_clean",
     "play_rising_tide_no_hijump",
     "play_rising_tide_to_bubble",
 ]
