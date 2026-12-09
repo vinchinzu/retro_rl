@@ -524,7 +524,35 @@ def soon_ripe_tiles(nights: int) -> FrozenSet[int]:
     return frozenset(range(0x60 - 2 * nights, 0x62)) | frozenset(range(0x6E - 2 * nights, 0x70))
 
 
-def _ring_bare_capacity(ram, center: Tuple[int, int]) -> int:
+Y3_CLEAR_SPRING_CROPS_ENV = "HARVEST_Y3_CLEAR_SPRING_CROPS"
+# Potato (0x54..0x61) and turnip (0x62..0x6F) crop tiles; one sickle swing turns any of them into 0x07 tilled soil.
+SPRING_ONE_SHOT_TILES: FrozenSet[int] = frozenset(range(0x54, 0x70))
+
+
+def y3_clear_spring_crops_enabled(year: int, season: int) -> bool:
+    """Year 3 Summer: sickle leftover capped Spring crops off the 12 core Summer sites before sowing."""
+    if int(year) < Y3_FIRST_YEAR or int(season) != 1:
+        return False
+    return os.environ.get(Y3_CLEAR_SPRING_CROPS_ENV, "1").strip().lower() not in {"", "0", "false", "no", "off"}
+
+
+def spring_crop_occupied_sites(ram) -> Tuple[Tuple[int, int], ...]:
+    """Year 3 Summer sites that still hold leftover Spring potato/turnip tiles on their ring."""
+    if ram is None:
+        return ()
+    from harvest.core.ram_catalog import read_ram_value
+
+    year = int(read_ram_value(ram, "year", raw=True) or 0)
+    season = int(read_ram_value(ram, "season"))
+    if not y3_clear_spring_crops_enabled(year, season):
+        return ()
+    return tuple(
+        center for center in active_plot_centers(year, season)
+        if count_plot_tiles(ram, center, SPRING_ONE_SHOT_TILES) > 0
+    )
+
+
+def _ring_bare_capacity(ram, center: Tuple[int, int], *, extra_clearable: FrozenSet[int] = frozenset()) -> int:
     """Count 8-ring tiles a seed bag could still be sown onto."""
     from harvest.tasks.crop_geometry import (
         FRESH_TILLED,
@@ -533,7 +561,7 @@ def _ring_bare_capacity(ram, center: Tuple[int, int]) -> int:
     )
     from harvest.tasks.nav import get_tile_at
 
-    sowable = _POCKET_BARE_TILE_IDS | _POCKET_LIFTABLE_TILE_IDS | {FRESH_TILLED, WATERED_TILLED}
+    sowable = _POCKET_BARE_TILE_IDS | _POCKET_LIFTABLE_TILE_IDS | {FRESH_TILLED, WATERED_TILLED} | extra_clearable
     return count_plot_tiles(ram, center, frozenset(sowable))
 
 
@@ -577,6 +605,7 @@ def pocket_plant_targets(ram, *, replant_ripe: bool = False) -> Tuple[Tuple[int,
     day = int(read_ram_value(ram, "day") or 0)
     year = int(read_ram_value(ram, "year", raw=True) or 0)
     summer = season == 1
+    clear_spring = replant_ripe and y3_clear_spring_crops_enabled(year, season)
     # A strategy that caps shipping leaves a capped one-shot crop on the plant, so its ring
     # never empties and a morning bag for it would sit unplanted.
     replant_ripe = replant_ripe and run_strategy.one_shot_replant_ok(ram)
@@ -588,6 +617,14 @@ def pocket_plant_targets(ram, *, replant_ripe: bool = False) -> Tuple[Tuple[int,
         if calendar_bag(center, season, day, year) is None:
             continue        # the block calendar: past its last Spring sowing, or no Summer bag yet
         size = len(plot_crop_tiles(center, year))
+        if clear_spring and count_plot_tiles(ram, center, SPRING_ONE_SHOT_TILES) > 0:
+            summer_planted = count_plot_tiles(ram, center, PLANTED_OR_WET - SPRING_ONE_SHOT_TILES)
+            if (
+                size - summer_planted >= 3
+                and _ring_bare_capacity(ram, center, extra_clearable=SPRING_ONE_SHOT_TILES) >= size - summer_planted
+            ):
+                targets.append(center)
+            continue
         planted = count_plot_tiles(ram, center, PLANTED_OR_WET)
         if planted >= size:
             if (

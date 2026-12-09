@@ -247,3 +247,62 @@ def splice_water_retry(schedule, index: int, spec: PhaseSpec, reason: str, ram, 
     schedule.splice_at(index, retry)
     print(f"[DAY_PLAN] {spec.phase} failed ({reason}); leaving the building and fetching the can again ({tries + 1}/{MAX_WATER_RETRIES})")
     return True
+
+
+def splice_second_establish(orchestrator, world) -> None:
+    """Splice another ``CROP_ESTABLISH`` while rings want seed and bags remain.
+
+    In Year 3 Summer, also switch from corn to tomato (or vice versa) on the same evening when the first
+    crop's bags run out and the other crop already sits on the shed shelf, and fetch from the shed whenever
+    the active seed is not currently in the carry pair.
+    """
+    from dataclasses import replace
+
+    from harvest.core.carry import seed_item_id, tool_in_carry_pair
+    from harvest.core.ram_catalog import read_ram_value
+    from harvest.maps.farm_pond import active_plot_centers, pocket_plant_targets, ram_year
+    from harvest.planner.day_phase_catalog import CROP_ESTABLISH_PHASE, ENSURE_CROP_SEEDS_PHASE
+
+    ram = world.ram
+    year = ram_year(ram)
+    season = int(read_ram_value(ram, "season"))
+    if orchestrator._extra_establishes >= len(active_plot_centers(year, season)) - 1 or not orchestrator.policy.include_planting:
+        return
+    if "CROP_ESTABLISH" in [phase.phase for phase in orchestrator._schedule.active[orchestrator._phase_index + 1 :]]:
+        return
+    try:
+        wanted = len(pocket_plant_targets(ram))
+        bags = int(read_ram_value(ram, f"{orchestrator.seed_type}_seeds") or 0)
+    except Exception:
+        return
+    if wanted <= 0:
+        return
+    extra: list[PhaseSpec] = []
+    if bags > 0:
+        if year >= WATER_RETRY_FROM_YEAR and season == 1 and not tool_in_carry_pair(ram, seed_item_id(orchestrator.seed_type)):
+            extra = [ENSURE_CROP_SEEDS_PHASE, CROP_ESTABLISH_PHASE]
+        else:
+            extra = [CROP_ESTABLISH_PHASE]
+    elif year >= WATER_RETRY_FROM_YEAR and season == 1 and orchestrator.seed_type in {"corn", "tomato"}:
+        other = "tomato" if orchestrator.seed_type == "corn" else "corn"
+        try:
+            other_bags = int(read_ram_value(ram, f"{other}_seeds") or 0)
+        except Exception:
+            other_bags = 0
+        if other_bags <= 0:
+            return
+        orchestrator.seed_type = other
+        if orchestrator._build_ctx is not None:
+            orchestrator._build_ctx = replace(orchestrator._build_ctx, seed_type=other)
+        bags = other_bags
+        extra = [ENSURE_CROP_SEEDS_PHASE, CROP_ESTABLISH_PHASE]
+        print(f"[DAY_PLAN] Switching Y3 Summer sowing to {other} ({other_bags} bag(s) in shed, {wanted} ring(s) open)")
+    else:
+        return
+    orchestrator._extra_establishes += 1
+    orchestrator._schedule.active = (
+        orchestrator._schedule.active[: orchestrator._phase_index + 1]
+        + extra
+        + orchestrator._schedule.active[orchestrator._phase_index + 1 :]
+    )
+    print(f"[DAY_PLAN] Spliced another CROP_ESTABLISH: {wanted} ring(s) still want seed, {bags} bag(s) in the pocket")

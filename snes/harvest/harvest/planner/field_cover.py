@@ -414,12 +414,21 @@ def cover_errand(
     # 400 tiles for the last nine mornings. The evening sows whatever is bought, so a big load costs frames, not game time.
     light = final_fill or ragged
     big_load = light or (early_cover_on(year) and int(season) == 1)
+    # Year 3 Summer (D11-D24, once the main field is down under 1,000 behind): pre-stock up to 45 reserve bags
+    # on light weekdays before harvests claim the clock, so consecutive harvest days or a late hurricane can be
+    # repaired the same evening without needing a shop trip.
+    reserve = (
+        45
+        if (early_cover_on(year) and int(season) == 1 and not final_fill and 11 <= day <= 24 and behind <= 1000 and ripe <= LIGHT_RIPE_TILES)
+        else 0
+    )
+    target = (FINAL_FILL_TARGET_BAGS + reserve) if reserve else (FINAL_FILL_TARGET_BAGS if big_load else TARGET_STOCK_BAGS)
+    wanted_stock = min(target, len(plan.stands) + reserve) if reserve else len(plan.stands)
     buy = 0
     busy = False
-    if shop_open and behind > 0 and stock < len(plan.stands):
+    if shop_open and behind > 0 and stock < wanted_stock:
         afford = max(0, int(spendable_g) - cash_floor_g(index)) // GRASS_BAG_PRICE_G
-        target = FINAL_FILL_TARGET_BAGS if big_load else TARGET_STOCK_BAGS
-        load = min(len(plan.stands) - stock, afford, max(0, target - stock), STACK_CAP - stock)
+        load = min(wanted_stock - stock, afford, max(0, target - stock), STACK_CAP - stock)
         worth = load >= MIN_TRIP_BAGS or (0 < load and stock + load >= len(plan.stands))
         busy = worth and ripe > (FINAL_FILL_LIGHT_RIPE_TILES if light else LIGHT_RIPE_TILES)
         if worth and not busy:

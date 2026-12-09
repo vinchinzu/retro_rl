@@ -213,7 +213,7 @@ class CoopChoresTask(Task):
             self._phase = "feed_place_nav"
         elif self._feed_remaining > 0 and self._hay_before > 0:
             self._phase = "feed_nav"
-        elif self._egg_present(world.ram):
+        elif self._egg_present(world.ram) and self._collectable_egg_present(world.ram):
             self._phase = "egg_nav"
         else:
             self._phase = "exit_prep_nav"

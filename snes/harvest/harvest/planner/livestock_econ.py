@@ -288,7 +288,12 @@ def hens_to_feed(ram: np.ndarray) -> int:
 
 def hay_wanted(ram: np.ndarray) -> int:
     """Hay on hand that covers a few days for the herd and the next animal."""
-    return HAY_DAYS_WANTED * (hay_eaters(ram) + 1)
+    base = HAY_DAYS_WANTED * (hay_eaters(ram) + 1)
+    if _value(ram, "year") >= 2 and _value(ram, "season") == 1:
+        # Credits run on Y3 Summer D30 (no morning feed on D30), so D29 needs 0 hay and late Summer needs only what's left.
+        days_left = max(0, 29 - _value(ram, "day"))
+        return min(base, days_left * hay_eaters(ram))
+    return base
 
 
 def hay_cut_target(ram: np.ndarray) -> int:

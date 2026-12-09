@@ -1,4 +1,28 @@
-# Next session TODO (rewritten 2026-11-17 evening)
+# Next session TODO (updated 2026-12-08)
+
+## Verified 999 / 999 Clean power-on video recording (`pdet_20261208`)
+
+**Achieved 2026-12-08**: full power-on **999 / 999 (PERFECT) Clean** run with full video output (`HARVEST_STRATEGY=score_herd`, `VIDEO=1`, `VIDEO_SCALE=3`, deterministic `HARVEST_PHASE_JITTER=0`, 8-core-max `taskset -c 0-7`):
+
+- **Scorecard**: `recordings/e2e/pdet_20261208/FINAL.md` — ROM score **999 / 999 (PERFECT)**, **0 gap on all 13 terms** (`money 78/78` @ `347,400G`, `cows 36/36`, `chickens 36/36`, `power_berries 50/50`, `hearts 155/155`, `shipped crops 124/124` @ 496 each, `happiness 31/31` @ 999, `house/marriage/children/items` full, `development 50/50` @ 2,954/2,950, `cow_happiness 300/300`).
+- **Audit**: `Clean, initial loads 0, mid-run loads 0, RAM writes 0, assists none.` Exact Year 1–2 replay match against `cdet_20261117` (`7,272,296` frames / 68,516 log lines byte-identical; first diff is Y3 Spring D1 New Year's Day).
+- **Video**: `recordings/e2e/pdet_20261208/video_part001.mp4` .. `video_part054.mp4` (54 one-hour parts, `768x672` @ 60 fps h264, `26.42 GB`, `53.68 h` / `11,595,310` frames, `0` bad parts on `ffprobe`, longest dead run `7,130 f` in ENDING credits).
+- **Seeded power-on companions**: `p44_20261208` also hit **999 / 999 (PERFECT) Clean**; `p46_20261208` hit `991 / 999` (multiple mid-summer hurricanes, happiness 31/31 @ 994).
+- **8-pin Y3 Summer previews** (pre-power-on): `c44`, `c46`, `c47` hit **999 / 999**; `cdet`, `c43` hit `998 / 999` (124/124 crops, 50/50 dev, only -1 happiness from old pre-fix pins); `c45` 998, `c41`/`c42` 997.
+
+### What was fixed (all Year 3 only, `year >= 2`, keeping Years 1–2 frame-identical)
+
+1. **Clear leftover Spring crops on Y3 Summer D1 (`HARVEST_Y3_CLEAR_SPRING_CROPS=1`)**: `farm_pond.py` counts Spring one-shot tiles (`0x54..0x6F`) as clearable on Y3 Summer D1 so `BUY_SEEDS` buys all 12 rings (`8 corn + 4 tomato`); `day_plan_phases.py` + `grass_planter.py` (`cut_tile_ids`) sickles them directly into `0x07` tilled soil before sowing (`96/96` plants on Night 1 vs 68–80 before).
+2. **Same-day corn->tomato sowing switch**: `day_phase_stamina.splice_second_establish` switches from corn to tomato (fetching from the shed when not in carry pair) so all 12 rings are planted and watered on Day 1.
+3. **Year-3 outdoor phase ordering & shop timeout**: `day_plan_phases.py` puts `BUY_SEEDS` before `BUY_GRASS_SEEDS` and `CUT_FODDER` after `CROP_WATER`; `livestock_econ.hay_wanted` caps Y3 Summer hay to remaining days before D30; `day_phase_registry._build_shop_buy` scales Y3 shop timeout by bag count (fixes the Y3 Spring D2 14,001f timeout).
+4. **12-hen coop reliability**: `coop_egg_ops._y3_skip_egg_shipping` skips 50G egg shipping in Year 3 when wallet >= 150,000G and not incubating/gifting; `coop_feed_ops.py` raises `coop_nav_feed_bin` timeout to 2,400f in Year 3; `transitions.py` raises Y3 `EXIT_COOP` timeout to 3,000f and adds chicken-avoidance climb detours.
+5. **Shed entry & shelf pickup hardening**: `transitions.py` triggers `_reset_to_stand` on Y3 shed-door stasis; `shed_slots.py` swaps carry slots and nudges to `stand_px` if attempt 1 fails with both slots full.
+6. **Whole-field cover wedge softening & pre-stock**: `multi_nav.py` honours `soft_timeout=True` on second `NAV_WEDGE` (fixes `cdet`'s 4-night `(48,16)` wedge); `field_cover.py` pre-stocks a 45-bag reserve (cap 105) on Y3 Summer D11–D24 light mornings.
+7. **New Year's Day fortune decline**: `festival_escape.py` declines NPC slot 4's `TEXTC 0x02D3` fortune choice (`$019B & 0x10`, `$018F == 1`) in Year 3 so runs never take the 1/3 `-20` happiness roll.
+
+---
+
+# Previous session notes (2026-11-17 evening)
 
 Goal: a recorded **999 Clean** power-on run with no long stalls, and 999 on most seeds, not one lucky one. Nothing is committed or pushed. History: `docs/plan.md`
 HANDOFF 2026-11-14 and its 2026-11-17 notes.

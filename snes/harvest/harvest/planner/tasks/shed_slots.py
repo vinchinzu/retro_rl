@@ -394,6 +394,23 @@ class ShedShelfToolTask(Task):
                 )
             if input_lock != 1:
                 return TaskResult(status=TaskStatus.RUNNING, action=ActionResult(make_action()))
+            if (
+                self._take_tries == 1
+                and int(read_ram_value(world.ram, "year", raw=True) or 0) >= 2
+                and selected_tool(world.ram) != 0
+                and backpack_tool(world.ram) != 0
+            ):
+                # Year 3 fallback: if both carry slots are full and the first shelf A ignored us
+                # (e.g. [sickle, milker] at (98,166) for sprinkler), swap carry slots and nudge to stand_px.
+                pos = get_pos_from_ram(world.ram)
+                dx = self.stand_px[0] - pos.x
+                dy = self.stand_px[1] - pos.y
+                if dx:
+                    self._action_queue.extend(make_action(right=dx > 0, left=dx < 0) for _ in range(min(12, abs(dx) * 2)))
+                if dy:
+                    self._action_queue.extend(make_action(down=dy > 0, up=dy < 0) for _ in range(min(12, abs(dy) * 2)))
+                self._action_queue.extend([make_action(), make_action(), make_action(x=True), make_action(x=True)])
+                self._action_queue.extend(make_action() for _ in range(36))
             self._queue_take_tool()
             self._take_tries += 1
             queued = drain_action_queue(self._action_queue)

@@ -490,6 +490,8 @@ class MultiMapNavTask(NavCorridor, Task):
                  f"path={len(self._navigator.path)} blocked={len(self._pathfinder.temp_blocked)}")
         print(f"[NAV_WEDGE] {where} still={still}f unwedges={self._unwedges}", flush=True)
         if self._unwedges >= 1:
+            if self.soft_timeout:
+                return TaskResult(status=TaskStatus.SUCCESS, reason=f"multi_nav wedged (soft) {where}")
             return TaskResult(status=TaskStatus.FAILURE, reason=f"nav wedged {still}f {where}")
         self._unwedges += 1
         self._motion.restart(self._step_count)

@@ -678,13 +678,53 @@ def build_outdoor_day_phases_from_ram(
         policy=policy,
     )
     pasture = []
+    year = probe.year()
     if not probe.is_storm() and policy.include_pasture:
         pasture = pasture_day_phases(ram, afternoon=hour >= 12)
         from harvest.planner.run_strategy import active
 
-        # A ripe crop has a 17:00 deadline; pasture work continues after shipping closes.
-        at = next((i + 1 for i, p in enumerate(phases) if p.phase == "HARVEST_ROUTE"), 0) if active().caps_shipping else 0
-        phases[at:at] = pasture
+        if year >= 2 and active().caps_shipping:
+            # Year 3: crop shopping goes before grass shopping (avoid 15:00 seed cutoffs), and fodder cutting
+            # goes after CROP_WATER so the sickle pass never strands ENSURE_WATERING_CAN at the NE pasture.
+            cut_phases = [p for p in pasture if p.phase == "CUT_FODDER"]
+            other_pasture = [p for p in pasture if p.phase != "CUT_FODDER"]
+            at = 0
+            for idx, p in enumerate(phases):
+                if p.phase in {"HARVEST_ROUTE", "BUY_SEEDS"}:
+                    at = max(at, idx + 1)
+            phases[at:at] = other_pasture
+            if cut_phases:
+                cut_at = next((i + 1 for i, p in enumerate(phases) if p.phase == "CROP_WATER"), len(phases))
+                phases[cut_at:cut_at] = cut_phases
+        else:
+            # A ripe crop has a 17:00 deadline; pasture work continues after shipping closes.
+            at = next((i + 1 for i, p in enumerate(phases) if p.phase == "HARVEST_ROUTE"), 0) if active().caps_shipping else 0
+            phases[at:at] = pasture
+    if not probe.is_storm() and year >= 2 and season == 1:
+        from harvest.maps.farm_pond import SPRING_ONE_SHOT_TILES, spring_crop_occupied_sites
+
+        spring_sites = spring_crop_occupied_sites(ram)
+        if spring_sites and (
+            any(p.phase in {"BUY_SEEDS", "ENSURE_CROP_SEEDS", "CROP_ESTABLISH"} for p in phases)
+            or day <= 5
+        ):
+            clear_spec = PhaseSpec(
+                "CLEAR_SPRING_CROPS",
+                "grass",
+                {
+                    "cut_only": True,
+                    "stands": [list(s) for s in spring_sites],
+                    "cut_tile_ids": sorted(SPRING_ONE_SHOT_TILES),
+                    "final_fill": True,
+                },
+                failure_policy="optional",
+                required_maps=(0x00,),
+            )
+            insert_at = next(
+                (i for i, p in enumerate(phases) if p.phase in {"ENSURE_CROP_SEEDS", "CROP_ESTABLISH"}),
+                next((i + 1 for i, p in enumerate(phases) if p.phase == "BUY_SEEDS"), 0),
+            )
+            phases.insert(insert_at, clear_spec)
     kind = forage_for_season(season)
     if (
         season == 2

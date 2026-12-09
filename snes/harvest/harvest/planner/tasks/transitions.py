@@ -594,7 +594,7 @@ class DirectionalTransitionTask(Task):
             return make_action(left=pos.x > self.door_align_px, right=pos.x < self.door_align_px)
         return make_action(down=True)  # a run pulse here can shove a cow through the door
 
-    def _coop_exit_action(self) -> np.ndarray:
+    def _coop_exit_action(self, ram: Optional[np.ndarray] = None) -> np.ndarray:
         """Exit via top-of-false-open bypass, then the door column.
 
         Bottom-left shipping bin blocks a direct south path from the left
@@ -646,7 +646,12 @@ class DirectionalTransitionTask(Task):
                         b=True,
                     )
             if self._exit_stall >= EXIT_STALL_FRAMES:
-                self._coop_climb_x = 92 if pos.x < 70 else 42
+                y3 = ram is not None and int(read_ram_value(ram, "year", raw=True) or 0) >= HOUSE_EXIT_UNSTICK_FROM_YEAR
+                if y3 and self._coop_climb_x == 0 and pos.x >= 88:
+                    self._coop_detour_idx += 1
+                    self._coop_climb_x = detour_xs[self._coop_detour_idx % len(detour_xs)]
+                else:
+                    self._coop_climb_x = 92 if pos.x < 70 else 42
                 self._exit_stall = 0
                 return make_action(
                     right=pos.x < self._coop_climb_x,
@@ -741,7 +746,13 @@ class DirectionalTransitionTask(Task):
                 reason="clear hands for door",
             )
 
-        if self._step_count > self.timeout:
+        if self._step_count > (
+            max(self.timeout, 3000)
+            if self.origin_tilemap == COOP_TILEMAP
+            and is_farm_tilemap(self.target_tilemap)
+            and int(read_ram_value(world.ram, "year", raw=True) or 0) >= HOUSE_EXIT_UNSTICK_FROM_YEAR
+            else self.timeout
+        ):
             pos = self._navigator.current_pos
             return TaskResult(
                 status=TaskStatus.FAILURE,
@@ -816,7 +827,7 @@ class DirectionalTransitionTask(Task):
             and is_farm_tilemap(self.target_tilemap)
             and tilemap == COOP_TILEMAP
         ):
-            return TaskResult(status=TaskStatus.RUNNING, action=ActionResult(self._coop_exit_action()))
+            return TaskResult(status=TaskStatus.RUNNING, action=ActionResult(self._coop_exit_action(world.ram)))
 
         if self.stand_tile is not None and not self._is_target_tilemap(tilemap):
             # Only arm re-stand while in door-push mode. While correcting, keep
@@ -838,7 +849,11 @@ class DirectionalTransitionTask(Task):
                 and self.stand_tile is not None
             ):
                 stand_y = self.stand_tile[1] * 16 + 8
-                if self._navigator.current_pos.y < stand_y - 48:
+                y3_shed_stuck = (
+                    self.target_tilemap == SHED_TILEMAP
+                    and int(read_ram_value(world.ram, "year", raw=True) or 0) >= HOUSE_EXIT_UNSTICK_FROM_YEAR
+                )
+                if self._navigator.current_pos.y < stand_y - 48 or y3_shed_stuck:
                     print(
                         f"[DOOR] Soft mid-wall restand on {self.name} "
                         f"pos=({self._navigator.current_pos.x},"

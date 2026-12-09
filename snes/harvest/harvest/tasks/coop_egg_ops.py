@@ -108,8 +108,36 @@ def _egg_present(task, ram: np.ndarray) -> bool:
         return True
     return False
 
+def _y3_skip_egg_shipping(task, ram: np.ndarray) -> bool:
+    """Year 3 with abundant cash: skip shipping 50G eggs through a crowded 12-hen coop.
+
+    Incubating up to 12 hens and gift eggs for Eve still run normally.
+    """
+    try:
+        year = int(read_ram_value(ram, "year", raw=True) or 0)
+        money = int(read_ram_value(ram, "money") or 0)
+    except Exception:
+        return False
+    if year < 2 or task.egg_mode == "gift" or money < 150_000:
+        return False
+    adults, chicks, eggs = count_chicken_slots(ram)
+    try:
+        counter = int(read_ram_value(ram, "num_chickens"))
+    except (KeyError, ValueError):
+        counter = 0
+    mode = egg_route(
+        task.egg_mode,
+        chicks_n=max(adults + chicks, counter),
+        slot_total=adults + chicks + eggs,
+        incubating=is_incubating(ram),
+    )
+    return mode == "ship"
+
+
 def _collectable_egg_present(task, ram: np.ndarray) -> bool:
     """Like `_egg_present`, but ignores egg flags and tiles already skipped this run."""
+    if _y3_skip_egg_shipping(task, ram):
+        return False
     flags = read_egg_available_flags(ram)
     for mask, _stand, _face in EGG_PICKUP_SPOTS:
         if (flags & mask) and mask not in task._skipped_egg_flags:

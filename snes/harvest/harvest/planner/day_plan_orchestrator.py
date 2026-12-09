@@ -343,27 +343,8 @@ class DayPlanTask(Task):
         names = ", ".join(phase.phase for phase in planted)
         print(f"[DAY_PLAN] Spliced post-shop D2 work: {names}")
     def _splice_second_establish(self, world: WorldState) -> None:
-        from harvest.core.ram_catalog import read_ram_value
-        from harvest.maps.farm_pond import ( active_plot_centers, pocket_plant_targets, ram_year, )
-        from harvest.planner.day_phase_catalog import CROP_ESTABLISH_PHASE
-        if self._extra_establishes >= len(active_plot_centers(ram_year(world.ram), int(read_ram_value(world.ram, "season")))) - 1 or not self.policy.include_planting:
-            return
-        if "CROP_ESTABLISH" in [phase.phase for phase in self._schedule.active[self._phase_index + 1 :]]:
-            return
-        try:
-            wanted = len(pocket_plant_targets(world.ram))
-            bags = int(read_ram_value(world.ram, f"{self.seed_type}_seeds") or 0)
-        except Exception:
-            return
-        if wanted <= 0 or bags <= 0:
-            return
-        self._extra_establishes += 1
-        self._schedule.active = (
-            self._schedule.active[: self._phase_index + 1]
-            + [CROP_ESTABLISH_PHASE]
-            + self._schedule.active[self._phase_index + 1 :]
-        )
-        print( f"[DAY_PLAN] Spliced another CROP_ESTABLISH: " f"{wanted} ring(s) still want seed, {bags} bag(s) in the pocket" )
+        from harvest.planner.day_phase_stamina import splice_second_establish
+        splice_second_establish(self, world)
     def _stamina_empty(self, ram: np.ndarray) -> bool:
         from harvest.core.stamina import _read_u8
         try:

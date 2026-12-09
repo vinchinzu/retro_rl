@@ -305,9 +305,17 @@ def _build_shop_buy(
     stock_field = spec.params.get("stock_field", "potato_seeds")
     tool_ids = tuple(int(t) for t in spec.params.get("tool_ids", ()))
     bags, then = (1, ()) if tool_ids else _joint_summer_bags(_world, stock_field) or (_shop_bag_count(spec, _world, stock_field), ())
+    timeout = int(spec.params.get("timeout", 14_000)) + 4_000 * len(then)
+    if not tool_ids:
+        from harvest.core.ram_catalog import read_ram_value
+        from harvest.planner.field_cover import BAG_BUY_FRAMES
+
+        if int(read_ram_value(_world.ram, "year", raw=True) or 0) >= 2:
+            total_bags = int(bags) + sum(int(n) for _, n in then)
+            timeout = max(timeout, 4_000 + BAG_BUY_FRAMES * total_bags + 4_000 * len(then))
     return BuyShelfItemTask(
         name=f"shop_buy_{spec.phase.lower()}",
-        timeout=spec.params.get("timeout", 14_000) + 4_000 * len(then),
+        timeout=timeout,
         nav_timeout=spec.params.get("nav_timeout", 6_000),
         stock_field=stock_field,
         bags=bags,
@@ -324,14 +332,16 @@ def _build_grass(ctx: TaskBuildContext, spec: PhaseSpec, world: WorldState) -> T
 
     cutting = bool(spec.params.get("cut_only", False))
     tilling = bool(spec.params.get("till_only", False))
+    raw_cut_ids = spec.params.get("cut_tile_ids")
+    cut_tile_ids = frozenset(int(x) for x in raw_cut_ids) if raw_cut_ids is not None else None
     stands = [tuple(s) for s in spec.params.get("stands", ())]
-    covering = bool(stands)
+    covering = bool(stands) and cut_tile_ids is None
     # Whole-field cover works the stands the planner chose anywhere on the farm; everything else stays in the pasture.
-    bounds = (0, 0, 63, 63) if covering else tuple(spec.params.get("bounds", PASTURE_BOUNDS))
+    bounds = (0, 0, 63, 63) if (covering or cut_tile_ids is not None) else tuple(spec.params.get("bounds", PASTURE_BOUNDS))
     final_fill = bool(spec.params.get("final_fill", False))
     ragged = bool(spec.params.get("ragged", False))
     work = GrassPlantTask(
-        bounds=bounds, no_go_rects=[], cut_only=cutting, till_only=tilling, hay_goal=int(spec.params.get("hay_goal", 0)),
+        bounds=bounds, no_go_rects=[], cut_only=cutting, cut_tile_ids=cut_tile_ids, till_only=tilling, hay_goal=int(spec.params.get("hay_goal", 0)),
         target_tiles=0 if cutting or tilling or covering else int(spec.params.get("target_tiles", 32)),
         till_limit=int(spec.params.get("till_limit", 32)) if tilling and not covering else 0,
         bag_limit=0 if cutting or tilling else int(spec.params.get("bag_limit", 2)),
@@ -349,6 +359,8 @@ def _build_grass(ctx: TaskBuildContext, spec: PhaseSpec, world: WorldState) -> T
         fetch = EnsureCarryToolTask(tool_id=int(Tool.HOE))
     else:
         fetch = EnsureCropSeedsTask(seed_type="grass")
+    if cut_tile_ids is not None:
+        return TaskSequence(tasks=[fetch, work], name=spec.phase.lower(), keep_last_reason=True)
     nav_px = [tuple(p) for p in spec.params.get("route_px", ())] if covering else []
     if covering:
         # Every restart (after a soak) walks to the first stand with work left, not to the first of the list (long done).

@@ -108,10 +108,14 @@ def _step_feed_nav(task, world: WorldState) -> TaskResult:
         task._phase = "feed_place_nav"
         return TaskResult(status=TaskStatus.RUNNING, action=ActionResult(make_action()))
     # Production path: skills.py factory + host left-top aisle routing.
+    from harvest.core.ram_catalog import read_ram_value
+
+    feed_nav_timeout = 2400 if int(read_ram_value(world.ram, "year", raw=True) or 0) >= 2 else 900
     skill_result = task._step_nav_skill(
         world,
         skill_name="coop_nav_feed_bin",
         make_skill=lambda: coop_nav_to_feed_bin_skill(
+            timeout=feed_nav_timeout,
             navigate=lambda w: task._navigate_to_left_top_goal(
                 w.ram, FEED_BIN_STAND
             ),

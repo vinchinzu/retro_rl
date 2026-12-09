@@ -129,6 +129,7 @@ class FestivalEscapeTask(Task):
     _walk_point: tuple | None = field(default=None, init=False)
     _walk_best: int = field(default=99999, init=False)
     _walk_stall: int = field(default=0, init=False)
+    _last_talked: int | None = field(default=None, init=False)
 
     def reset(self, world: WorldState) -> None:
         self._rng = random.Random(self.seed)
@@ -155,6 +156,7 @@ class FestivalEscapeTask(Task):
         self._walk_goal = None
         self._closed.clear()
         self._walk_point, self._walk_best, self._walk_stall = None, 99999, 0
+        self._last_talked = None
         if self._new_year:
             from harvest.tasks.flower_festival import WalkGrid
             self._grid = WalkGrid.load(Path(__file__).resolve().parents[2] / "maps" / "new_year_walk.json")
@@ -228,6 +230,7 @@ class FestivalEscapeTask(Task):
             self._walk.clear()
             self._still = 0
             self._walk_point, self._walk_best, self._walk_stall = None, 99999, 0
+        self._last_talked = None
         while self._walk and pos == self._walk[0][0]:
             self._walk.popleft()
         if not self._walk:
@@ -272,6 +275,7 @@ class FestivalEscapeTask(Task):
             )
             if not self._new_year:
                 self._visited.add(near)
+            self._last_talked = near
             self.talks.append((self._steps, near))
             if self._target == near:
                 self._target = None
@@ -288,6 +292,21 @@ class FestivalEscapeTask(Task):
         waiting = not self._new_year and not evening and self._steps - self._clock_frame < _FROZEN_FRAMES
         if lock != 1:
             self._cooldown = 30
+            if (
+                self._new_year
+                and self._last_talked == 4
+                and int(read_ram_value(ram, "year", raw=True) or 0) >= 2
+            ):
+                # Year 3 New Year's fortune (NPC slot 4 = talk bit 2, TEXTC 0x02D3): choice 0 rolls 1/3 for -20
+                # happiness; when choices are live ($019B & 0x10), move $018F to choice 1 (NO) before confirming.
+                from harvest.core.ram_catalog import live_wram_base
+
+                idx19b = 0x019B + live_wram_base(ram)
+                if idx19b < len(ram) and (int(ram[idx19b]) & 0x10):
+                    if int(read_ram_value(ram, "dialog_choice_result") or 0) == 0:
+                        return ActionResult(make_action(down=True) if (self._steps % 4) < 2 else make_action())
+                    return ActionResult(make_action(a=True) if (self._steps % 4) < 2 else make_action())
+                return ActionResult(make_action(a=True) if (self._steps % 6) == 0 else make_action())
             phase = self._steps % 2
             return ActionResult(make_action(a=True) if phase == 0 else make_action())
         if self._cooldown > 0:

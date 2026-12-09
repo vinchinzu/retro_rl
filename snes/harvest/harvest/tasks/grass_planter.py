@@ -230,6 +230,7 @@ class GrassPlantTask(Task):
     no_go_rects: List[Tuple[int, int, int, int]] = field(default_factory=lambda: list(DEFAULT_NO_GO_RECTS))
     till_only: bool = False
     cut_only: bool = False
+    cut_tile_ids: Optional[frozenset] = None
     hay_goal: int = 0
     target_tiles: int = 0
     till_limit: int = 0  # verified hoe work this run, independent of pasture size
@@ -325,10 +326,10 @@ class GrassPlantTask(Task):
         self._navigator.update(world.ram)
         self._tool_mgr.update(world.ram)
         self._init_no_go()
-        if self.stands and self.till_only:
-            # Whole-field hoe pass: the planner's stands, east side first, hoed and never sown.
+        if self.stands and (self.till_only or self.cut_only):
+            # Whole-field hoe or targeted sickle pass: the planner's stands in order.
             self._chunk_order = [(cx - 1, cy - 1) for cx, cy in (tuple(s) for s in self.stands)]
-            print(f"[GRASS] hoe stands={len(self._chunk_order)} planted={self._grass_before}")
+            print(f"[GRASS] {'cut' if self.cut_only else 'hoe'} stands={len(self._chunk_order)} planted={self._grass_before}")
         elif self.cut_only or self.till_only:
             self._chunk_order = self._build_chunk_order()
         else:
@@ -400,7 +401,7 @@ class GrassPlantTask(Task):
 
     def _target_ids(self):
         if self._phase == Phase.CUT:
-            return MATURE_GRASS_TILES
+            return self.cut_tile_ids if self.cut_tile_ids is not None else MATURE_GRASS_TILES
         if self._phase == Phase.CLEAR:
             return frozenset({WEED})
         return TILLABLE_TILES if self._phase == Phase.TILL else PLANTABLE_TILES
@@ -628,6 +629,8 @@ class GrassPlantTask(Task):
         msg = (f"cleared={self.cleared_count} tilled={self.tilled_count} planted={self.planted_count} "
                f"grass70={self._grass70(ram)}")
         if self.cut_only:
+            if self.cut_tile_ids is not None:
+                return TaskResult(status=TaskStatus.SUCCESS, reason=f"cut_tiles acts={self._act_count}")
             hay = int(read_ram_value(ram, "stored_grass"))
             return TaskResult(status=TaskStatus.SUCCESS if hay > self._hay_before else TaskStatus.FAILURE,
                               reason=f"stored_grass={self._hay_before}->{hay}")
@@ -873,7 +876,7 @@ class GrassPlantTask(Task):
                 if self._act_count <= 20 or self.debug:
                     print(f"[GRASS] TILL FAIL ({tx},{ty}) still 0x{tid:02X} failures={self._failures}")
         elif self._phase == Phase.CUT:
-            if tid in MATURE_GRASS_TILES:
+            if tid in self._target_ids():
                 self._failures += 1
                 self._failed_tiles.add((tx, ty))
         else:
