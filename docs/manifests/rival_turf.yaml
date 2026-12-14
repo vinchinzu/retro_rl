@@ -4,26 +4,36 @@ directory: snes/rival_turf
 genre_tracks:
   - linear_combat
 capability_phase: 1
-project_state: instrumented
-maturity: M2
+project_state: verified_capture
+maturity: M8
 runtime_class: bronze
 intervention_class: clean
 popularity: low
 engineering_effort: medium
 transfer_value: medium
-ending_definition: campaign clear to credits
+ending_definition: Big Al defeat to ending cutscene and THE END (full 6-stage campaign clear from power-on)
 start_contract: power_on
 completion_contract: full_credits
-best_manifest: null
-best_video: null
+best_manifest: snes/rival_turf/recordings/rival_turf_clean_full_clear.json
+best_video: snes/rival_turf/recordings/rival_turf_clean_full_clear.mp4
 assist_contract: null
 status_doc: snes/rival_turf/docs/STATUS.md
 plan_doc: snes/rival_turf/docs/plan.md
-last_verified: 2026-07-22
-blocker: clear opening Stage 1 combat lock
-notes: Reset → fight-ready Stage 1 checkpoint verified.
+last_verified: 2026-12-13
+blocker: null
+notes: >-
+  M8 Clean 1CC power-on full-game clear (Oozie Nelson, default difficulty):
+  Stage 1 Alley (Genie 255 HP), Stage 2 Stadium/Bus (Sledge 334 HP), Stage 3
+  Bridge/Factory (Slasher 352 HP), Stage 4 Warehouse (Captain 447 HP), Stage 5
+  Tower (Ice Man 443+ HP), Stage 6 Big Al's HQ Boss Rush (Genie/Slasher/Ice Man
+  rematches + Big Al 532 HP defeated at frame 110,138, hp=63, lives=3, 0
+  continues used, only 1 life lost across all 6 stages). 117,985 total frames
+  (32m 46.4s @ 60fps) through Big Al defeat dialogue, THE END, and return to
+  title. Blind State.NONE stable-retro replay verified bit-for-bit (0 state
+  loads, 0 RAM writes), H.264 512x480 @ 60fps + AAC stereo audio.
 setup:
   rom_zip: "Rival Turf!.zip"
   integration: RivalTurf-Snes
   ladder_rank: 5
-  ladder_status: BOOT_WORKS
+  ladder_status: FULL_GAME
+  video: rival_turf/recordings/rival_turf_clean_full_clear.mp4

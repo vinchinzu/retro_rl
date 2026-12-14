@@ -4,26 +4,37 @@ directory: snes/pilotwings
 genre_tracks:
   - continuous_vehicle_control
 capability_phase: 2
-project_state: instrumented
-maturity: M2
+project_state: verified_capture
+maturity: M8
 runtime_class: bronze
 intervention_class: clean
 popularity: medium
 engineering_effort: medium
 transfer_value: medium
-ending_definition: lesson/certification campaign clear (contract TBD)
+ending_definition: Normal Flight Club campaign clear (Lessons 1-4 + Helicopter Rescue Mission) through Silver Pilot's Wings award (No. 400718, 0x009E == 4, Expert Mode unlocked) from power-on
 start_contract: power_on
 completion_contract: certification_clear
-best_manifest: null
-best_video: null
+best_manifest: snes/pilotwings/recordings/pilotwings_campaign_clean.json
+best_video: snes/pilotwings/recordings/pilotwings_campaign_clean.mp4
 assist_contract: null
 status_doc: snes/pilotwings/docs/STATUS.md
 plan_doc: snes/pilotwings/docs/plan.md
-last_verified: 2026-07-22
-blocker: complete light-plane Lesson 1 objective
-notes: Airborne Lesson 1 checkpoint; altitude/pitch/heading RAM.
+last_verified: 2026-12-13
+blocker: null
+notes: >-
+  M8 Clean power-on Normal campaign clear (Lessons 1-4 + Helicopter Rescue ->
+  Silver Pilot's Wings No. 400718, Expert Mode unlocked): Lesson 1 129/120
+  (Plane 79, Skydiving 50; A Class No. 985206), Lesson 2 253/220 (Plane 64,
+  Skydiving 89, Rocketbelt 100; B Class No. 394391), Lesson 3 244/230 (Plane 69,
+  Rocketbelt 90, Hang Glider 85; Silver No. 520771), Lesson 4 314/300 (Plane 72,
+  Skydiving 72, Rocketbelt 90, Hang Glider 80), Helicopter Rescue landed at
+  (4287, 1665, 0) on Syndicate Base helipad (1.4 units from center, 0 hits).
+  88,221 frames (24:30.350 @ 60fps), blind retro.State.NONE replay in
+  stable-retro (0 state loads, 0 RAM writes), H.264 512x480 @ 60fps + AAC
+  32kHz stereo.
 setup:
   rom_zip: "Pilotwings.zip"
   integration: Pilotwings-Snes
   ladder_rank: 8
-  ladder_status: BOOT_WORKS
+  ladder_status: FULL_GAME
+  video: pilotwings/recordings/pilotwings_campaign_clean.mp4

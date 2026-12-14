@@ -4,8 +4,8 @@ directory: nes/zelda_ii
 genre_tracks:
   - graph_navigation
 capability_phase: 4
-project_state: boot_verified
-maturity: M1
+project_state: segment_verified
+maturity: M3
 runtime_class: bronze
 intervention_class: clean
 popularity: high
@@ -14,12 +14,13 @@ transfer_value: medium
 ending_definition: credits after Grand Palace / Dark Link
 start_contract: power_on
 completion_contract: full_credits
-best_manifest: null
+best_manifest: nes/zelda_ii/recordings/rauru_shield/rauru_shield.json
 best_video: null
 assist_contract: null
 status_doc: nes/zelda_ii/docs/STATUS.md
 plan_doc: nes/zelda_ii/docs/plan.md
-last_verified: 2026-07-27
-blocker: leave North Palace / first side-scroll segment
+last_verified: 2026-12-14
+blocker: natural-entry M4 chain (power-on -> North Palace exit -> Rauru Shield) and Parapa Cave / Palace 1
 notes: >-
-  M1: power-on to controllable North Palace (life $0773). Platform NES under roms/Nintendo/NES.
+  M3: verified M2 RAM map/dossier + repeatable Clean isolated segments 3/3
+  (Level1 -> NorthPalaceExit 332f; NorthPalaceExit -> Rauru Shield spell $077B==1 2870f).

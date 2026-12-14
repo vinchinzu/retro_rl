@@ -6,7 +6,7 @@ genre_tracks:
   - metroidvania_navigation
 capability_phase: 4
 project_state: active
-maturity: M1
+maturity: M5
 runtime_class: bronze
 intervention_class: clean
 popularity: very_high
@@ -15,11 +15,11 @@ transfer_value: very_high
 ending_definition: credits after Ganon / published dungeon ladder
 start_contract: power_on_or_published_state
 completion_contract: full_credits
-best_manifest: snes/alttp/recordings/clean_escape_20261002/replay.json
+best_manifest: snes/alttp/recordings/mainline/v13_c12_turtle_rock_crystal7_clean.json
 best_video: null
 assist_contract: snes/alttp/docs/ASSIST_CONTRACT.md
 status_doc: snes/alttp/docs/STATUS.md
 plan_doc: snes/alttp/docs/plan.md
-last_verified: 2026-10-02
-blocker: C2 Eastern Palace prize from the Clean Sanctuary predecessor
-notes: C1 Clean power-on to completed Sanctuary; 36078 frames, zero loads/writes/refill assists/desync/deaths.
+last_verified: 2026-12-14
+blocker: Finish tr_to_gt.py bridge (Smithy prompt + Legs 2-3), run natural GT through Credits, and splice v14_m8_ganon_credits_clean for M8
+notes: C1-C12 Clean power-on through all 7/7 Crystals (Turtle Rock, 484948f, 0L/0W/0D); all 14 Ganon's Tower + Agahnim 2 + Ganon + Triforce + Credits legs verified standalone (62249f, 0L/0W/0D, mode 0x1A).

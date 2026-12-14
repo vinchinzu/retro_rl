@@ -60,7 +60,15 @@ Do not recopy `boot_probe.py` / period menus / `paths.py` layout — use
 `retro_harness.boot_probe`, `input_script.period_script`, and
 `game_layout.game_paths`.
 
-## 2. Minimal SNES game definition
+## 2. Upfront dossier & minimal boot definition
+
+Before probing RAM or title menus, compile `docs/dossier.md` using the
+`game-dossier` skill (`.agents/skills/game-dossier/SKILL.md`): record the
+shortest Clean Any% route, `[sourced]` RAM map, boss state machines, and
+control/core quirks at 0% CPU so boot readiness and `ram.py` can be verified in
+a single `<10s` trace.
+
+### Minimal SNES game definition
 
 ```python
 from pathlib import Path
@@ -111,6 +119,17 @@ contract: power-on → RAM-verified first controllable frame (M1).
 - Use `retro_harness`: emulator/session lifecycle, actions, input scripts,
   states, recording, RAM schemas, task protocols, behavior trees, watchdogs,
   RAM discovery, cursor/combat policy, and segment completion helpers.
+- Use the shared Token-First solving stack instead of cloning `route_builder.py`
+  across games (see `.agents/skills/token-first-solve/SKILL.md`):
+  - `retro_harness.segments` (`SegmentStore`, `run_policy`) for checkpoint
+    storage, provenance, reactive rollouts, and automatic `FailurePack` dumps.
+  - `retro_harness.search` (`race_params`, `policy_beam_search`,
+    `SnesFastFactory`, `NesFastFactory`) for fast in-process parameter sweeps
+    and tightly budgeted surgical micro-search (`max_wall_s`, `stall_steps`).
+  - `retro_harness.tilemap` (`extract_guide_from_grid`) whenever the game
+    exposes a WRAM or ROM collision/tilemap grid.
+  - `retro_harness.reference_follow` (`follow_reference_trace`, `polish_tape`)
+    for short reference-guided windows and post-clear tape polishing.
 - Add `retro_harness.platformer`: platformer progress tracking, route evaluation,
   replay, and optimizers.
 - Add `retro_harness.fighters`: fighting-game environments and training.
@@ -135,13 +154,15 @@ uv run python -m pytest retro_harness/tests/test_actions.py \
 After the first controllable checkpoint, use the shared
 [scripted full-run process](FULL_RUN_PROCESS.md) and the
 [M0–M8 maturity ladder](DEVELOPMENT_LADDER.md). Create the game-local
-`AGENTS.md`, `docs/STATUS.md`, `docs/plan.md`, and `docs/ram_map.md` before the
-project accumulates ad hoc scripts and states.
+`AGENTS.md`, `docs/dossier.md`, `docs/STATUS.md`, `docs/plan.md`, and
+`docs/ram_map.md` before the project accumulates ad hoc scripts and states.
 
 Document split:
 
+- `dossier.md` — 0-CPU primary-source research (route, `[sourced]` RAM map, bosses, quirks)
 - `STATUS.md` — one current maturity gate and verified facts only
 - `plan.md` — bottlenecks and next milestones only
+- `ram_map.md` — verified RAM addresses, widths, confidence, and consumers
 - `AGENTS.md` — commands, constraints, traps only
 
 The first segment acceptance test should include both:

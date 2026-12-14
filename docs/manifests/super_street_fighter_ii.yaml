@@ -3,22 +3,28 @@ title: "Super Street Fighter II"
 directory: snes/super_street_fighter_ii
 genre_tracks:
   - fighting_game_policies
-capability_phase: 0
-project_state: scaffolded
-maturity: M1
+capability_phase: 1
+project_state: verified_capture
+maturity: M8
 runtime_class: bronze
 intervention_class: clean
 popularity: high
 engineering_effort: medium
 transfer_value: medium
-ending_definition: win published fight from fight-ready state
-start_contract: fight_ready_state
-completion_contract: match_win
-best_manifest: null
-best_video: null
+ending_definition: arcade clear (12/12 Super Battle matches through M. Bison) to character ending and credits from power-on
+start_contract: power_on
+completion_contract: arcade_ending_credits
+best_manifest: snes/super_street_fighter_ii/recordings/ssf2_arcade_ryu_4star_clean.json
+best_video: snes/super_street_fighter_ii/recordings/ssf2_arcade_ryu_4star_clean.mp4
 assist_contract: null
-status_doc: snes/super_street_fighter_ii/TRAINING_GUIDE.md
-plan_doc: null
-last_verified: 2026-03-05
-blocker: normalize match benchmark claims under maturity gates
-notes: retro_harness.fighters track in progress.
+status_doc: snes/super_street_fighter_ii/docs/STATUS.md
+plan_doc: snes/super_street_fighter_ii/docs/plan.md
+last_verified: 2026-12-13
+blocker: null
+notes: >-
+  M8 Clean cold power-on arcade clear (Ryu, default 4-star Normal, 0 continues,
+  12/12 matches, 24-0 rounds, 16 Perfects including M. Bison R2) through Ryu
+  ending, staff credits, and THANKS FOR PLAYING!! PRESENTED BY CAPCOM.
+  57,600 frames (16:00.000 at 60 fps), native 32 kHz stereo audio, 0 state loads,
+  0 RAM writes. Source controller tape generated via 4-worker fastcore beam
+  search and replayed bit-exact from retro.State.NONE in stable-retro.

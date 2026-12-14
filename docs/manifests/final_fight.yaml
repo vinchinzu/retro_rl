@@ -4,26 +4,36 @@ directory: snes/final_fight
 genre_tracks:
   - linear_combat
 capability_phase: 1
-project_state: segmenting
-maturity: M3
+project_state: verified_capture
+maturity: M8
 runtime_class: bronze
 intervention_class: clean
 popularity: high
 engineering_effort: medium
 transfer_value: high
-ending_definition: credits after Haggar/final boss (campaign clear)
-start_contract: power_on_or_stage_checkpoint
+ending_definition: credits after Belger defeat (full 5-stage + 2-bonus campaign clear from power-on)
+start_contract: power_on
 completion_contract: full_credits
-best_manifest: null
-best_video: null
+best_manifest: snes/final_fight/recordings/final_fight_clean_full_clear.json
+best_video: snes/final_fight/recordings/final_fight_clean_full_clear.mp4
 assist_contract: null
 status_doc: snes/final_fight/docs/STATUS.md
 plan_doc: snes/final_fight/docs/plan.md
-last_verified: 2026-07-22
-blocker: Stage 3 West Side Area1 HP250 thug → Boss3; natural-entry hardening
-notes: Near-term factory line to generalize TMNT combat stack.
+last_verified: 2026-12-13
+blocker: null
+notes: >-
+  M8 Clean 1CC power-on full-game clear (Cody, built-in Option Mode L+START
+  DIFFICULTY..a=01 / DIFFICULTY..b=01 / PLAYER=09): Stage 1 Slum (Damnd),
+  Stage 2 Subway (Sodom), Break Car, Stage 3 West Side (Double Andore cage +
+  Edi.E), Stage 4 Bay Area (Abigail), Break Glass, Stage 5 Up Town (Belger
+  defeated at frame 149,725, score 1,528,480, hp=54, lives=2, 0 continues).
+  158,725 total frames (44m 05.4s @ 60fps) through Jessica rescue, full staff
+  credits, END, and high-score screen. Blind State.NONE stable-retro replay
+  verified bit-for-bit (0 state loads, 0 RAM writes), H.264 512x480 @ 60fps
+  + AAC stereo audio.
 setup:
   rom_zip: "Final Fight.zip"
   integration: FinalFight-Snes
   ladder_rank: 2
-  ladder_status: SEGMENTS
+  ladder_status: FULL_GAME
+  video: final_fight/recordings/final_fight_clean_full_clear.mp4

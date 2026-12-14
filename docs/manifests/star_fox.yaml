@@ -4,21 +4,21 @@ directory: snes/star_fox
 genre_tracks:
   - continuous_vehicle_control
 capability_phase: 2
-project_state: segmenting
-maturity: M3
+project_state: verified_capture
+maturity: M8
 runtime_class: bronze
 intervention_class: clean
 popularity: high
 engineering_effort: high
 transfer_value: medium
-ending_definition: Route 1 campaign clear (contract evolving)
+ending_definition: Route 1 full clear (Corneria -> Asteroid -> Space Armada -> Meteor -> Venom Orbit -> Venom Surface & Andross defeat -> Stage 1-6 tally & rolling credits)
 start_contract: power_on
 completion_contract: route1_clear
-best_manifest: null
-best_video: null
+best_manifest: snes/star_fox/recordings/star_fox_route1_poweron_clean.json
+best_video: snes/star_fox/recordings/star_fox_route1_poweron_clean.mp4
 assist_contract: null
 status_doc: snes/star_fox/docs/STATUS.md
-plan_doc: null
-last_verified: 2026-07-22
-blocker: destroy Attack Carrier hatches and finish Corneria clear
-notes: Super FX boot verified; Route 1 segment work in progress.
+plan_doc: snes/star_fox/docs/plan.md
+last_verified: 2026-12-13
+blocker: null
+notes: Verified Clean cold power-on (retro.State.NONE, 0 state loads, 0 RAM writes) Route 1 full clear through Andross Cube Brain defeat, Stage 1-6 tally (76%/67%/67%/67%/89%/48%), and rolling credits in 165,708 frames (2,761.8s) on stable-retro Super FX.

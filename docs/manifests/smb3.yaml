@@ -4,23 +4,30 @@ directory: nes/smb3
 genre_tracks:
   - platforming
 capability_phase: 3
-project_state: segment_clear
-maturity: M3
+project_state: verified_capture
+maturity: M8
 runtime_class: bronze
 intervention_class: clean
 popularity: high
 engineering_effort: medium
 transfer_value: high
-ending_definition: credits after defeating Bowser
+ending_definition: credits after defeating Bowser (THE END)
 start_contract: power_on
 completion_contract: full_credits
-best_manifest: null
-best_video: null
+best_manifest: nes/smb3/recordings/smb3_warp_anypct_clean.json
+best_video: nes/smb3/recordings/smb3_warp_anypct_clean.mp4
 assist_contract: null
 status_doc: nes/smb3/docs/STATUS.md
 plan_doc: nes/smb3/docs/plan.md
-last_verified: 2026-07-27
-blocker: World 1-2 natural-entry clear
+last_verified: 2026-12-13
+blocker: null
 notes: >-
-  M3: natural-entry World 1-1 clear (title → map → level). Policy
-  smb3/policies/level1_1.json. Platform NES under roms/Nintendo/NES.
+  M8 Clean power-on Warp Any% full-game clear (retro.State.NONE, 0 state loads,
+  0 RAM writes, 0 deaths, lives 4->5): 1-1 -> 1-2 -> 1-3 (Whistle #1) -> W1 Toad
+  House (Super Leaf) -> 1-Fortress (Whistle #2) -> Warp Zone (Double Whistle ->
+  World 8) -> W8 Tank 1 -> W8 Battleship -> Hand Trap Skip (0/3) + W8 Airship ->
+  8-1 -> 8-2 (Quicksand Shortcut) -> W8 Fortress (Silver P-Switch) -> W8 Super
+  Tank -> Bowser's Castle -> Bowser Defeat -> Princess Toadstool Rescue -> Full
+  Credits (THE END). Verified deterministic across 2 independent cold power-on
+  replays (62,224 frames / 1037.07s, tape sha256 69ef168acacea652). Recorded MP4
+  with audio (59.34 MiB) + JSON manifest + NPZ tape under nes/smb3/recordings/.

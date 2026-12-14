@@ -4,22 +4,33 @@ directory: nes/contra
 genre_tracks:
   - linear_combat
 capability_phase: 1
-project_state: boot_verified
-maturity: M1
+project_state: verified_capture
+maturity: M8
 runtime_class: bronze
 intervention_class: clean
 popularity: high
 engineering_effort: medium
 transfer_value: high
-ending_definition: credits after final base stages
+ending_definition: credits after Stage 8 Red Falcon's Heart defeat and Island Escape from power-on
 start_contract: power_on
 completion_contract: full_credits
-best_manifest: null
-best_video: null
+best_manifest: nes/contra/recordings/contra_full_clean_power_on.json
+best_video: nes/contra/recordings/contra_full_clean_power_on.mp4
 assist_contract: null
 status_doc: nes/contra/docs/STATUS.md
 plan_doc: nes/contra/docs/plan.md
-last_verified: 2026-07-27
-blocker: first Stage 1 segment clear
+last_verified: 2026-12-13
+blocker: null
 notes: >-
-  M1: power-on to Stage 1 (lives/flag). Platform NES under roms/Nintendo/NES.
+  M8 Clean cold power-on full-game clear (pure 9-button NES controller tape from
+  retro.State.NONE, 0 state loads, 0 RAM writes, built-in title-screen Konami
+  Code U,U,D,D,L,R,L,R,B,A,START): Stage 1 Jungle (Defense Wall, f=4,224),
+  Stage 2 Base 1 (f=10,384), Stage 3 Waterfall (Alien Head, f=19,168), Stage 4
+  Base 2 (Twin Heads, f=28,928), Stage 5 Snow Field (f=37,168), Stage 6 Energy
+  Zone (Giant Robot, f=43,232), Stage 7 Hangar Zone (Blast Wall, f=48,000),
+  Stage 8 Alien's Lair (Red Falcon's Heart defeated at f=52,592; final score
+  684,000 pts, 30 reserve lives / 31 total remaining, Spread Gun). 58,386 total
+  frames (973.1s / 16m 13.1s @ 60fps) through Island Explosion / Chopper Escape
+  (f=53,280), Congratulations, and full Staff Credits to PRESENTED BY KONAMI
+  (stage=8, mode=0x00, sub=0x02). Two independent cold power-on replays matched
+  bit-exact final RAM SHA-256 590840a64df0d9dcf1a4fa05244efde4c95a2e2d0560899ef43932d0125ad900.

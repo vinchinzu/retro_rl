@@ -42,6 +42,39 @@ when it uses only allowed read-only observations and controller input during
 the attempt. Save-state loads, RAM writes, or human input during the active
 attempt remain governed by the benchmark and assist contract.
 
+## Token-First Development Loop (Prefer Research & Reactive Policies Over Brute-Force Search)
+
+Spend tokens on upfront research, geometry/RAM understanding, and visual
+diagnostics instead of burning CPU on blind beam search. Follow the repo
+skills (`.agents/skills/game-dossier/SKILL.md` and
+`.agents/skills/token-first-solve/SKILL.md`):
+
+1. **Dossier first (0 CPU):** Before running searches, compile
+   `<console>/<game>/docs/dossier.md` from primary sources (Data Crystal,
+   TASVideos GameResources, RHDN, game wikis, 6502/65816 disassemblies,
+   speedrun.com Any% routes) tagging every address `[sourced]` vs
+   `[emulator-verified]`.
+2. **Instrumentation + tilemap A\* (`<10s` CPU):** Verify the dossier's open
+   questions in one short trace, implement `ram.py`, and — whenever the game
+   exposes a WRAM or ROM collision grid — compute guide waypoints directly with
+   `retro_harness.tilemap.extract_guide_from_grid` instead of exploring blind.
+3. **Reactive-first policies (`<10s` CPU):** Start with a 50–100 line
+   parameterized closed-loop controller (`policy(ram, frame, ctx) -> action`)
+   executed through `retro_harness.segments.run_policy` and tuned with small
+   `retro_harness.search.race_params` sweeps (≤32 trials). Store checkpoints and
+   provenance in `retro_harness.segments.SegmentStore` rather than copying a
+   per-game `route_builder.py`.
+4. **Hard search budgets + `FailurePack` diagnostics (0 CPU to diagnose):** On
+   any death or stall, inspect the auto-generated `FailurePack`
+   (`t_minus_60.png`, `t_minus_15.png`, `t_fail.png`, and `failure_pack.json`
+   with `top_changed_ram_offsets` and `recent_actions`) before editing code.
+   Never widen a beam search to overcome an undiagnosed stall.
+5. **Surgical micro-search & polish (`<30s` CPU cap):** Reserve
+   `retro_harness.search.policy_beam_search` (reactive policy as branch 0 +
+   tiny override palette) and `retro_harness.reference_follow`
+   (`follow_reference_trace`, `polish_tape`) for tight 60–300 frame windows,
+   always enforcing explicit `max_wall_s` (20–30s) and `stall_steps` limits.
+
 ## 1. Freeze the evaluation contract first
 
 Before RAM discovery or policy work, write down:
@@ -81,6 +114,7 @@ Each game should converge on:
 <game>/
 ├── AGENTS.md
 ├── docs/
+│   ├── dossier.md               # 0-CPU upfront research (route, RAM, bosses, quirks)
 │   ├── STATUS.md
 │   ├── plan.md
 │   ├── ram_map.md
@@ -95,14 +129,16 @@ Each game should converge on:
 └── custom_integrations/<GameId>/
 ```
 
-`STATUS.md` states only proven results (maturity gate, best verified result,
-last verification, runtime class, intervention class, regressions, evidence).
-`plan.md` owns future work only (bottleneck, next acceptance test, next three
-milestones, deferred ideas, infrastructure blockers). `AGENTS.md` stays
-operational (commands, constraints, traps). `ram_map.md` records each address
-with width, meaning, confidence, read/write, evidence, and consumers.
-Generated states, logs, reports, screenshots, and video stay in the game
-directory.
+`dossier.md` captures 0-CPU upfront research from primary sources (shortest
+Clean route, `[sourced]` vs `[emulator-verified]` RAM map, boss state machines,
+control/core quirks, and open trace questions). `STATUS.md` states only proven
+results (maturity gate, best verified result, last verification, runtime class,
+intervention class, regressions, evidence). `plan.md` owns future work only
+(bottleneck, next acceptance test, next three milestones, deferred ideas,
+infrastructure blockers). `AGENTS.md` stays operational (commands, constraints,
+traps). `ram_map.md` records each address with width, meaning, confidence,
+read/write, evidence, and consumers. Generated states, logs, reports,
+screenshots, and video stay in the game directory.
 
 ## 3. Build in gates, not one long leap
 

@@ -4,21 +4,32 @@ directory: snes/street_fighter_ii
 genre_tracks:
   - fighting_game_policies
 capability_phase: 0
-project_state: continuous-candidate
-maturity: M3
+project_state: verified_capture
+maturity: M8
 runtime_class: bronze
 intervention_class: clean
 popularity: very_high
 engineering_effort: medium
 transfer_value: high
-ending_definition: win published fight from fight-ready state
-start_contract: fight_ready_state
-completion_contract: match_win
-best_manifest: null
-best_video: null
+ending_definition: 6-star 1P arcade clear through character ending and full staff credits from power-on
+start_contract: power_on
+completion_contract: arcade_6star_full_credits
+best_manifest: snes/street_fighter_ii/recordings/sf2_turbo_arcade_6star_poweron.json
+best_video: snes/street_fighter_ii/recordings/sf2_turbo_arcade_6star_poweron.mp4
 assist_contract: null
-status_doc: snes/street_fighter_ii/TRAINING_GUIDE.md
-plan_doc: null
-last_verified: 2026-03-05
-blocker: arcade-mode continuous clear not yet the primary claim
-notes: retro_harness.fighters SF2 match benchmark achieved historically.
+status_doc: snes/street_fighter_ii/docs/STATUS.md
+plan_doc: snes/street_fighter_ii/docs/plan.md
+last_verified: 2026-12-12
+blocker: null
+notes: >-
+  M8 Clean power-on 6-star Turbo 4-star 1P Arcade clear (E. Honda) through all
+  12 matches (8 World Warriors + Balrog, Vega, Sagat, M. Bison), 3 bonus stages,
+  E. Honda character ending, no-continue crate-smashing developer staff credits,
+  and final Capcom congratulations screen. 24-0 rounds (22 Perfects, 0 continues),
+  48,356f to M. Bison KO (13:25.933), 63,156f total video (17:32.600) replayed
+  from retro.State.NONE with 0 state loads and 0 RAM writes.
+setup:
+  rom_zip: "Street Fighter II Turbo - Hyper Fighting.zip"
+  integration: StreetFighterIITurbo-Snes
+  ladder_status: FULL_GAME
+  video: street_fighter_ii/recordings/sf2_turbo_arcade_6star_poweron.mp4

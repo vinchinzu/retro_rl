@@ -3,22 +3,30 @@ title: "Mortal Kombat II"
 directory: snes/mortal_kombat_ii
 genre_tracks:
   - fighting_game_policies
-capability_phase: 0
-project_state: scaffolded
-maturity: M1
+capability_phase: 1
+project_state: verified_capture
+maturity: M8
 runtime_class: bronze
 intervention_class: clean
 popularity: high
 engineering_effort: medium
 transfer_value: medium
-ending_definition: win published fight from fight-ready state
-start_contract: fight_ready_state
-completion_contract: match_win
-best_manifest: null
-best_video: null
+ending_definition: arcade clear (14/14 tournament matches through Shang Tsung, Kintaro, and Shao Kahn) to character ending and staff credits from power-on
+start_contract: power_on
+completion_contract: arcade_ending_credits
+best_manifest: snes/mortal_kombat_ii/recordings/mk2_arcade_liukang_veryeasy_clean.json
+best_video: snes/mortal_kombat_ii/recordings/mk2_arcade_liukang_veryeasy_clean.mp4
 assist_contract: null
-status_doc: snes/mortal_kombat_ii/TRAINING_GUIDE.md
-plan_doc: null
-last_verified: 2026-03-05
-blocker: normalize match benchmark claims under maturity gates
-notes: retro_harness.fighters track in progress.
+status_doc: snes/mortal_kombat_ii/docs/STATUS.md
+plan_doc: snes/mortal_kombat_ii/docs/plan.md
+last_verified: 2026-12-13
+blocker: null
+notes: >-
+  M8 Clean cold power-on arcade clear (Liu Kang, Very Easy via Options menu,
+  Handicap 0/0, 0 continues, 14/14 matches through Shang Tsung, Kintaro, and
+  Shao Kahn, 9 Flawless Victories) through Shao Kahn defeat cutscene, Liu Kang
+  ending, Cast of Characters, and Development Team staff credits. 55,698 frames
+  (15:28.300 at 60 fps), native 32 kHz stereo audio, 0 state loads, 0 RAM
+  writes, 14/14 WRAM parity checks (0 desyncs). Source controller tape
+  generated via 4-worker fastcore (skip_dsp=False) beam search and replayed
+  bit-exact from retro.State.NONE in stable-retro.

@@ -4,21 +4,31 @@ directory: snes/SMW
 genre_tracks:
   - platforming
 capability_phase: 3
-project_state: instrumented
-maturity: M2
+project_state: verified_capture
+maturity: M8
 runtime_class: bronze
 intervention_class: clean
 popularity: very_high
 engineering_effort: very_high
 transfer_value: very_high
-ending_definition: credits after Bowser / published exit route
-start_contract: power_on_or_level_state
+ending_definition: credits and THE END screen after Bowser defeat via 11-exit Star Road Any% from power-on
+start_contract: power_on
 completion_contract: full_credits
-best_manifest: null
-best_video: null
+best_manifest: snes/SMW/recordings/smw_11exit_clean_poweron.json
+best_video: snes/SMW/recordings/smw_11exit_clean_poweron.mp4
 assist_contract: null
-status_doc: snes/SMW/README.md
+status_doc: snes/SMW/docs/STATUS.md
 plan_doc: snes/SMW/docs/autoplay_speedrun_plan.md
-last_verified: 2026-04-29
-blocker: normalize route tooling into maturity gates and continuous clear path
-notes: Authoritative directory is SMW/ (not super_mario_bros/).
+last_verified: 2026-12-13
+blocker: null
+notes: >-
+  M8 Clean power-on 11-exit Star Road Any% full-game clear (0 state loads,
+  0 RAM writes, 0 deaths, min_lives=4): Yoshi's Island 2/3/4 -> #1 Iggy's
+  Castle -> Donut Plains 1 secret (Cape flight) -> Donut Secret 1 secret ->
+  Donut Secret House secret (Big Boo Boss -> Star Road 1) -> Star World 1-4
+  secret exits -> Bowser's Castle Front Door (Door 2 -> Door 8 -> Hallway ->
+  3-phase Bowser defeat, Peach rescue at f=57,300, credits at f=64,410, THE
+  END at f=72,045, final GameMode 0x29). 72,216 total frames (20m 03.6s @
+  60fps) verified bit-exact across two independent cold power-on stable-retro
+  replays (final WRAM sha256 c38baee8724d5b3d...); MP4 + manifest + NPZ under
+  snes/SMW/recordings/. Authoritative directory is SMW/ (not super_mario_bros/).

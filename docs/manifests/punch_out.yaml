@@ -4,23 +4,34 @@ directory: nes/punch_out
 genre_tracks:
   - fighting_game_policies
 capability_phase: 1
-project_state: instrumented
-maturity: M3
+project_state: verified_capture
+maturity: M8
 runtime_class: bronze
 intervention_class: clean
 popularity: high
 engineering_effort: medium
 transfer_value: high
-ending_definition: credits / circuit clear after final fight
+ending_definition: World Champion ending and full staff credits (14-0 14KO THE END) after defeating Mike Tyson from power-on
 start_contract: power_on
 completion_contract: full_credits
-best_manifest: nes/punch_out/recordings/glass_joe/summary.json
-best_video: nes/punch_out/recordings/glass_joe/trial_01/bout.mp4
+best_manifest: nes/punch_out/recordings/full_game/full_game_manifest.json
+best_video: nes/punch_out/recordings/full_game/punch_out_full_clear.mp4
 assist_contract: null
 status_doc: nes/punch_out/docs/STATUS.md
 plan_doc: nes/punch_out/docs/plan.md
-last_verified: 2026-08-07
-blocker: Natural-entry Glass Joe win from power-on / Level1 (M4)
+last_verified: 2026-12-13
+blocker: null
 notes: >-
-  M3: Match1 bout win 3/3 (taunt KD + timed dodge survival; KO on KD2).
-  Platform NES under roms/Nintendo/NES.
+  M8 Clean cold power-on full-game clear (pure 9-button NES controller tape from
+  retro.State.NONE, 0 state loads, 0 RAM writes, 14-0 14KO record): Minor Circuit
+  (Glass Joe f=7,565 R1; Von Kaiser f=13,232 R1; Piston Honda 1 f=20,243 R1),
+  Major Circuit (Don Flamenco 1 f=26,648 R1; King Hippo f=30,427 R1; Great Tiger
+  f=41,713 R2; Bald Bull 1 f=48,404 R1), World Circuit (Piston Honda 2 f=61,164
+  R2; Soda Popinski f=71,778 R2; Bald Bull 2 f=89,051 R3; Don Flamenco 2 f=99,760
+  R2; Mr. Sandman f=112,886 R2; Super Macho Man f=121,641 R1), Dream Fight (Mike
+  Tyson defeated f=138,934 R3 TKO, Mac HP 83, 0 Mac KDs), followed by Mike Tyson
+  post-fight speech, full cast roll, credits, and 14-0 14KO THE END (opp_id=14).
+  143,402 total frames (2390.033s / 39m 50s @ 60fps; tape SHA-256
+  84459b4f853dbede3dc52481d0915e5d9f6cdecd916526f7dbc51df876f8377f). Two
+  independent cold power-on dry runs plus the MP4 capture pass matched bit-exact
+  final RAM SHA-256 fabb547d5d94e73a5f2251c0aa5ee9c15154f0396001d8327a4b8f0572a3b3bb.

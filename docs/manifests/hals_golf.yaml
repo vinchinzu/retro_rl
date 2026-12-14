@@ -5,21 +5,27 @@ genre_tracks:
   - pipeline_and_menus
   - continuous_vehicle_control
 capability_phase: 0
-project_state: instrumented
-maturity: M2
+project_state: verified_capture
+maturity: M8
 runtime_class: bronze
 intervention_class: clean
 popularity: low
 engineering_effort: medium
 transfer_value: low
-ending_definition: published hole/course clear (contract TBD)
+ending_definition: 18-hole Amateur stroke-play completion through final sunset clubhouse scorecard (hole_index=18) from power-on
 start_contract: power_on
 completion_contract: course_clear
-best_manifest: null
-best_video: null
+best_manifest: snes/hals_golf/recordings/hals_golf_amateur_stroke_poweron_clean.json
+best_video: snes/hals_golf/recordings/hals_golf_amateur_stroke_poweron_clean.mp4
 assist_contract: null
-status_doc: snes/hals_golf/README.md
-plan_doc: null
-last_verified: 2026-07-10
-blocker: publish evaluation contract and first hole clear
-notes: Editor/tooling-heavy workspace.
+status_doc: snes/hals_golf/docs/STATUS.md
+plan_doc: snes/hals_golf/docs/plan.md
+last_verified: 2026-12-12
+blocker: null
+notes: >-
+  M8 Clean power-on Amateur stroke-play course clear: 63 (-9, par 72, 15 putts,
+  zero over-par holes), scorecard [4, 3, 5, 2, 3, 3, 5, 3, 3, 4, 5, 4, 2, 3, 4,
+  4, 2, 4]. 62,221 frames to course_complete + 1,200 post-complete frames
+  (63,421f / 17:37.017) holding on the final sunset clubhouse scorecard. Blind
+  State.NONE tape replay verified bit-for-bit final RAM SHA-256 match with 0
+  state loads, 0 RAM writes, H.264 512x480 @ 60fps + AAC stereo audio (-12.6 dB).

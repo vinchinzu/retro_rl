@@ -4,26 +4,40 @@ directory: snes/super_double_dragon
 genre_tracks:
   - linear_combat
 capability_phase: 1
-project_state: segmenting
-maturity: M3
+project_state: verified_capture
+maturity: M8
 runtime_class: bronze
 intervention_class: clean
 popularity: medium
 engineering_effort: medium
 transfer_value: high
-ending_definition: mission campaign clear to credits
+ending_definition: full 7-mission campaign clear through Duke defeat, Staff Credits, and THE END from power-on
 start_contract: power_on
 completion_contract: full_credits
-best_manifest: null
-best_video: null
+best_manifest: snes/super_double_dragon/recordings/full_game_clean/super_double_dragon_clean_full_run.json
+best_video: snes/super_double_dragon/recordings/full_game_clean/super_double_dragon_clean_full_run.mp4
 assist_contract: null
 status_doc: snes/super_double_dragon/docs/STATUS.md
 plan_doc: snes/super_double_dragon/docs/plan.md
-last_verified: 2026-07-22
-blocker: natural M3 gym stairs → Chin bosses
-notes: Missions 1–2 proven; M3/M5 transitions partial.
+last_verified: 2026-12-13
+blocker: null
+notes: >-
+  M8 Clean power-on full-game clear (default 1P Billy, 0 state loads, 0 RAM
+  writes, 0 dev heals): Mission 1 (0x10-0x13, frame 1,354-30,718, 0 continues),
+  Mission 2 Airport (0x14-0x16, 30,718-87,065), Mission 3 Chinatown & natural
+  gym stairs + Chin brothers (0x17-0x1B, 87,065-120,905), Mission 4 Truck
+  (0x1C, 120,905-136,815), Mission 5 Alley & Fire Escape climb/descent
+  (0x1D-0x1E, 136,815-177,833), Mission 6 Forest & Rope Bridge (0x1F,
+  177,833-204,965, 0 bridge falls), Mission 7 Duke's Mansion + Boss Rush +
+  Duke defeated into Ending/Staff Credits (0x07) at frame 271,008 with 1 spare
+  life remaining (lv=1, hp=9). 277,008 total frames (76m 56.8s @ 60fps) through
+  full Staff Credits roll and THE END. Blind State.NONE stable-retro replay
+  verified bit-for-bit across all 18 areas (missing_areas=[]), H.264 512x448 @
+  60fps + AAC stereo audio (400.5 MB), tape SHA-256
+  b31d8561672fe2a51476bd3d103291cd8f2f554da0b17323a45183f163d09b35.
 setup:
   rom_zip: "Super Double Dragon.zip"
   integration: SuperDoubleDragon-Snes
   ladder_rank: 4
-  ladder_status: SEGMENTS
+  ladder_status: FULL_GAME
+  video: super_double_dragon/recordings/full_game_clean/super_double_dragon_clean_full_run.mp4

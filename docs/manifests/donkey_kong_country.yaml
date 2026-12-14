@@ -4,21 +4,21 @@ directory: snes/donkey_kong_country
 genre_tracks:
   - platforming
 capability_phase: 3
-project_state: scaffolded
-maturity: M1
+project_state: completed
+maturity: M8
 runtime_class: bronze
 intervention_class: clean
 popularity: very_high
 engineering_effort: high
 transfer_value: high
 ending_definition: credits after final boss
-start_contract: power_on_or_level_state
+start_contract: power_on
 completion_contract: full_credits
-best_manifest: null
-best_video: null
+best_manifest: snes/donkey_kong_country/recordings/dkc_clean_full_game_m8_manifest.json
+best_video: snes/donkey_kong_country/recordings/dkc_clean_full_game_m8.mp4
 assist_contract: null
 status_doc: snes/donkey_kong_country/docs/STATUS.md
 plan_doc: snes/donkey_kong_country/docs/plan.md
-last_verified: 2026-03-05
-blocker: first documented autonomous level/route clear
-notes: Play/autosplit/replay infrastructure present.
+last_verified: 2026-12-13
+blocker: null
+notes: Verified M8 Clean 188,105f (52m 15s) cold power-on full-game clear in stock stable-retro (0 state loads, 0 RAM writes, 2x bit-exact final WRAM SHA-256 parity across all 41 segments, 0 deaths, 14 lives, both Kongs alive through King K. Rool -> Fake Kredits -> Phase 3 -> Banana Hoard -> Real Staff Credits 0x5E).

@@ -4,26 +4,34 @@ directory: snes/f_zero
 genre_tracks:
   - continuous_vehicle_control
 capability_phase: 2
-project_state: instrumented
-maturity: M2
+project_state: verified_capture
+maturity: M8
 runtime_class: bronze
 intervention_class: clean
 popularity: high
 engineering_effort: medium
 transfer_value: high
-ending_definition: published cup/league clear (contract TBD)
+ending_definition: Beginner Knight League 5-race Grand Prix clear (Mute City I through Silence) through Victory Parade and cleared Records Menu from power-on
 start_contract: power_on
 completion_contract: cup_clear
-best_manifest: null
-best_video: null
+best_manifest: snes/f_zero/recordings/f_zero_knight_league_poweron_clean.json
+best_video: snes/f_zero/recordings/f_zero_knight_league_poweron_clean.mp4
 assist_contract: null
 status_doc: snes/f_zero/docs/STATUS.md
 plan_doc: snes/f_zero/docs/plan.md
-last_verified: 2026-07-22
-blocker: one Mute City lap without crash
-notes: Race-start checkpoint and speed/lateral RAM mapped.
+last_verified: 2026-12-13
+blocker: null
+notes: >-
+  M8 Clean power-on Knight League Grand Prix clear (Blue Falcon, Beginner):
+  Mute City I 2nd (2'25"28), Big Blue 2nd (2'37"80), Sand Ocean 1st (2'59"08),
+  Death Wind I 2nd (2'22"53), Silence 1st (2'32"57); 20,800 pts, 0 crashes,
+  4 lives remaining. 60,763 frames (16:52.717) through full 3,848f 5-race
+  Victory Parade and 360f hold on the cleared Records Menu (gamestate 0x00/0x03).
+  Blind State.NONE tape replay verified bit-for-bit final WRAM SHA-256 match
+  (0 state loads, 0 RAM writes), H.264 512x480 @ 60fps + AAC stereo (-21.5 dB).
 setup:
   rom_zip: "F-Zero.zip"
   integration: FZero-Snes
   ladder_rank: 6
-  ladder_status: BOOT_WORKS
+  ladder_status: FULL_GAME
+  video: f_zero/recordings/f_zero_knight_league_poweron_clean.mp4
