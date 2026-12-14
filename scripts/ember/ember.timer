@@ -1,0 +1,10 @@
+[Unit]
+Description=Check the Ember queue every hour
+
+[Timer]
+OnActiveSec=1h
+OnUnitActiveSec=1h
+AccuracySec=15s
+
+[Install]
+WantedBy=timers.target

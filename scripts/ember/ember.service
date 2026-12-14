@@ -1,0 +1,6 @@
+[Unit]
+Description=Reap stalled Ember work and refill the Clean Bronze queue
+
+[Service]
+Type=oneshot
+ExecStart="@ROOT@/scripts/ember/tick.sh"
