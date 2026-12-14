@@ -25,6 +25,10 @@ from __future__ import annotations
 
 from super_metroid.routes.kpdr.ice.acid_to_snake import play_ice_acid_to_snake
 from super_metroid.routes.kpdr.ice.business_to_gate import play_business_to_ice_gate
+from super_metroid.routes.kpdr.ice.fast_route import (
+    play_ice_return_mockball,
+    play_ice_snake_to_ice_fast,
+)
 from super_metroid.routes.kpdr.ice.gate_to_acid import play_ice_gate_to_acid
 from super_metroid.routes.kpdr.ice.gate_to_business import play_ice_gate_to_business
 from super_metroid.routes.kpdr.ice.geometry import (
@@ -63,7 +67,9 @@ __all__ = [
     "play_ice_acid_to_snake",
     "play_ice_gate_to_acid",
     "play_ice_gate_to_business",
+    "play_ice_return_mockball",
     "play_ice_snake_to_ice",
+    "play_ice_snake_to_ice_fast",
     "play_ice_snake_to_tutorial",
     "play_ice_tutorial_to_gate",
     "play_ice_to_snake",

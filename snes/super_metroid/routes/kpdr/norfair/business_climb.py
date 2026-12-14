@@ -878,3 +878,46 @@ def play_business_hijump_to_cathedral(session: ControllerSession) -> SuperMetroi
             return wait_ordinary_room(session, ROOM_CATHEDRAL_ENTRANCE, settle_frames=240, label=label)
         hold(session, 1, "RIGHT", "B", *(("X",) if frame % 6 == 0 else ()), reason=f"{label}_enter_cath")
     raise TimeoutError(f"{label}: Cathedral Entrance door missed: {session.state}")
+
+
+_BUSINESS_SUPER_TO_ELEV_GUIDE = (
+    (40, 907), (140, 820), (180, 735), (160, 660), (128, 683),
+)
+_BUSINESS_SUPER_TO_ELEV_CHORDS = (
+    "R+B", "R+B+A", "R+A", "R", "L+B", "L+B+A", "L+A", "L", "A", "-",
+)
+
+
+def play_business_super_to_warehouse_search(session: ControllerSession) -> SuperMetroidState:
+    """Business Center Super lip (0xA7DE -> 0xA6A1): beam to elevator pad and ride UP."""
+    from super_metroid.routes.skills.beam import BeamSpec, play_beam
+
+    label = "business_super_to_warehouse_search"
+    require_room(session, ROOM_BUSINESS, label)
+    unmorph(session)
+    play_beam(
+        session,
+        BeamSpec(
+            room=ROOM_BUSINESS,
+            guide=_BUSINESS_SUPER_TO_ELEV_GUIDE,
+            chords=_BUSINESS_SUPER_TO_ELEV_CHORDS,
+            goal="region",
+            goal_x=(122, 134),
+            goal_y=(678, 688),
+            goal_grounded=True,
+            chunk=4,
+            width=100,
+            per_cell=16,
+            tube=64.0,
+            max_frames=400,
+        ),
+        label=label,
+    )
+    hold(session, 2, reason=f"{label}_elevator_settle")
+    for frame in range(600):
+        st = hold(session, 1, *(("UP",) if frame % 4 < 2 else ()), reason=f"{label}_elevator_up")
+        if int(st.room_id) == ROOM_WAREHOUSE:
+            break
+    else:
+        raise TimeoutError(f"{label}: elevator failed: {session.state}")
+    return wait_ordinary_room(session, ROOM_WAREHOUSE, settle_frames=360, label=label)

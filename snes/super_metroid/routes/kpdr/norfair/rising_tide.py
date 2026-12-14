@@ -423,7 +423,140 @@ def play_cathedral_hijump_clean(session: ControllerSession) -> SuperMetroidState
     raise TimeoutError(f"{label}: Rising Tide did not settle: {session.state}")
 
 
+def play_cathedral_entrance_fast(session: ControllerSession) -> SuperMetroidState:
+    """Fast searched Cathedral Entrance (0xA7B3 -> 0xA788) with 5-Missile red door.
+
+    Follows the TAS floor-sprint + right-wall Hi-Jump climb as a BeamSpec guide,
+    then opens the red door on exact Missile cooldown (conserving Supers).
+    """
+    from super_metroid.routes.kpdr.rooms import ROOM_CATHEDRAL, ROOM_CATHEDRAL_ENTRANCE
+    from super_metroid.routes.skills.beam import BeamSpec, play_beam
+    from super_metroid.routes.skills.door import open_red_door_missiles
+    from super_metroid.tas.breakdown import guide_from_slice
+
+    label = "cathedral_entrance_fast"
+    require_room(session, ROOM_CATHEDRAL_ENTRANCE, label)
+    select_weapon(session, 0)
+    guide = guide_from_slice("hijump_4010M/A7B3", step_px=40.0)
+    play_beam(
+        session,
+        BeamSpec(
+            room=ROOM_CATHEDRAL_ENTRANCE,
+            guide=guide,
+            chords=(
+                "-", "R", "L", "R+B", "L+B", "A", "R+A", "L+A", "R+B+A", "L+B+A",
+                "U", "U+R", "R+B+X", "R+X", "X", "D",
+            ),
+            goal="region",
+            goal_x=(655, 718),
+            goal_y=(130, 148),
+            goal_grounded=True,
+            chunk=3,
+            width=240,
+            per_cell=26,
+            tube=80.0,
+            energy_weight=4.0,
+            max_frames=360,
+            smooth=True,
+        ),
+        label=label,
+    )
+    return open_red_door_missiles(
+        session,
+        direction="RIGHT",
+        dest_room=ROOM_CATHEDRAL,
+        count=5,
+        cancel_beam=True,
+        label=label,
+        settle_frames=240,
+    )
+
+
+_LOW_CATHEDRAL_GUIDE = (
+    (39, 139), (135, 106), (219, 154), (299, 88), (370, 140),
+    (419, 221), (495, 217), (545, 135), (592, 104), (645, 138),
+    (695, 228), (695, 353), (705, 395),
+)
+
+
+def play_cathedral_fast(session: ControllerSession) -> SuperMetroidState:
+    """Fast searched Cathedral high-line crossing (0xA788 -> 0xAFA3), 1 Super on green door.
+
+    Uses the Low% TAS upper-platform trajectory (skipping the 100% Missile pit)
+    as a BeamSpec guide to the green Super door standoff, then opens with 1 Super.
+    """
+    from super_metroid.routes.controller_common import fast_select_weapon, is_morph
+    from super_metroid.routes.kpdr.rooms import ROOM_CATHEDRAL, ROOM_RISING_TIDE
+    from super_metroid.routes.skills.beam import BeamSpec, play_beam
+
+    label = "cathedral_fast"
+    require_room(session, ROOM_CATHEDRAL, label)
+    select_weapon(session, 0)
+    play_beam(
+        session,
+        BeamSpec(
+            room=ROOM_CATHEDRAL,
+            guide=_LOW_CATHEDRAL_GUIDE,
+            chords=(
+                "-", "R", "L", "R+B", "L+B", "A", "R+A", "L+A", "R+B+A", "L+B+A",
+                "R+B+X", "R+X", "X", "D",
+            ),
+            goal="region",
+            goal_x=(672, 712),
+            goal_y=(386, 404),
+            goal_grounded=True,
+            chunk=3,
+            width=260,
+            per_cell=28,
+            tube=96.0,
+            energy_weight=4.0,
+            max_frames=540,
+            smooth=True,
+        ),
+        label=label,
+    )
+    # Open the green exit door with at most 1 Super using a tiny searched door leg
+    # so the ROM itself times the shot around any enemy patrolling the door ledge.
+    if is_morph(session.state.pose):
+        hold(session, 4, "UP", reason=f"{label}_unmorph")
+    if session.state.pose in (39, 40):
+        hold(session, 2, "UP", reason=f"{label}_stand")
+    entry_s = session.state.super_missiles
+    if entry_s < 1:
+        raise RuntimeError(f"{label}: need >=1 Super for green exit door")
+    fast_select_weapon(session, 2, label=f"{label}_sel_s")
+    door_tile = 0x10002 + 2 * (22 * 48 + 46)
+    play_beam(
+        session,
+        BeamSpec(
+            room=ROOM_CATHEDRAL,
+            guide=((685, 395), (715, 395), (746, 395)),
+            chords=("-", "R", "R+B", "R+X", "R+B+X", "X", "A", "R+A", "R+A+X", "L", "R+B+Y", "R+Y"),
+            goal="door",
+            goal_x=(710, 768),
+            goal_y=(340, 420),
+            need=((0x09CA, 1, entry_s), (0x09CA, 1, entry_s - 1)),
+            watch=((door_tile, 0x1000), (0x09CA, 1), (0x0CCE, 1)),
+            reward=((door_tile, 0x1000, 0, 300.0),),
+            chunk=2,
+            width=180,
+            per_cell=28,
+            tube=72.0,
+            energy_weight=2.0,
+            max_frames=120,
+            smooth=True,
+        ),
+        label=f"{label}_door",
+    )
+    st = wait_ordinary_room(session, ROOM_RISING_TIDE, settle_frames=240, label=label)
+    if st.selected_item != 0:
+        fast_select_weapon(session, 0, label=f"{label}_beam_reset")
+    return session.state
+
+
 __all__ = [
+    "play_cathedral_entrance_fast",
+    "play_cathedral_fast",
     "play_cathedral_hijump_clean",
     "play_rising_tide_no_hijump",
     "play_rising_tide_to_bubble",

@@ -40,6 +40,8 @@ from super_metroid.routes.kpdr.wave.geometry import (
     STB_MID_LOW_Y,
     STB_TOP_Y_MAX,
 )
+from super_metroid.routes.kpdr.wave.searched import MOVE, SHOOT_LEFT, block_addr, cap_open
+from super_metroid.routes.skills.beam import BeamSpec, play_beam, play_climb
 from super_metroid.routes.runtime import ControllerSession
 from super_metroid.routes.skills.knockback import escape_kb, is_knockback
 
@@ -519,4 +521,42 @@ def play_single_to_bubble(session: ControllerSession) -> SuperMetroidState:
     )
 
 
-__all__ = ["play_single_to_bubble"]
+# V11 searched climb (TAS #4010M line): three platform legs on the footing rule,
+# then the top ledge and the blue door.
+def _climb_leg(guide: tuple, goal_x: tuple[int, int], goal_y: tuple[int, int]) -> BeamSpec:
+    return BeamSpec(
+        room=ROOM_SINGLE_CHAMBER, guide=guide, chords=MOVE, goal="region", goal_x=goal_x, goal_y=goal_y,
+        goal_grounded=True, chunk=3, width=300, per_cell=30, tube=80.0, speed_weight=5.0, max_frames=500,
+        extra_frames=15, smooth=True, max_drop=64, miss_cost=60.0, footing_quota=0.25,
+    )
+
+
+_CLIMB = (
+    _climb_leg(((216, 651), (194, 651), (169, 650), (144, 651), (110, 651), (90, 645), (75, 610), (61, 577), (58, 545),
+                (62, 525), (90, 523)), (56, 125), (505, 530)),
+    _climb_leg(((90, 523), (137, 523), (185, 520), (192, 500), (178, 470), (165, 430), (148, 400), (120, 395)),
+               (80, 160), (385, 400)),
+    _climb_leg(((120, 395), (94, 395), (78, 375), (66, 345), (58, 315), (57, 290), (62, 268), (90, 267)),
+               (52, 120), (255, 272)),
+)
+_TOP_DOOR = BeamSpec(
+    room=ROOM_SINGLE_CHAMBER,
+    guide=((90, 267), (125, 267), (145, 245), (155, 217), (156, 180), (150, 145), (121, 139), (95, 139), (60, 139),
+           (20, 139), (5, 139)),
+    chords=MOVE + SHOOT_LEFT, goal="door", goal_x=(0, 40), goal_y=(100, 175), chunk=3, width=300, per_cell=30,
+    tube=72.0, speed_weight=5.0, max_frames=450, extra_frames=15, smooth=True, **cap_open(block_addr(16, 96, 96)),
+)
+
+
+def play_single_to_bubble_searched(session: ControllerSession) -> SuperMetroidState:
+    """Single Chamber bottom-right → Bubble Mountain, four searched climb legs."""
+    label = "single_to_bubble_searched"
+    require_room(session, ROOM_SINGLE_CHAMBER, label)
+    if session.state.selected_item:
+        hold(session, 1, "LEFT", "B", "Y", reason=f"{label}_beam")
+    play_climb(session, _CLIMB, label=label)
+    play_beam(session, _TOP_DOOR, label=f"{label}_door")
+    return wait_ordinary_room(session, ROOM_BUBBLE, settle_frames=STB_BUBBLE_SETTLE, label=label)
+
+
+__all__ = ["play_single_to_bubble", "play_single_to_bubble_searched"]

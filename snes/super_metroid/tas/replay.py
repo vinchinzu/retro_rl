@@ -33,6 +33,7 @@ from pathlib import Path
 os.environ.setdefault("SDL_VIDEODRIVER", "dummy")
 os.environ.setdefault("SDL_AUDIODRIVER", "dummy")
 
+from super_metroid.dev.common import BACKENDS, emulator_backend
 from super_metroid.ram import SuperMetroidState
 from super_metroid.tas.slice import SLICE_CATALOG
 from super_metroid.tas.trace import (
@@ -58,6 +59,9 @@ def build_parser() -> argparse.ArgumentParser:
     src.add_argument("--slice", dest="slice_id", help="Catalog slice id")
     src.add_argument("--movie", type=Path, help="Path to .lsmv / .bk2")
     src.add_argument("--seed", type=Path, help="Path to snes12_rle JSON seed")
+    src.add_argument("--tape", type=Path, help="Master tape stem (.json/.npz pair)")
+    p.add_argument("--backend", choices=BACKENDS)
+    p.add_argument("--checkpoint-out", type=Path, help="Save the final frame as a native checkpoint")
     p.add_argument("--list-slices", action="store_true", help="Print catalog and exit")
     p.add_argument("--start", type=int, default=None, help="Frame window start")
     p.add_argument("--end", type=int, default=None, help="Frame window end (exclusive)")
@@ -138,29 +142,49 @@ def main(argv: list[str] | None = None) -> int:
             print(f"{sid:28s}  [{tags}]  {exists}  {spec.notes[:60]}")
         return 0
 
-    if not args.slice_id and not args.movie and not args.seed:
+    if not (args.slice_id or args.movie or args.seed or args.tape):
         print(
-            "error: provide --slice, --movie, or --seed (or --list-slices)",
+            "error: provide --slice, --movie, --seed, or --tape (or --list-slices)",
             file=sys.stderr,
         )
         return 2
 
     t0 = time.perf_counter()
     try:
+        backend = args.backend or emulator_backend()
+        native_movie = None
+        tape = None
+        if args.tape:
+            from super_metroid.tas.skill_windows import load_tape
+
+            _, tape = load_tape(args.tape)
+        if backend == "lsnes" and args.movie and args.movie.suffix.lower() == ".lsmv":
+            has_state = args.state_path or (args.state or "").upper() not in ("", "NONE", "NULL")
+            if args.start and not has_state:
+                raise ValueError("a cropped LSMV needs a native entry checkpoint; omit --start to boot the movie")
+            if not has_state:
+                native_movie = args.movie
+            from super_metroid.tas.lsmv import parse_lsmv
+
+            parsed = parse_lsmv(args.movie)
+            if parsed.has_subframes or any(parsed.resets):
+                raise ValueError("this trace requires a single SNES-12 input per movie frame and no resets")
+            tape = parsed.frames
         frames, source = resolve_frames(
+            frames=tape,
             movie=args.movie,
             slice_id=args.slice_id,
             seed_path=args.seed,
             start=args.start,
             end=args.end,
         )
+        if tape is not None:
+            source = source.replace("inline", str(args.tape or args.movie), 1)
     except (FileNotFoundError, KeyError, ValueError) as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 1
 
-    run_id = args.slice_id or (
-        args.movie.stem if args.movie else Path(args.seed).stem  # type: ignore[arg-type]
-    )
+    run_id = args.slice_id or (args.movie or args.seed or args.tape).stem
     if args.start is not None or args.end is not None:
         run_id = f"{run_id}_{args.start or 0}_{args.end or 'end'}"
     out_dir = args.out or (DEFAULT_OUT_ROOT / run_id)
@@ -201,6 +225,9 @@ def main(argv: list[str] | None = None) -> int:
         source=source,
         state_name=args.state,
         state_path=args.state_path,
+        backend=backend,
+        native_movie=native_movie,
+        checkpoint_out=args.checkpoint_out,
         max_frames=args.max_frames,
         series_stride=int(args.series_stride),
         parse_mode=args.parse_mode,

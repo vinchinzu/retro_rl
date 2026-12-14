@@ -38,6 +38,13 @@ the new leave. Treat a shifted successor as a candidate for a reactive
 skill. Record the generated buttons for the power-on proof with zero loads
 and zero RAM writes.
 
+No entry delays: enter at once and adapt. A skill that only works on some
+entry frames needs a search from the live snapshot, not idle padding (the
+builder has no delay race). A wait is fine when the game forces it or a
+search shows it ends the room sooner; have the skill print it and say why.
+Check reuse across many entry offsets (offsets are a test input, never part
+of the route). After a boss, take the drops.
+
 ## Commands
 
 ```bash
@@ -57,13 +64,18 @@ uv run python -m super_metroid.splice benchmark
 uv run python -m super_metroid.splice policy list
 uv run python -m super_metroid.splice policy ab <policy> <rule_id>
 
-# Mainline (V10): build from power-on; audit + MP4 in one run
+# Video review: telemetry, segment timings, findings, sidebar video (docs/VIDEO_REVIEW.md)
+uv run python -m super_metroid.review trace STEM
+uv run python -m super_metroid.review report STEM --base OLD_STEM
+
+# Mainline (V10): build from power-on, then audit; the video comes from `review video`
 uv run python -m super_metroid.splice policy build \
   snes/super_metroid/policies/route_profiles/v10_mainline.json \
   --source-stem snes/super_metroid/recordings/speed_benchmarks/v9_ridley_to_credits_sol/v9_ridley_credits_clean \
   --stem snes/super_metroid/recordings/speed_benchmarks/v10_mainline/NEW_clean --no-checkpoint-seed
 uv run python snes/super_metroid/scripts/tools/audit_master_tape.py \
-  --stem speed_benchmarks/v10_mainline/NEW_clean --video OUT.mp4
+  --stem speed_benchmarks/v10_mainline/NEW_clean
+uv run python -m super_metroid.review video STEM --out OUT.mp4   # after `review trace STEM`
 ```
 
 The route is one file of legs and executors ([ADR 0010](docs/adr/0010-route-of-legs-compiled-to-a-tape.md)).
@@ -76,9 +88,10 @@ to anything headless.
 
 ## Rules
 
-- One emulator: stable-retro snes9x. `sm/` (lsnes Lua) is parked. TAS
-  movies do not sync on snes9x; use them for route and technique, and the
-  human tapes for buttons.
+- Stable-retro snes9x is the default. For native movie replay, Clean skill
+  probes, and lsnes checkpoints, use the [Sniq route workflow](docs/routes/ROUTE_SNIQ_100.md#native-lsnes).
+  Keep checkpoints on their recording backend. Use SNES-12 tapes to test
+  inputs across cores.
 - Run the census before replacing a row. Use `as_recorded` and `retimed`
   as baselines for faster skills.
 - A red room gets a search or a rollout fight, in the existing owner
@@ -93,11 +106,16 @@ to anything headless.
   the Clean path — including Clean development probes (read-only RAM and
   save/restore lookahead only). The assisted Phantoon run keeps its own
   contract (`docs/ASSIST_CONTRACT.md`) and its artifacts are never overwritten.
-- Each session's gate is `uv run python -m super_metroid.splice chain --replay`.
-  Run the independent ROM audit at the Tourian entrance, boss kills, the
-  finish, and before publishing. Use the candidate stem and report the
-  audited rows. [Replay and audit commands](docs/SPEED_SPLITS.md#v5-through-credits)
+- While iterating, verify from saved row states (`review trace STEM` writes
+  them): no per-session power-on replay or audit (owner, 2026-11-30).
+- When proving the whole run: the power-on build proof, then the independent
+  ROM audit, plus the committed audit script if the working copy differs. Use
+  the candidate stem and report the audited rows.
+  [Replay and audit commands](docs/SPEED_SPLITS.md#v5-through-credits)
 - STATUS changes only from a power-on replay.
+- A video starts at Ceres entry and shows the run clock, segment clock, last
+  split and every segment against 55:00 (`review video`,
+  [docs](docs/VIDEO_REVIEW.md#sidebar)).
 
 ## Traps
 
@@ -127,8 +145,64 @@ to anything headless.
 - Beam searches use a `spawn` pool, which re-imports the main module in every
   worker. A probe script that runs a beam (directly or via a skill) without
   `if __name__ == "__main__":` respawns itself until the box hits load 100.
+- A climb searched without the footing rule bounces: it jumps in place because
+  waiting reads as a loop and falls cost nothing. Set `max_drop`, `miss_cost`
+  and `footing_quota` and chain the legs with `play_climb`
+  (`red_tower/beam_climb.py`). Start a long jump's leg far enough back for its
+  run-up (walking backwards looks like lost progress), and split legs only at a
+  seat that cannot be handed over mid-air. Guide lines traced from a tape beat
+  hand-drawn ones on wall-kick routes.
+- A beam guide must start where the leg starts: progress only looks a few
+  segments ahead, so a guide that begins elsewhere ranks every path alike and
+  finds nothing. A long jump also needs entry speed the search cannot walk back
+  for; hold the direction through an item box to keep it (`wave/searched.py`).
+- A shot that pays off later (a gate switch, 30f) gets pruned before it lands.
+  Reward the shot in flight (`double_to_wave.py`), and cap ammo with
+  `need` / `goal_words` or the search wastes Supers.
+- A shot fired from a still camera dies about 64 px past the screen edge. To
+  open a far door ahead of a shinespark, fire just before the flight so the
+  camera carries the shot (Moat, `wrecked_ship/moat.py`). A stored spark keeps
+  its timer through a door; Up or an aim shoulder arms it in mid-air.
+- The NTSC short charge ticks only when the run starts on the right phase of
+  the standing animation. Search the turn and plant lengths from the live
+  snapshot instead of fixing them.
+- A yellow door opens only if the Power Bomb is close enough (Kihunter to
+  Moat: within about 245 px) and the blast lands 107-130f after laying. Lay it
+  early and move during the fuse.
+- A one-block gap takes a ball only within 2 px of height: jump, then morph
+  with A still held (`D+A`; a bare `D` cuts the jump). Without that chord the
+  search finds nothing (`wrecked_ship/gravity_run.py`).
+- A beam leg that must wait for a bomb needs the footing rule (`max_drop`),
+  or standing still reads as a loop.
+- A gray door that counts kills: `beam.clear_room`. Its ammo `reserve` is a
+  condition of leaving, so a reserve that drops cannot refill stalls the search;
+  put those weapons in `keep` too.
+- Replayed rows press Select a fixed number of times. An empty weapon slot lands
+  them on the wrong item, so a room upstream must not spend the last Super (row
+  152 never laid its Power Bomb).
+- A beam leg across spikes needs the invulnerability timer (`$18A8`) in `watch`,
+  a low `energy_weight` and `max_damage`, or it dies at the first hit
+  (`wrecked_ship/gravity_run.py`, Bowling Alley).
+- `audit_master_tape.py` imports `retro`, which opens an X display even headless.
+  If it cannot connect, run `Xvfb :97 &` and prefix `DISPLAY=:97`.
 - `policy flatten` only recovers rows whose executor ran in that build.
   Re-running the skill behind a `saved+idle` row changes the state downstream
   (it broke the no-Spazer pit hops at r48 on the first try).
+- A door leg can settle with Samus drifting back into the closing hatch, where
+  she stays stuck. Pass `beam.play_door_leg(ready=...)` a check that she can
+  still run on (`tourian/searched.py`).
+- A beam does not get through a door that is still opening (red hatch, eye
+  door): standing still reads as a loop. Race the shot and hop timing instead.
+- A locked screen holds Samus at its edge: Big Boy's keeps her in x 517-763
+  until the Baby lifts off its meal (`tourian/searched.py`, baby skip).
+- An elevator takes a Down press only from Samus standing at rest; a press while
+  she is still braking crouches her (`wrecked_ship/ocean_return.py`).
+- A Power Bomb opens a hatch about 180 px below it, not 256.
+- A search that must break shot blocks, or wait on an enemy, needs those in its
+  key and reward (`watch`, `reward`, shots in flight), or the paths merge.
+- Ammo at Draygon comes from Botwoon, which stops spending at its reserve; any
+  change upstream re-rolls it (`botwoon:play_botwoon_stocked`).
+- A build imports skills lazily from the checkout. When another session is
+  editing, build from a frozen copy of `retro_harness/` and the package.
 - Soft max ~1000 LOC per file: merge into the owner or delete. Where
   files go: `docs/ARCHITECTURE.md`.

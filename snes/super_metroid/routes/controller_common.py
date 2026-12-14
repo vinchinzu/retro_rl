@@ -25,6 +25,7 @@ from super_metroid.ram import (
     GameplayPhase,
     SuperMetroidState,
     read_bank7e_wram,
+    read_wram_u16,
 )
 from super_metroid.routes.runtime import ControllerSession, hold
 
@@ -448,6 +449,34 @@ def wait_ordinary_room(
 _wait_ordinary_room = wait_ordinary_room
 
 
+# Samus's movement handler in normal play; a suit sequence replaces it.
+_STATE_HANDLER, _HANDLER_NORMAL = 0x0A42, 0xE695
+
+
+def wait_item_box(session: ControllerSession, *, label: str) -> int:
+    """Close a suit's message box as soon as the game allows and wait out the suit.
+
+    Both waits are forced: the box ignores buttons while the jingle plays, then
+    the suit sequence holds Samus. Tapping A finds the first accepted frame.
+    Call on the frame the item is collected; returns the frame the box closed.
+    """
+    def normal() -> bool:
+        return read_wram_u16(session.env, _STATE_HANDLER) == _HANDLER_NORMAL
+
+    for frame in range(720):
+        if not normal():
+            break
+        hold(session, 1, *(("A",) if frame % 2 == 0 else ()), reason=f"{label}_box")
+    else:
+        raise TimeoutError(f"{label}: message box never closed: {session.state}")
+    closed = session.frame
+    for _ in range(360):
+        if normal():
+            return closed
+        hold(session, 1, reason=f"{label}_suit")
+    raise TimeoutError(f"{label}: suit sequence never ended: {session.state}")
+
+
 def collect_item_mask(
     session: ControllerSession,
     item_mask: int,
@@ -668,12 +697,14 @@ def moonwalk_steer(
     return (direction, "B") if dash else (direction,)
 
 
-def space_jump_want_a(state: SuperMetroidState, jump_held: bool, *, fall_speed: int = 2) -> bool:
+def space_jump_want_a(
+    state: SuperMetroidState, jump_held: bool, *, fall_speed: int = 2, cut_vy: int = 2,
+) -> bool:
     """Compute Space Jump A-button cadence from live movement type and vy."""
     if state.movement_type == _SPIN_JUMP:
-        return state.vertical_direction == _RISING or (
-            state.vertical_direction == _FALLING and state.velocity_y >= fall_speed and not jump_held
-        )
+        if state.vertical_direction == _RISING:
+            return state.velocity_y >= cut_vy
+        return state.vertical_direction == _FALLING and state.velocity_y >= fall_speed and not jump_held
     return state.vertical_direction == 0 and not jump_held
 
 
@@ -683,6 +714,7 @@ def fly_gates(
     *,
     label: str,
     fall_speed: int = 2,
+    cut_vy: int = 2,
     timeout: int = 600,
     x_tol: int = 8,
     allowed_rooms: Sequence[int] | None = None,
@@ -716,7 +748,7 @@ def fly_gates(
                 jump_held = False
                 continue
             if state.samus_y > gate_y:
-                jump = space_jump_want_a(state, jump_held, fall_speed=fall_speed)
+                jump = space_jump_want_a(state, jump_held, fall_speed=fall_speed, cut_vy=cut_vy)
             elif state.samus_y > gate_y - 12:
                 jump = (
                     state.movement_type == _SPIN_JUMP

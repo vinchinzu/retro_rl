@@ -19,6 +19,7 @@ from super_metroid.combat.kraid import (
 )
 from super_metroid.combat.protocol import wrap_kraid_as_boss_strategy
 from super_metroid.ram import GameplayPhase, parse_state
+from super_metroid.routes.skills.beam import live_drops
 
 def _state(**overrides):
     ram = np.zeros(0x2000, dtype=np.uint8)
@@ -115,3 +116,19 @@ def test_kraid_boss_strategy_protocol_smoke() -> None:
     assert strategy.catalog.primary_weapon == "supers"
     assert strategy.catalog.max_hp == 1000
     assert strategy.entry.matches(_state())
+
+
+def test_death_drops_are_classified_by_animation_range() -> None:
+    """Pickup kinds measured on the ROM: the instruction pointer walks a range."""
+    ram = np.zeros(0x2000, dtype=np.uint8)
+
+    def put(address: int, value: int) -> None:
+        ram[address], ram[address + 1] = value & 0xFF, value >> 8
+
+    # mid-animation small energy, big energy, missiles, Supers, and a spent slot
+    for slot, ilist in enumerate((0xED95, 0xEDAB, 0xEDC1, 0xEDE5, 0xECA7)):
+        put(0x1997 + 2 * slot, 0xF337)
+        put(0x1B47 + 2 * slot, ilist)
+        put(0x1A4B + 2 * slot, 100 + slot)
+        put(0x1A93 + 2 * slot, 380)
+    assert live_drops(ram) == [(0, 100, 380), (0, 101, 380), (1, 102, 380), (2, 103, 380)]

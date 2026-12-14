@@ -13,6 +13,7 @@ from super_metroid.routes.controller_common import (
 )
 from super_metroid.routes.kpdr.brinstar.charge_return import (
     CHARGE_BEAM_MASK,
+    _descend_main_to_mass,
     play_charge_beam_collect,
     play_charge_beam_return,
 )
@@ -28,13 +29,6 @@ from super_metroid.routes.skills.knockback import escape_knockback_spin
 _LIP_Y_MAX = 1635
 _LIP_Y_MIN = 1585
 _LIP_X_MIN = 690
-
-
-def _main_shaft_to_mass(session: ControllerSession) -> SuperMetroidState:
-    """Main shaft → mass face when Charge is already held (skip Chozo)."""
-    from super_metroid.routes.kpdr.brinstar.charge_return import _descend_main_to_mass
-
-    return _descend_main_to_mass(session)
 
 
 def _climb_charge_pit_to_mass(session: ControllerSession) -> SuperMetroidState:
@@ -226,7 +220,9 @@ def _mass_to_ghz(session: ControllerSession) -> SuperMetroidState:
     )
 
 
-def play_big_pink_to_ghz(session: ControllerSession) -> SuperMetroidState:
+def play_big_pink_to_ghz(
+    session: ControllerSession, *, take_missile: bool = False,
+) -> SuperMetroidState:
     """Natural Big Pink main-shaft anchor → Charge Beam → Green Hill Zone.
 
     Route (human-aligned where pure-stable):
@@ -241,23 +237,21 @@ def play_big_pink_to_ghz(session: ControllerSession) -> SuperMetroidState:
     require_room(session, ROOM_BIG_PINK, "big_pink_to_ghz")
 
     if session.state.collected_beams & CHARGE_BEAM_MASK:
-        _main_shaft_to_mass(session)
+        _descend_main_to_mass(session, take_missile=take_missile)
         return _mass_to_ghz(session)
 
-    play_charge_beam_collect(session)
+    play_charge_beam_collect(session, take_missile=take_missile)
     play_charge_beam_return(session)
     return _mass_to_ghz(session)
 
 
-def play_dachora_entry_charge_to_ghz(session: ControllerSession) -> SuperMetroidState:
-    """Descend Big Pink from Dachora and take Charge straight to Green Hill Zone."""
-    label = "dachora_entry_to_charge"
+def _descend_from_dachora_entry(session: ControllerSession, label: str) -> None:
+    """Drop along the east wall, alternating between the gaps in the platforms."""
     require_room(session, ROOM_BIG_PINK, label)
     if session.state.selected_item:
         select_weapon(session, 0)
 
-    # Drop along the east wall, alternating between the gaps in the
-    # platforms. The floor below the east door leads west to the Charge shaft.
+    # The floor below the east door leads west to the Charge shaft.
     ledges = (
         (824, 954, 963),
         (960, 925, 933),
@@ -279,7 +273,206 @@ def play_dachora_entry_charge_to_ghz(session: ControllerSession) -> SuperMetroid
         else:
             raise TimeoutError(f"{label}: missed depth {depth} at ({state.samus_x}, {state.samus_y})")
 
-    state = play_big_pink_to_ghz(session)
+
+def play_dachora_entry_charge_to_ghz(
+    session: ControllerSession, *, take_missile: bool = False,
+) -> SuperMetroidState:
+    """Descend Big Pink from Dachora and take Charge straight to Green Hill Zone."""
+    label = "dachora_entry_to_charge"
+    _descend_from_dachora_entry(session, label)
+    state = play_big_pink_to_ghz(session, take_missile=take_missile)
     if not state.collected_beams & CHARGE_BEAM_MASK:
         raise RuntimeError(f"{label}: reached Green Hill Zone without Charge Beam")
     return state
+
+
+def play_dachora_entry_charge_fast(session: ControllerSession) -> SuperMetroidState:
+    """Fast Big Pink Charge Beam from Dachora entry to Green Hill Zone (``0x9D19 -> 0x9E52``).
+
+    Replaces the 4,039f scripted descent/collect/return with:
+    1. No-damage beam drop down the east wall to ``y=1451`` (~286f).
+    2. No-damage beam sprint west and shaft drop to the Charge entrance (~191f).
+    3. Single-bomb open of ``r105 col 43`` + roll into open ``col 46`` chute (~80f).
+    4. No-damage beam drop, mid-run Chozo shot, and Charge collect (~116f) + 399f forced box.
+    5. No-damage beam pit climb, morph-under ``col 43``, and upper-tunnel roll (~320f).
+    6. Single Super Missile shot + arm-pump sprint into Green Hill Zone (~195f settled).
+    """
+    from super_metroid.routes.controller_common import (
+        is_morph,
+        morph_pose_confirmed,
+        read_room_tile_type,
+    )
+    from super_metroid.routes.kpdr.wave.searched import wait_message
+    from super_metroid.routes.skills.beam import BeamSpec, play_beam
+
+    label = "charge_fast"
+    require_room(session, ROOM_BIG_PINK, label)
+    env = session.env
+    if session.state.selected_item:
+        hold(session, 1, "RIGHT", "B", "Y", reason=f"{label}_beam")
+
+    leg1 = BeamSpec(
+        room=ROOM_BIG_PINK,
+        guide=(
+            (551, 651), (720, 651), (863, 637), (950, 727),
+            (945, 855), (938, 939), (952, 1140), (969, 1342), (966, 1451),
+        ),
+        chords=("R+B", "R+B+l", "R+B+A", "A", "D+A", "D", "L", "R", "-", "L+B", "L+B+A"),
+        goal_x=(930, 985),
+        goal_y=(1435, 1460),
+        goal_grounded=True,
+        chunk=3,
+        width=180,
+        per_cell=16,
+        tube=80.0,
+        max_frames=420,
+        max_damage=20,
+        energy_weight=25.0,
+    )
+    play_beam(session, leg1, label=f"{label}_l1")
+
+    leg2 = BeamSpec(
+        room=ROOM_BIG_PINK,
+        guide=(
+            (955, 1451), (780, 1451), (645, 1448), (610, 1520),
+            (628, 1640), (672, 1689),
+        ),
+        chords=("L+B", "L+B+l", "L+B+r", "L+B+A", "L", "R", "R+B", "D", "D+A", "R+D", "-"),
+        goal_x=(655, 686),
+        goal_y=(1670, 1695),
+        goal_grounded=True,
+        chunk=3,
+        width=180,
+        per_cell=16,
+        tube=72.0,
+        max_frames=220,
+        no_damage=True,
+    )
+    play_beam(session, leg2, label=f"{label}_l2")
+
+    # Open the non-respawning 2-tile bomb block at r105 col 43, then roll into the open col 46 chute.
+    if not is_morph(session.state.pose):
+        morph_pose_confirmed(session, label=f"{label}_morph")
+    for _ in range(40):
+        if read_room_tile_type(env, 105, 43) != 0xF or session.state.samus_x >= 676:
+            break
+        hold(session, 1, "RIGHT", reason=f"{label}_push_bomb")
+    if read_room_tile_type(env, 105, 43) == 0xF:
+        bx = session.state.samus_x
+        hold(session, 1, "LEFT", "X", reason=f"{label}_lay_bomb")
+        for t in range(1, 75):
+            if read_room_tile_type(env, 105, 43) != 0xF:
+                break
+            if t < 44:
+                if session.state.samus_x > bx - 24:
+                    hold(session, 1, "LEFT", reason=f"{label}_backoff")
+                else:
+                    hold(session, 1, reason=f"{label}_fuse")
+            else:
+                hold(session, 1, "RIGHT", reason=f"{label}_approach")
+    for _ in range(80):
+        if session.state.samus_y >= 1702:
+            break
+        hold(session, 1, "RIGHT", reason=f"{label}_chute")
+
+    leg3 = BeamSpec(
+        room=ROOM_BIG_PINK,
+        guide=(
+            (744, 1705), (720, 1780), (685, 1900), (676, 1947),
+            (645, 1915), (616, 1917),
+        ),
+        chords=("L", "L+B", "L+B+A", "L+A", "L+B+X", "L+X", "U", "U+L", "U+L+B", "A", "-", "R"),
+        goal="beam",
+        goal_items=CHARGE_BEAM_MASK,
+        goal_x=(585, 665),
+        goal_y=(1880, 1960),
+        chunk=2,
+        width=240,
+        per_cell=20,
+        tube=96.0,
+        max_frames=180,
+        no_damage=True,
+    )
+    play_beam(session, leg3, label=f"{label}_l3")
+    wait_message(session, label=f"{label}_fanfare", held=("RIGHT", "B"))
+
+    leg4a = BeamSpec(
+        room=ROOM_BIG_PINK,
+        guide=(
+            (615, 1916), (665, 1876), (725, 1800), (741, 1712), (710, 1689),
+        ),
+        chords=("R+B", "R+B+A", "R+A", "A", "L+A", "L+B+A", "L", "R", "D+A", "D", "-"),
+        goal_x=(675, 735),
+        goal_y=(1670, 1695),
+        goal_grounded=True,
+        chunk=3,
+        width=220,
+        per_cell=18,
+        tube=80.0,
+        max_frames=180,
+        max_drop=90,
+        miss_cost=18.0,
+        footing_quota=30,
+        no_damage=True,
+    )
+    play_beam(session, leg4a, label=f"{label}_l4a")
+
+    # Roll morphed under r103-104 col 43 to the left side of the shaft (x <= 678).
+    if session.state.samus_x > 680:
+        if not is_morph(session.state.pose):
+            morph_pose_confirmed(session, label=f"{label}_under_morph")
+        for _ in range(60):
+            if session.state.samus_x <= 678:
+                break
+            hold(session, 1, "LEFT", reason=f"{label}_under")
+
+    leg4b = BeamSpec(
+        room=ROOM_BIG_PINK,
+        guide=(
+            (676, 1689), (682, 1640), (688, 1611), (725, 1607), (785, 1618), (842, 1675),
+        ),
+        chords=("L", "A", "R+A", "R+B+A", "R+B", "R", "R+D", "D", "D+A", "U", "U+R", "U+R+B", "-"),
+        goal_x=(835, 895),
+        goal_y=(1665, 1685),
+        goal_grounded=True,
+        chunk=3,
+        width=200,
+        per_cell=16,
+        tube=72.0,
+        max_frames=180,
+        max_drop=80,
+        miss_cost=15.0,
+        footing_quota=25,
+        no_damage=True,
+    )
+    play_beam(session, leg4b, label=f"{label}_l4b")
+
+    # Stand cleanly, select Super Missile, fire 1 Super at the green hatch, arm-pump sprint into GHZ.
+    for _ in range(25):
+        if not is_morph(session.state.pose) and session.state.samus_y <= 1676:
+            break
+        hold(session, 1, "UP", "RIGHT", "B", reason=f"{label}_stand")
+    supers_before = int(session.state.super_missiles)
+    select_weapon(session, 2)
+    fired = False
+    for fr in range(180):
+        st = session.state
+        if st.room_id == ROOM_GHZ or st.game_state != 8 or st.door_transition:
+            state = wait_ordinary_room(session, ROOM_GHZ, settle_frames=240, label=label)
+            if not (state.collected_beams & CHARGE_BEAM_MASK):
+                raise RuntimeError(f"{label}: reached Green Hill Zone without Charge Beam")
+            return state
+        if not fired and st.super_missiles == supers_before:
+            # Fire exactly 1 Super Missile while running right.
+            hold(session, 1, "RIGHT", "B", "X", reason=f"{label}_super")
+            if session.state.super_missiles < supers_before:
+                fired = True
+            continue
+        pump = (fr % 3 == 1)
+        hold(session, 1, "RIGHT", "B", *(("L",) if pump else ()), reason=f"{label}_ghz_sprint")
+    raise TimeoutError(f"{label}: green GHZ door did not open at ({session.state.samus_x},{session.state.samus_y})")
+
+
+def play_dachora_entry_missile_charge_to_ghz(session: ControllerSession) -> SuperMetroidState:
+    """Collect the lower Missile pack and Charge Beam on the way to Green Hill Zone."""
+    return play_dachora_entry_charge_to_ghz(session, take_missile=True)

@@ -86,8 +86,13 @@ def require_phantoon_left(
         )
 
 
-def play_phantoon_loot_exit(session: ControllerSession) -> SuperMetroidState:
-    """Grab remaining drops in ``0xCD13``, jump-left into WS Basement."""
+def play_phantoon_loot_exit(
+    session: ControllerSession, *, collect: bool = True
+) -> SuperMetroidState:
+    """Grab remaining drops in ``0xCD13``, jump-left into WS Basement.
+
+    ``collect=False`` goes straight to the door (the drops are already swept).
+    """
     label = "phantoon_loot_exit"
     if (
         int(session.state.room_id) == ROOM_WS_BASEMENT
@@ -103,7 +108,8 @@ def play_phantoon_loot_exit(session: ControllerSession) -> SuperMetroidState:
             unmorph(session)
         except Exception:
             pass
-    _collect_loot(session, label)
+    if collect:
+        _collect_loot(session, label)
     _jump_left_door(session, label)
     return wait_ordinary_room(
         session, ROOM_WS_BASEMENT, settle_frames=_SETTLE, label=label

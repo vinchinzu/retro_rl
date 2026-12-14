@@ -20,6 +20,7 @@ from super_metroid.routes.controller_common import (
 )
 from super_metroid.routes.kpdr.rooms import ROOM_BELOW_SPAZER, ROOM_WEST_TUNNEL
 from super_metroid.routes.runtime import ControllerSession
+from super_metroid.routes.skills.beam import BeamSpec, play_beam
 from super_metroid.routes.skills.door_exit import (
     HorizontalDoorExitConfig,
     dash_exit_horizontal,
@@ -147,9 +148,62 @@ def play_below_spazer_pits_to_west(session: ControllerSession) -> SuperMetroidSt
     )
 
 
+_BELOW_SPAZER_EAST_GUIDE = (
+    (39, 395),
+    (150, 395),
+    (270, 395),
+    (376, 415),
+    (465, 395),
+)
+_BELOW_SPAZER_EAST_CHORDS = (
+    "R+B", "R+B+A", "R+A", "R", "L+B", "A", "R+X", "R+B+X", "-",
+)
+
+
+def play_below_spazer_east_search(session: ControllerSession) -> SuperMetroidState:
+    """Cross Below Spazer east to West Maridia Tube Tunnel via beam search (r162)."""
+    label = "below_spazer_east_search"
+    require_room(session, ROOM_BELOW_SPAZER, label)
+    unmorph(session)
+    if int(session.state.selected_item) != 0:
+        select_weapon(session, 0)
+    play_beam(
+        session,
+        BeamSpec(
+            room=ROOM_BELOW_SPAZER,
+            guide=_BELOW_SPAZER_EAST_GUIDE,
+            chords=_BELOW_SPAZER_EAST_CHORDS,
+            goal="region",
+            goal_x=(435, 480),
+            goal_y=(370, 410),
+            goal_grounded=True,
+            chunk=4,
+            width=100,
+            per_cell=16,
+            tube=64.0,
+            max_frames=350,
+        ),
+        label=label,
+    )
+    for frame in range(180):
+        if int(session.state.room_id) == ROOM_WEST_TUNNEL:
+            break
+        phase = frame % 16
+        if phase < 4:
+            hold(session, 1, "RIGHT", "X", reason=f"{label}_door_shot")
+        elif phase < 12:
+            hold(session, 1, "RIGHT", "B", reason=f"{label}_door_push")
+        else:
+            hold(session, 1, "RIGHT", "B", "A", reason=f"{label}_door_spin")
+    else:
+        raise TimeoutError(f"{label}: West Tunnel door missed: {session.state}")
+    return wait_ordinary_room(session, ROOM_WEST_TUNNEL, settle_frames=280, label=label)
+
+
 __all__ = [
     "SKIP_SPAZER_HOPS",
     "PitHop",
+    "play_below_spazer_east_search",
     "play_below_spazer_floor_to_west",
     "play_below_spazer_pits_to_west",
 ]

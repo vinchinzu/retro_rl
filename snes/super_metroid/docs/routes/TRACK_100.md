@@ -1,5 +1,7 @@
 # 100% Run Board — Super Metroid
 
+For Sniq's TASVideos item-percentage category and its playable route profile, see [Sniq 100%](ROUTE_SNIQ_100.md).
+
 **Status:** scaffold (P3 docs, parallel track)  
 **Created:** 2026-08-03 via `SM-100-TRACK`  
 **Seeded by:** Early Spazer epic (this board)

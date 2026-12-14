@@ -9,7 +9,7 @@ place Samus, or write boss, event, item, or progression RAM.
 from __future__ import annotations
 
 import math
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from types import SimpleNamespace
 
 from retro_harness.actions import snes_action
@@ -22,6 +22,7 @@ from super_metroid.combat.primitives import ensure_weapon, range_kite_action
 from super_metroid.plm import snapshot_plms
 from super_metroid.ram import SuperMetroidState, read_bank7e_wram
 from super_metroid.routes.runtime import ControllerSession, hold
+from super_metroid.routes.skills.race import race
 from super_metroid.routes.skills.shinespark import SPARK_POSES
 from super_metroid.routes.skills.shinespark_plans import short_charge_plan
 
@@ -402,6 +403,12 @@ class DraygonCleanConfig:
     swoop_target_y: int = 345
     intro_spark_frame: int = 1365
     max_fight_frames: int = 8500
+    # Per spark, in launch order: (target_y offset, frames to hold an open window
+    # before launching). The room skill races these from the live entry; unlisted
+    # sparks use (0, 0).
+    spark_plan: tuple[tuple[int, int], ...] = ()
+    keep_supers: int = 0  # Supers the intro may not spend on turrets (a later gate needs one)
+    min_exit_supers: int = 0  # a raced plan must leave this many, picked up from goop drops or kept
 
 
 @dataclass(frozen=True)
@@ -699,14 +706,14 @@ def _charge_beam_fallback_step(session: ControllerSession, tick: int, *, hold_ki
     hold(session, 1, *btns, reason="draygon_charge_hold")
 
 
-def _clear_intro_turrets(session: ControllerSession, *, break_br: bool, min_missiles_keep: int) -> None:
+def _clear_intro_turrets(session: ControllerSession, *, break_br: bool, min_missiles_keep: int, keep_supers: int = 0) -> None:
     env, use_super_br = session.env, False
-    if session.state.super_missiles > 0:
+    if session.state.super_missiles > keep_supers:
         _select_item(session, WEAPON_SUPERS)
         while session.state.samus_x > 395: hold(session, 1, "LEFT", reason="draygon_intro_tr")
         while session.state.samus_y < 246: hold(session, 1, "RIGHT", reason="draygon_intro_tr")
         hold(session, 1, "RIGHT", "X", reason="draygon_intro_tr")
-        if session.state.super_missiles > 0:
+        if session.state.super_missiles > keep_supers:
             use_super_br = True
             while session.state.samus_y < 342: hold(session, 1, "RIGHT", reason="draygon_intro_br_super")
             hold(session, 1, "RIGHT", "X", reason="draygon_intro_br_super")
@@ -720,7 +727,7 @@ def _clear_intro_turrets(session: ControllerSession, *, break_br: bool, min_miss
     _select_item(session, 1)
     if use_br_m:
         for _ in range(10):
-            if not turrets_intact(env.get_ram())["BR"] or session.state.missiles == 0 or _u16(env.get_ram(), 0x0FA4) > 976: break
+            if not turrets_intact(env.get_ram())["BR"] or session.state.missiles <= min_missiles_keep or _u16(env.get_ram(), 0x0FA4) > 976: break
             for _ in range(90):
                 ram = env.get_ram()
                 if not any(_u16(ram, 0x1997 + 2 * i) == DRAYGON_TURRET_SHOT_ID and _u16(ram, 0x1A4B + 2 * i) > 345 and 290 <= _u16(ram, 0x1A93 + 2 * i) <= 455 for i in range(18)): break
@@ -736,7 +743,7 @@ def _clear_intro_turrets(session: ControllerSession, *, break_br: bool, min_miss
                 hold(session, 1, *btns_l, reason="draygon_intro_br")
                 if session.state.vertical_direction == 0 and k > 4: break
             for _ in range(16): hold(session, 1, *(("LEFT", "B") if session.state.samus_x > 340 else ()), reason="draygon_intro_br")
-    missile_floor, bl_deadline = (0, 1266) if break_br else (min_missiles_keep, 980)
+    missile_floor, bl_deadline = (min_missiles_keep, 1266) if break_br else (min_missiles_keep, 980)
     for _ in range(10):
         if not turrets_intact(env.get_ram())["BL"] or session.state.missiles <= missile_floor or _u16(env.get_ram(), 0x0FA4) > bl_deadline: break
         for _ in range(90):
@@ -838,7 +845,8 @@ def play_draygon_clean_fight_and_exit(
     if session.state.room_id != ROOM_DRAYGON:
         raise RuntimeError(f"draygon_clean expected room 0x{ROOM_DRAYGON:04X}, got 0x{session.state.room_id:04X}")
     env, start_frame, min_health = session.env, session.frame, session.state.health
-    _clear_intro_turrets(session, break_br=config.break_br_turret, min_missiles_keep=config.min_exit_missiles)
+    _clear_intro_turrets(session, break_br=config.break_br_turret, min_missiles_keep=config.min_exit_missiles,
+                         keep_supers=config.keep_supers)
     while session.state.samus_x < 400 and _u16(env.get_ram(), 0x0FA4) < 1470:
         if _turret_shot_near(env.get_ram(), session.state.samus_x, session.state.samus_y, dist=60) and session.state.vertical_direction == 0:
             hold(session, 12, "RIGHT", "B", "A", reason="draygon_intro_right_hop")
@@ -898,13 +906,19 @@ def play_draygon_clean_fight_and_exit(
             if not (95 <= dy <= 345 and abs(dx - sx) >= 100 and _count_goop_projs(ram) == 0):
                 hold(session, 1, reason="draygon_asc_wait")
                 continue
+        if 0 < _u16(env.get_ram(), 0x0A68) <= 32:
+            # Too little stored time to spark (the armed loop would return without
+            # stepping, forever): let it run out, then charge again.
+            hold(session, 1, reason="draygon_spark_expire")
+            continue
         if _u16(env.get_ram(), 0x0A68) == 0:
             if _count_goop_projs(env.get_ram()) > 0:
                 _pop_goop_step(session, tick, collect_drops=True)
                 continue
             if not _do_short_charge(session, choose_short_charge_direction(phase, sx)):
                 continue
-        goop_tick = 0
+        goop_tick, open_frames = 0, 0
+        y_off, delay = config.spark_plan[len(spark_damages)] if len(spark_damages) < len(config.spark_plan) else (0, 0)
         for _ in range(165):
             min_health = min(min_health, session.state.health)
             ram = env.get_ram()
@@ -938,8 +952,12 @@ def play_draygon_clean_fight_and_exit(
                     continue
                 near_goop = _goop_near(ram, sx + (20 if phase == "goop_r" else -20), 395, 70, 80)
             window = select_shinespark_window(phase, sx, dx, dy, timer, goop_phase, near_goop, swoop_target_y=config.swoop_target_y)
+            if window is not None and open_frames < delay:
+                open_frames += 1
+                hold(session, 1, reason="draygon_spark_hold")
+                continue
             if window is not None:
-                spark_damages.append(_launch_horizontal_spark(session, window[0], window[1]))
+                spark_damages.append(_launch_horizontal_spark(session, window[0], window[1] + y_off))
                 min_health = min(min_health, session.state.health)
                 break
             if phase in ("swoop_lr_desc", "swoop_rl_desc") and dy >= 300 and abs(dx - sx) < 135:
@@ -998,3 +1016,39 @@ def play_draygon_clean_fight_and_exit(
         else:
             hold(session, 1, "LEFT", "X" if k % 6 == 0 else "B", reason="draygon_exit_door")
     raise TimeoutError(f"draygon_clean failed to settle in 0xD9AA: {session.state}")
+
+
+# Spark plans raced per spark, in order: (aim offsets, window holds). The first
+# spark sets Draygon's whole later cycle, so it gets the wide grid.
+_PLAN_GRIDS = (
+    (tuple(range(-16, 17, 4)), tuple(range(0, 32, 2))),
+    (tuple(range(-12, 13, 4)), (0, 2, 4, 7, 11, 16)),
+    (tuple(range(-12, 13, 4)), (0, 2, 4, 7, 11, 16)),
+)
+
+
+def _plan_trial(session: ControllerSession, config: DraygonCleanConfig) -> None:
+    """Race trial: the whole fight and exit; leaving short of row 215's needs is a miss."""
+    res = play_draygon_clean_fight_and_exit(session, config=config)
+    if res.final_health < 45 or res.missiles < config.min_exit_missiles or res.supers < max(config.keep_supers, config.min_exit_supers):
+        raise RuntimeError(f"draygon plan left E={res.final_health} M={res.missiles} S={res.supers}")
+
+
+def race_draygon_plan(session: ControllerSession, base: DraygonCleanConfig) -> DraygonCleanConfig:
+    """Race spark plans from the live entry, one spark at a time, and return the fastest.
+
+    Holding an open window or aiming a few pixels off changes how long Draygon
+    stays in the spark and which phase its RNG picks next, so the first spark
+    alone can decide between three sparks and four. Nothing writes RAM.
+    """
+    best, best_frames = base, None
+    for k, (ys, ds) in enumerate(_PLAN_GRIDS):
+        jobs = [replace(best, spark_plan=best.spark_plan + ((y, d),)) for y in ys for d in ds]
+        cfg, frames, cleared = race(session, _plan_trial, jobs, label=f"draygon_spark{k + 1}")
+        if best_frames is not None and frames >= best_frames:
+            break
+        best, best_frames = cfg, frames
+        y, d = cfg.spark_plan[-1]
+        print(f"[draygon_clean] spark {k + 1}: {cleared}/{len(jobs)} plans clear; "
+              f"holds the window {d}f, aims {y:+d}px (raced: fewer frames to the Space Jump Room) -> {frames}f")
+    return best

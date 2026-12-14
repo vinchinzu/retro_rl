@@ -23,7 +23,7 @@ Glossary: [`CONTEXT.md`](../CONTEXT.md). Working board: [plan.md](plan.md).
 | Shared ROM SHA-256 | `12b77c4bc9c1832cee8881244659065ee1d84c70c3d29e6eaf92e6798cc2ca72` |
 | Milestone board | [routes/MILESTONES.md](routes/MILESTONES.md) |
 | Ready work | [Speed optimization toward the 198,000-frame budget and tape-to-policy conversion](plan.md#start-here-next-session) |
-| Clean track | **Grapple Skip v5** through the final credits screen in **379,723 frames** from power-on and **`1:38:33.70`** from Ceres control to ship. Guarded replay and the independent vanilla ROM audit both passed. [Clean track](#clean-track) |
+| Clean track | **V9** through the final credits screen in **291,153 frames** from power-on and **`1:14:46.57`** from Ceres control to Ship (fastest full run). **V10 mainline** (no Spazer, `beams=0x100B`, 1 override left) now also finishes from power-on through credits in **298,117 frames** / **`1:16:42.63`** Ceres→Ship (audit PASS 2026-11-28, snapshot `de0099bdec21…`, WRAM credits verified, 0 deaths, MP4 beside tape). [Clean track](#clean-track) |
 
 ## Current verified tip: Phantoon (K6)
 
@@ -103,6 +103,162 @@ is folded into the Speed dual at **130,388f**.
 
 The default Clean replay and benchmark use Grapple Skip. The program gate
 above tracks the assisted route separately.
+
+**V11 credits, searched Plasma Room exit**
+(`speed_benchmarks/v11_wip/v11_tas_f_clean`, 2026-11-30) is the fastest
+verified full run: **1:05:46.22** Ceres control → Ship (236,773f), **258,731
+frames** power-on → final credits screen, 4,862f faster than the Metroid-rooms
+run below. Rows 1–223 are `v11_tas_e_clean`'s (rows 150–154 and 200 searched);
+rows 224–339 ran live, with row 224 now a searched six-pirate clear (871f).
+Power-on proof, `chain --replay --require-credits` and independent audit
+(`v11_tas_f_audit.log`) **RESULT PASS**, snapshot `bf7eba220c4d…`, credits
+verified in WRAM, 0 state loads, 0 RAM writes, 0 deaths, vanilla ROM; the
+committed audit script passed with the same snapshot. Coverage:
+94.0% skill/controller, 4.8% searched, 1.2% human verbatim, 0% retimed human.
+No video watched or rendered. [V11 handoff](tasks/v11-handoff.md).
+
+**V11 credits, searched Metroid rooms**
+(`speed_benchmarks/v11_wip/v11_tas_a_clean`, 2026-11-30), the previous best:
+**1:07:07.25** Ceres control → Ship (241,635f), **263,594
+frames** power-on → final credits screen, 4,431f faster than the Tourian run
+below. Rows 1–315 are that run's; rows 316–339 ran live, with the four Metroid
+rooms searched (6,018f to 2,242f) and the run to the gunship searched. Power-on
+proof, `chain --replay --require-credits` and independent audit
+(`v11_tas_a_audit.log`) **RESULT PASS**, snapshot `c6233753d7a8…`, credits
+verified in WRAM, 0 state loads, 0 RAM writes, 0 deaths, vanilla ROM. Coverage:
+91.1% skill/controller, 6.7% searched, 2.2% human verbatim, 0% retimed human.
+No video watched or rendered. [V11 handoff](tasks/v11-handoff.md).
+
+**V11 credits, Tourian without tapes**
+(`speed_benchmarks/v11_wip/v11_tourian_g_clean`, 2026-11-30), the previous
+best: **1:08:21.10** Ceres control → Ship (246,066f), **268,025
+frames** power-on → final credits screen, 2,235f faster to the Ship than the
+row-209-prefix run below and 1,433f faster than the 2026-11-29 best. Rows 1–316
+are that run's; rows 320–338 ran live from `v11_mainline.json`, with rows 320–327
+now searched (7,272f to 5,566f). Guarded replay proof and independent audit
+(`v11_tourian_g_audit.log`) **RESULT PASS**, snapshot `f32655faf7d7…`, credits
+verified in WRAM, 0 state loads, 0 RAM writes, 0 deaths, vanilla ROM. Coverage:
+91.3% skill/controller, 6.5% searched, 2.2% human verbatim, 0% retimed human.
+No video watched or rendered. [V11 handoff](tasks/v11-handoff.md).
+
+**V11 credits** (`speed_benchmarks/v11_wip/v11_credits_clean`, 2026-11-29), the
+earlier best: **1:08:44.98** Ceres control → Ship
+(247,499f), **269,458 frames** power-on → final credits screen, 21,695f (6:01.6)
+faster than V9 and 28,659f (7:57.6) faster than V10. Built from
+`policies/route_profiles/v11_mainline.json`; rows 1–209 are the audited
+`v11_r209_etank_clean` prefix, rows 210 on ran live from it. Guarded replay
+proof and independent zero-harness audit (`v11_credits_audit.log`): **RESULT
+PASS**, snapshot `803e3f8d1136…` matches the build report, final credits
+verified in WRAM, 0 state loads, 0 RAM writes, 0 deaths, vanilla ROM.
+Benchmark coverage: 89.4% skill/controller, 8.3% searched, 2.2% human verbatim,
+0% retimed human. No video rendered yet. Draygon is 3,695f (raced spark plan),
+Ridley 5,123f. [V11 handoff](tasks/v11-handoff.md).
+
+**V11 credits from the row-209 prefix**
+(`speed_benchmarks/v11_wip/v11_credits_f_clean`, 2026-11-29): what
+`v11_mainline.json` built before the Tourian rows changed, with
+fixes so the later rooms finish from any entry (Draygon keeps a Super, Metroid
+rooms keep 9 Supers, Mother Brain's phase 2 dodges by lookahead, searched rows
+212–216). **270,261 frames** power-on → credits, 803f behind the run above
+(its Ridley was 836f luckier). Proof and independent audit PASS, snapshot
+`1cf7d6de3624…`, credits verified in WRAM, 0 loads, 0 RAM writes, 0 deaths.
+
+**V9 credits** (`speed_benchmarks/v9_ridley_to_credits_sol/v9_ridley_credits_clean`),
+the best before V11: **1:14:46.57** Ceres control → Ship,
+**1:20:52.55** power-on → final credits screen (291,153f). The zero-harness
+audit was re-run from power-on on 2026-11-27 with `--video`: RESULT PASS,
+snapshot `18c4f5249583…` matches the build report, final credits verified in
+WRAM, 0 deaths. That run also wrote the watchable MP4 beside the tape.
+
+**V10 mainline credits** (`speed_benchmarks/v10_mainline/v10_mainline_credits_clean`):
+fresh power-on build (`--no-checkpoint-seed`) of `policies/route_profiles/v10_mainline.json`
+finishes through the final `SEE YOU NEXT MISSION` credits screen in **298,117 frames**
+(**1:22:48.62** power-on → credits; **`1:16:42.63`** / 276,158f Ceres control → Ship,
+`+6,964f` / `+1:56.07` behind V9, dominated by Draygon `-8,322f` and Ridley `-2,135f`).
+Guarded replay proof: `stopped=None`, 221 rooms cleared, `endpoint_matches=True`,
+`all_leaves_match=True`, `credits_complete=True`, 0 state loads, 0 RAM writes, 0 deaths
+on the vanilla ROM. Independent zero-harness audit (`audit_master_tape.py --video`,
+2026-11-28): **RESULT PASS**, snapshot `de0099bdec21…` matches the build report, final
+credits verified in WRAM, 0 deaths, ends at `0x91F8` with 293/499 energy, items `0x332D`,
+beams `0x100B` (no Spazer). Watchable MP4 written beside the tape
+(`v10_mainline_credits_clean.mp4`). 174 rules applied, **86.2%** of gameplay frames
+(`245,440 / 284,700f`) from live room controllers, and only **1** override remains in the
+profile (`waver_climb_r134`; Ridley `r271` and Mother Brain `r331` are live lookahead
+skills, and the 6 Tourian static overrides were removed).
+
+Earlier V10 checkpoint: **V10 mainline r116** (`speed_benchmarks/v10_mainline/v10_mainline_r116_clean`):
+power-on to the Ice Beam Snake Room after Ice Beam in **96,949 frames**, 912f
+(15.2s) ahead of V9 at the same row and 3,327f ahead of the earlier V10 r116
+tape. Independent audit: PASS, snapshot `9b15b30a4aec…`.
+
+The V10 mainline (`policies/route_profiles/v10_mainline.json`) is the active
+route; its next speed targets are in [plan.md](plan.md#start-here-next-session).
+
+**V11 candidate through Red Brinstar Elevator** (`speed_benchmarks/v11_wip/v11_r132_caterpillar_climb_clean`,
+2026-11-28). Extends `v11_r130_moonfall_clean` (100,888f through Alpha Power
+Bombs) by two rooms: Alpha PB return drops from 455f (V10) / 427f (prior V11
+probe) to **370f**, and Caterpillar climb to the Red Brinstar Elevator drops
+from 1,870f (V10) to **1,045f** (431f two-leg wall-kick climb with zero wasted
+jumps + 3f elevator board + 611f ride/settle), saving **910f (15.17s)** across
+the two rooms. Power-on to settled `0x962A` `(128, 294)` takes **102,303 frames**
+(11,427f / 190.45s ahead of V10), preserving 375/399 energy, two Supers and
+five Power Bombs with zero damage and zero invulnerability rises on rows 131–132.
+Guarded replay and the independent vanilla ROM audit passed with matching
+snapshot `9697b3c5012f…`, zero state loads, RAM writes and deaths. V10's row 133
+replays cleanly from this leave to `0x948C` `(378, 697)`.
+[V11 handoff](tasks/v11-handoff.md).
+
+**V11 candidate through the Wrecked Ship approach**
+(`speed_benchmarks/v11_wip/v11_r139_ocean_spark_clean`, 2026-11-29). From the
+row-132 tape, a searched Elevator Room exit (546f to **391f**) and one
+shinespark from the Kihunter corridor to the Wrecked Ship (rows 134–136,
+3,795f to **1,662f**) reach the settled Phantoon's Room `0xCD13` in
+**106,982 frames** from power-on, **2,288f (38.1s)** faster than V10's
+executors on the same rows, with 203/399 energy, one Missile, no Supers, two
+Power Bombs and no hits (the spark spends 177 energy). Guarded replay and the
+independent vanilla ROM audit passed with matching snapshot `351356c88847…`,
+zero state loads, RAM writes and deaths. Row 140 (Phantoon) did not join from
+that tape: the fight was won but its exit rule asks for five Missiles and the
+probe left with two. [V11 handoff](tasks/v11-handoff.md).
+
+**V11 candidate through the Attic**
+(`speed_benchmarks/v11_wip/v11_r143_gravity_wip_clean`, 2026-11-29). Phantoon
+now joins: a searched drop sweep leaves with six Missiles and five Power Bombs.
+The powered Basement (1,641f to **595f**), Main Shaft (2,194f to **1,462f**) and
+Attic (2,096f to **1,873f**) follow. The tape reaches settled West Ocean in
+**115,955 frames** from power-on, 249.0s ahead of V10 at row 143, with 196/399
+energy, seven Missiles, no Supers and five Power Bombs. The guarded replay and
+the independent vanilla ROM audit passed with matching snapshot
+`5e7ffcf01077…`, zero state loads, RAM writes and deaths. Rows 141–143 replay
+buttons the searches produced from this tape; a build that searches them again
+from `v11_mainline.json` has not been run. [V11 handoff](tasks/v11-handoff.md).
+
+**V11 candidate through the Gravity Suit and the Red Tower return**
+(`speed_benchmarks/v11_wip/v11_r160_suit_clean`, 2026-11-29). Rows 109–149 run
+live from `v11_mainline.json` on the new Wave Beam rows, including new searched
+legs for West Ocean, Pancakes and Wavers, Homing Geemer, Bowling Alley, the
+Gravity Suit and its exit (rows 144–149). The settled return to `0xA3DD`
+`(39, 139)` takes **127,312 frames** from power-on, **18,648f (310.8s) ahead of
+V10** at row 160, with 385/399 energy, 16 Missiles, five Supers, five Power
+Bombs and items `0x3125`. The guarded replay and the independent vanilla ROM
+audit passed with matching snapshot `1995e0074b57…`, zero state loads, RAM writes
+and deaths.
+
+**V11 candidate to Draygon's door with the Botwoon Energy Tank**
+(`speed_benchmarks/v11_wip/v11_r209_etank_clean`, 2026-11-29). Settled
+Draygon's Room in 141,570 frames from power-on with 335/499 energy, eight
+Missiles, one Super and four Power Bombs; +553f on the tape below. Power-on
+replay and independent vanilla ROM audit match snapshot `f53bbde1a336…`, zero
+state loads, RAM writes or deaths. Draygon not yet tried.
+[V11 handoff](tasks/v11-handoff.md).
+
+**V11 candidate to Draygon's door**
+(`speed_benchmarks/v11_wip/v11_r209_maridia_clean`, 2026-11-29). Settled
+`0xDA60` `(472, 139)` in **141,017 frames**, 18,061f (301.0s) ahead of V10 at
+row 209, with 111/399 energy. The guarded power-on replay passed (snapshot
+`947720928fc8…`, zero state loads, RAM writes and deaths); the independent audit
+has **not** been run past row 160. Row 210 (Draygon) kills Samus from this leave.
+[V11 handoff](tasks/v11-handoff.md).
 
 The V7 Early Supers candidate crosses all three shutters with a mockball
 from the natural V6 opening. It collects Early Supers, Bridge Missile,

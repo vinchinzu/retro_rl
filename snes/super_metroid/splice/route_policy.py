@@ -22,6 +22,7 @@ from pathlib import Path
 from typing import Any, Callable, Mapping, Sequence
 
 from super_metroid.paths import GAME_DIR, SCRATCH_STATE_DIR, SHARED_ROM, VANILLA_ROM_SHA1
+from super_metroid.routes.leg_plan import LegPlan, check_leg_leave
 from super_metroid.splice.benchmark import FPS_CONVENTION, checkpoint_dir_for, format_rta, save_checkpoint
 
 PROFILES_DIR = GAME_DIR / "policies" / "route_profiles"
@@ -55,6 +56,12 @@ SKILL_REGISTRY: dict[str, SkillEntry] = {
         func="play_ceres_elevator_to_landing",
         description="Ceres right-wall kick, ledge hops and Landing Site handoff",
     ),
+    "brinstar.construction_return_beam": SkillEntry(
+        skill_id="brinstar.construction_return_beam",
+        module="super_metroid.routes.kpdr.early_spine",
+        func="play_construction_return_beam",
+        description="Construction Zone (0x9F11 -> 0x9E9F) beam legs back from the First Missile door",
+    ),
     "crateria.landing_to_parlor_fast": SkillEntry(
         skill_id="crateria.landing_to_parlor_fast",
         module="super_metroid.routes.kpdr.early_spine",
@@ -72,6 +79,18 @@ SKILL_REGISTRY: dict[str, SkillEntry] = {
         module="super_metroid.routes.kpdr.crateria.alcatraz_escape",
         func="play_parlor_walljump_to_terminator",
         description="Post-Bombs Parlor (0x92FD -> 0x990D): wall-jump the Alcatraz chute, bomb the corridor wall",
+    ),
+    "crateria.parlor_alcatraz_beam": SkillEntry(
+        skill_id="crateria.parlor_alcatraz_beam",
+        module="super_metroid.routes.kpdr.crateria.alcatraz_escape",
+        func="play_parlor_alcatraz_beam",
+        description="Beam legs up the post-Bombs chute, through the bomb wall to Terminator",
+    ),
+    "crateria.parlor_climb_to_flyway": SkillEntry(
+        skill_id="crateria.parlor_climb_to_flyway",
+        module="super_metroid.routes.kpdr.crateria.parlor_descent",
+        func="play_parlor_climb_to_flyway",
+        description="Beam legs from the Climb hatch over the Parlor into Flyway",
     ),
     "crateria.bombs_pickup": SkillEntry(
         skill_id="crateria.bombs_pickup",
@@ -109,11 +128,31 @@ SKILL_REGISTRY: dict[str, SkillEntry] = {
         func="play_dachora_to_big_pink",
         description="Dachora Room (0x9CB3 -> 0x9D19) reactive sprint, bomb wall, and Big Pink exit",
     ),
+    "brinstar.dachora_to_big_pink_fast": SkillEntry(
+        skill_id="brinstar.dachora_to_big_pink_fast",
+        module="super_metroid.routes.kpdr.brinstar.early_brinstar",
+        func="play_dachora_to_big_pink_fast",
+        description="Dachora Room (0x9CB3 -> 0x9D19): beam sprint, rhythmic bomb wall, beam door leg",
+        restore_free=False,
+    ),
+    "brinstar.charge_fast": SkillEntry(
+        skill_id="brinstar.charge_fast",
+        module="super_metroid.routes.kpdr.brinstar.pink_to_ghz",
+        func="play_dachora_entry_charge_fast",
+        description="Big Pink from Dachora: fast beam descent, single-bomb Charge chute, beam climb & Super exit to GHZ",
+        restore_free=False,
+    ),
     "brinstar.post_charge_to_warehouse": SkillEntry(
         skill_id="brinstar.post_charge_to_warehouse",
         module="super_metroid.routes.kpdr.brinstar.early_brinstar",
         func="play_post_charge_to_warehouse",
         description="GHZ -> Noob Bridge -> Red Tower -> Skree Boost -> Spazer -> Warehouse Entrance (0x9E52 -> 0xA6A1, skips Sloaters when healthy)",
+    ),
+    "brinstar.post_charge_to_warehouse_searched_pits": SkillEntry(
+        skill_id="brinstar.post_charge_to_warehouse_searched_pits",
+        module="super_metroid.routes.kpdr.brinstar.early_brinstar",
+        func="play_post_charge_to_warehouse_searched_pits",
+        description="No-Spazer Charge to Warehouse with a beam leg over the Below Spazer pits",
     ),
     "brinstar.post_charge_to_warehouse_no_spazer": SkillEntry(
         skill_id="brinstar.post_charge_to_warehouse_no_spazer",
@@ -163,17 +202,47 @@ SKILL_REGISTRY: dict[str, SkillEntry] = {
         func="play_eye_to_kraid_reactive",
         description="State-driven Kraid Eye Door Room crossing and PLM-gated 1-Super eye open (no Hi-Jump/Spazer)",
     ),
+    "kraid.eye_door_searched": SkillEntry(
+        skill_id="kraid.eye_door_searched",
+        module="super_metroid.routes.kpdr.kraid.to_kraid",
+        func="play_eye_to_kraid_searched",
+        description="Beam-searched Eye Door crossing from any entry frame, one-Super eye open (no entry delay)",
+    ),
     "kraid.quick_kill_no_hijump": SkillEntry(
         skill_id="kraid.quick_kill_no_hijump",
         module="super_metroid.combat.kraid",
         func="play_kraid_quick_kill_no_hijump",
         description="Restore-free Charge (with or without Spazer) + 3 Supers + 1 Missile Phase-1 Kraid quick kill and Varia exit",
     ),
+    "kraid.adaptive_kill": SkillEntry(
+        skill_id="kraid.adaptive_kill",
+        module="super_metroid.combat.kraid",
+        func="play_kraid_adaptive_kill",
+        description="Searched Phase-1 Kraid kill from any entry frame, death-drop sweep, Varia exit (no entry delay)",
+    ),
     "kraid.varia_collect": SkillEntry(
         skill_id="kraid.varia_collect",
         module="super_metroid.combat.kraid",
         func="play_varia_collect_state",
         description="Varia Suit pickup in 0xA6E2",
+    ),
+    "kraid.varia_collect_prompt": SkillEntry(
+        skill_id="kraid.varia_collect_prompt",
+        module="super_metroid.routes.kpdr.kraid.varia_return",
+        func="play_varia_collect_prompt",
+        description="Varia pickup that closes the message box on the first accepted frame",
+    ),
+    "kraid.varia_to_kraid_searched": SkillEntry(
+        skill_id="kraid.varia_to_kraid_searched",
+        module="super_metroid.routes.kpdr.kraid.varia_return",
+        func="play_varia_to_kraid_searched",
+        description="Beam-searched Varia Suit Room exit (door shot on approach, no staging)",
+    ),
+    "kraid.kraid_to_eye_searched": SkillEntry(
+        skill_id="kraid.kraid_to_eye_searched",
+        module="super_metroid.routes.kpdr.kraid.varia_return",
+        func="play_kraid_to_eye_searched",
+        description="Beam-searched return across dead Kraid's room to the Eye Door Room",
     ),
     "kraid.kraid_to_eye_return": SkillEntry(
         skill_id="kraid.kraid_to_eye_return",
@@ -186,6 +255,30 @@ SKILL_REGISTRY: dict[str, SkillEntry] = {
         module="super_metroid.routes.kpdr.kraid.from_kraid",
         func="play_eye_to_baby_return",
         description="Eye Door Room -> Baby Kraid Room return (0xA56B -> 0xA521)",
+    ),
+    "kraid.eye_to_baby_tas": SkillEntry(
+        skill_id="kraid.eye_to_baby_tas",
+        module="super_metroid.routes.kpdr.tas_rooms",
+        func="play_eye_to_baby_tas",
+        description="Eye Door Room -> Baby Kraid Room following the 100% movie (0xA56B -> 0xA521)",
+    ),
+    "kraid.baby_kraid_return_tas": SkillEntry(
+        skill_id="kraid.baby_kraid_return_tas",
+        module="super_metroid.routes.kpdr.tas_rooms",
+        func="play_baby_kraid_return_tas",
+        description="Baby Kraid Room westbound clear following the 100% movie (0xA521 -> 0xA4DA)",
+    ),
+    "kraid.kihunter_return_tas": SkillEntry(
+        skill_id="kraid.kihunter_return_tas",
+        module="super_metroid.routes.kpdr.tas_rooms",
+        func="play_kihunter_return_tas",
+        description="Warehouse Kihunter Room return following the 100% movie (0xA4DA -> 0xA471)",
+    ),
+    "kraid.zeela_to_etank_tas": SkillEntry(
+        skill_id="kraid.zeela_to_etank_tas",
+        module="super_metroid.routes.kpdr.tas_rooms",
+        func="play_zeela_to_etank_tas",
+        description="Zeela Room into the Energy Tank Room following the 100% movie (0xA471 -> 0xA4B1)",
     ),
     "kraid.kihunter_return": SkillEntry(
         skill_id="kraid.kihunter_return",
@@ -235,6 +328,24 @@ SKILL_REGISTRY: dict[str, SkillEntry] = {
         func="play_business_hijump_to_cathedral",
         description="Post-Kraid Business Center -> Hi-Jump Boots (+E-Tank +Missile) -> Cathedral Entrance (0xA7DE -> 0xA7B3)",
     ),
+    "norfair.business_hijump_to_cathedral_fast": SkillEntry(
+        skill_id="norfair.business_hijump_to_cathedral_fast",
+        module="super_metroid.routes.kpdr.kraid.return_hijump",
+        func="play_business_hijump_to_cathedral_fast",
+        description="Fast searched/reactive Hi-Jump (0xA7DE -> 0xA7B3): 5-Missile door, pass-1 Sova + gray-door unlock, prompt boxes, 1-bomb tunnel, searched BC climb",
+    ),
+    "norfair.cathedral_entrance_fast": SkillEntry(
+        skill_id="norfair.cathedral_entrance_fast",
+        module="super_metroid.routes.kpdr.norfair.rising_tide",
+        func="play_cathedral_entrance_fast",
+        description="Fast searched Cathedral Entrance (0xA7B3 -> 0xA788) with 5-Missile red door",
+    ),
+    "norfair.cathedral_fast": SkillEntry(
+        skill_id="norfair.cathedral_fast",
+        module="super_metroid.routes.kpdr.norfair.rising_tide",
+        func="play_cathedral_fast",
+        description="Fast searched Cathedral high-line crossing (0xA788 -> 0xAFA3), 1 Super on green door",
+    ),
     "norfair.business_to_frog": SkillEntry(
         skill_id="norfair.business_to_frog",
         module="super_metroid.routes.kpdr.norfair.business_frog",
@@ -258,6 +369,12 @@ SKILL_REGISTRY: dict[str, SkillEntry] = {
         module="super_metroid.routes.kpdr.norfair._to_bat_cave_mid",
         func="play_bubble_to_bat_hijump_clean",
         description="Bubble Mountain Hi-Jump climb + mid-top leap -> Bat Cave (1-Super Clean, skips double Save Room)",
+    ),
+    "norfair.bubble_to_bat_climb": SkillEntry(
+        skill_id="norfair.bubble_to_bat_climb",
+        module="super_metroid.routes.kpdr.norfair._to_bat_cave_mid",
+        func="play_bubble_to_bat_climb",
+        description="Bubble Mountain on searched wall-kick legs (run-up from the left shelf), 1-Super Bat Cave door",
     ),
     "norfair.bubble_to_bat_no_hijump": SkillEntry(
         skill_id="norfair.bubble_to_bat_no_hijump",
@@ -325,6 +442,18 @@ SKILL_REGISTRY: dict[str, SkillEntry] = {
         func="play_bat_cave_return_clean",
         description="Bat Cave return (0xB07A -> 0xACB3) farming upper Gamets for Wave/Ice ammo + HP and pulsing lava exit",
     ),
+    "norfair.bat_cave_return_five_supers": SkillEntry(
+        skill_id="norfair.bat_cave_return_five_supers",
+        module="super_metroid.routes.kpdr.norfair.to_speed",
+        func="play_bat_cave_return_five_supers",
+        description="Bat Cave return (0xB07A -> 0xACB3) farming upper Gamets to S=5/5 for all five pre-Phantoon Super doors",
+    ),
+    "norfair.bat_cave_to_speed_fast": SkillEntry(
+        skill_id="norfair.bat_cave_to_speed_fast",
+        module="super_metroid.routes.kpdr.norfair.speed_return",
+        func="play_bat_cave_to_speed_fast",
+        description="Fast searched Bat Cave climb (0xB07A -> 0xACF0) shooting r17 c9 and r10 c10 while rising",
+    ),
     "norfair.bubble_to_single": SkillEntry(
         skill_id="norfair.bubble_to_single",
         module="super_metroid.routes.kpdr.wave.bubble_to_single",
@@ -360,6 +489,55 @@ SKILL_REGISTRY: dict[str, SkillEntry] = {
         module="super_metroid.routes.kpdr.wave.single_to_bubble",
         func="play_single_to_bubble",
         description="Single Chamber -> Bubble Mountain return (0xAD5E -> 0xACB3)",
+    ),
+    "norfair.bubble_to_single_searched": SkillEntry(
+        skill_id="norfair.bubble_to_single_searched",
+        module="super_metroid.routes.kpdr.wave.bubble_to_single",
+        func="play_bubble_to_single_chamber_searched",
+        description="Bubble Mountain -> Single Chamber on one searched drop (0xACB3 -> 0xAD5E)",
+    ),
+    "norfair.single_to_double_searched": SkillEntry(
+        skill_id="norfair.single_to_double_searched",
+        module="super_metroid.routes.kpdr.wave.single_to_double",
+        func="play_single_to_double_searched",
+        description="Single Chamber -> Double Chamber on searched legs, one Super on the red door (0xAD5E -> 0xADAD)",
+    ),
+    "norfair.double_to_wave_searched": SkillEntry(
+        skill_id="norfair.double_to_wave_searched",
+        module="super_metroid.routes.kpdr.wave.double_to_wave",
+        func="play_double_chamber_to_wave_searched",
+        description="Double Chamber -> Wave collected: searched gate, running pack grab, wall kick, one Super",
+    ),
+    "norfair.wave_to_double_searched": SkillEntry(
+        skill_id="norfair.wave_to_double_searched",
+        module="super_metroid.routes.kpdr.wave.wave_to_double",
+        func="play_wave_to_double_chamber_searched",
+        description="Wave Beam Room -> Double Chamber on one searched leg (0xADDE -> 0xADAD)",
+    ),
+    "norfair.double_to_single_searched": SkillEntry(
+        skill_id="norfair.double_to_single_searched",
+        module="super_metroid.routes.kpdr.wave.double_to_single",
+        func="play_double_to_single_chamber_searched",
+        description="Double Chamber return through the crumble column, no spike falls (0xADAD -> 0xAD5E)",
+    ),
+    "norfair.single_to_bubble_searched": SkillEntry(
+        skill_id="norfair.single_to_bubble_searched",
+        module="super_metroid.routes.kpdr.wave.single_to_bubble",
+        func="play_single_to_bubble_searched",
+        description="Single Chamber climb back to Bubble Mountain on searched legs (0xAD5E -> 0xACB3)",
+    ),
+    "norfair.bubble_to_farm_after_wave": SkillEntry(
+        skill_id="norfair.bubble_to_farm_after_wave",
+        module="super_metroid.routes.kpdr.wave.bubble_to_farm",
+        func="play_bubble_to_farm_after_wave",
+        description="Bubble Mountain -> Farm: the old script behind a 15f enemy-phase wait (stopgap)",
+    ),
+    "norfair.bubble_to_farm_searched": SkillEntry(
+        skill_id="norfair.bubble_to_farm_searched",
+        module="super_metroid.routes.kpdr.wave.bubble_to_farm",
+        func="play_bubble_to_farm_searched",
+        description="Bubble Mountain -> Upper Norfair Farm via searched climb/drop, reactive bomb chambers, and beam door leg",
+        restore_free=False,
     ),
     "norfair.bubble_to_farm": SkillEntry(
         skill_id="norfair.bubble_to_farm",
@@ -403,6 +581,13 @@ SKILL_REGISTRY: dict[str, SkillEntry] = {
         func="play_business_floor_to_ice_gate_search",
         description="Business Center floor -> Ice Beam Gate Room: beam search to the Super lip along the human line (460f vs 3,786f climb-and-drop)",
     ),
+    "norfair.business_floor_to_ice_gate_v11": SkillEntry(
+        skill_id="norfair.business_floor_to_ice_gate_v11",
+        module="super_metroid.routes.kpdr.ice.business_to_gate",
+        func="play_business_floor_to_ice_gate_v11",
+        description="V11 Business Center floor -> Ice Beam Gate Room: beam to lip and spend exactly 1 Super on the green door",
+        restore_free=False,
+    ),
     "norfair.ice_gate_to_acid": SkillEntry(
         skill_id="norfair.ice_gate_to_acid",
         module="super_metroid.routes.kpdr.ice.gate_to_acid",
@@ -421,11 +606,25 @@ SKILL_REGISTRY: dict[str, SkillEntry] = {
         func="play_ice_snake_to_ice",
         description="Ice Beam Snake Room -> Ice Beam Room collect (0xA8B9 -> 0xA890)",
     ),
+    "norfair.ice_snake_to_ice_fast": SkillEntry(
+        skill_id="norfair.ice_snake_to_ice_fast",
+        module="super_metroid.routes.kpdr.ice.fast_route",
+        func="play_ice_snake_to_ice_fast",
+        description="Ice Snake -> Ice Beam collect via TAS-style right-column jumps and mid-air tunnel morph (0xA8B9 -> 0xA890)",
+        restore_free=False,
+    ),
     "norfair.ice_to_snake": SkillEntry(
         skill_id="norfair.ice_to_snake",
         module="super_metroid.routes.kpdr.ice.ice_to_snake",
         func="play_ice_to_snake",
         description="Ice Beam Room -> Ice Beam Snake Room return (0xA890 -> 0xA8B9)",
+    ),
+    "norfair.ice_return_mockball": SkillEntry(
+        skill_id="norfair.ice_return_mockball",
+        module="super_metroid.routes.kpdr.ice.fast_route",
+        func="play_ice_return_mockball",
+        description="Ice Room -> Snake right shaft -> Acid -> Ice Gate mockball -> Business Center (0xA890 -> 0xA7DE, skips Tutorial)",
+        restore_free=False,
     ),
     "norfair.golden_torizo_clean": SkillEntry(
         skill_id="norfair.golden_torizo_clean",
@@ -763,6 +962,12 @@ SKILL_REGISTRY: dict[str, SkillEntry] = {
         func="play_first_red_ascent",
         description="Sloaters refill, right-wall kick onto the first frozen Ripper, and climb to Hellway",
     ),
+    "red_tower.ascent_searched": SkillEntry(
+        skill_id="red_tower.ascent_searched",
+        module="super_metroid.routes.kpdr.red_tower.beam_climb",
+        func="play_red_ascent_searched",
+        description="Sloaters refill, then searched no-miss climbing legs to Hellway",
+    ),
     "red_tower.upper_space_jump": SkillEntry(
         skill_id="red_tower.upper_space_jump",
         module="super_metroid.routes.kpdr.red_tower.red_stack",
@@ -774,6 +979,13 @@ SKILL_REGISTRY: dict[str, SkillEntry] = {
         module="super_metroid.routes.kpdr.red_tower.red_stack",
         func="play_red_tower_hellway_to_skree_maridia",
         description="Red Tower Hellway descent (0xA253 -> 0xA3DD): Geega PB/HP farm, Wave floor clear (0 PB), Sloaters HP fallback",
+    ),
+    "red_tower.below_spazer_east_search": SkillEntry(
+        skill_id="red_tower.below_spazer_east_search",
+        module="super_metroid.routes.kpdr.red_tower.below_spazer_west",
+        func="play_below_spazer_east_search",
+        description="Below Spazer (0xA408 -> 0xCF54) east crossing via beam search (r162)",
+        restore_free=False,
     ),
     "wrecked_ship.moat": SkillEntry(
         skill_id="wrecked_ship.moat",
@@ -1214,11 +1426,110 @@ SKILL_REGISTRY: dict[str, SkillEntry] = {
         func="play_tourian_escape_four_search",
         description="Tourian Escape Room 4 live beam-search route",
     ),
+    **{
+        f"escape.room{number}_tas": SkillEntry(
+            skill_id=f"escape.room{number}_tas",
+            module="super_metroid.combat.escape",
+            func=f"play_tourian_escape_{word}_tas",
+            description=f"Tourian Escape Room {number} following the 100% TAS from the live entry",
+            restore_free=False,
+        )
+        for number, word in enumerate(("one", "two", "three", "four"), start=1)
+    },
+    "escape.parlor_beam": SkillEntry(
+        skill_id="escape.parlor_beam",
+        module="super_metroid.combat.escape",
+        func="play_escape_parlor_beam",
+        description="Escape Parlor in three chord-beam legs, ranked by Landing Site arrival",
+        restore_free=False,
+    ),
     "escape.parlor_search": SkillEntry(
         skill_id="escape.parlor_search",
         module="super_metroid.combat.escape",
         func="play_escape_parlor_search",
         description="Escape Parlor live beam-search route",
+    ),
+    "norfair.ice_snake_to_tutorial_search": SkillEntry(
+        skill_id="norfair.ice_snake_to_tutorial_search",
+        module="super_metroid.routes.kpdr.ice.snake_to_tutorial",
+        func="play_ice_snake_to_tutorial_search",
+        description="Ice Beam Snake Room (0xA8B9 -> 0xA865) live beam-search return to Tutorial",
+        restore_free=False,
+    ),
+    "norfair.ice_tutorial_to_gate_search": SkillEntry(
+        skill_id="norfair.ice_tutorial_to_gate_search",
+        module="super_metroid.routes.kpdr.ice.tutorial_to_gate",
+        func="play_ice_tutorial_to_gate_search",
+        description="Ice Beam Tutorial Room (0xA865 -> 0xA815) live beam-search return to Gate",
+        restore_free=False,
+    ),
+    "norfair.ice_gate_to_business": SkillEntry(
+        skill_id="norfair.ice_gate_to_business",
+        module="super_metroid.routes.kpdr.ice.gate_to_business",
+        func="play_ice_gate_to_business",
+        description="Ice Beam Gate Room (0xA815 -> 0xA7DE) return to Business Center",
+    ),
+    "norfair.business_super_to_warehouse_search": SkillEntry(
+        skill_id="norfair.business_super_to_warehouse_search",
+        module="super_metroid.routes.kpdr.norfair.business_climb",
+        func="play_business_super_to_warehouse_search",
+        description="Business Center Super lip (0xA7DE -> 0xA6A1) live beam-search to elevator and ride UP",
+        restore_free=False,
+    ),
+    "wrecked_ship.alpha_pb_to_caterpillar_search": SkillEntry(
+        skill_id="wrecked_ship.alpha_pb_to_caterpillar_search",
+        module="super_metroid.routes.kpdr.wrecked_ship.alpha_pb_escape",
+        func="play_alpha_pb_to_caterpillar_search",
+        description="Alpha Power Bomb Room (0xA3AE -> 0xA322) live beam-search east return to Caterpillar",
+        restore_free=False,
+    ),
+    "wrecked_ship.ws_basement_to_main": SkillEntry(
+        skill_id="wrecked_ship.ws_basement_to_main",
+        module="super_metroid.routes.kpdr.wrecked_ship",
+        func="play_ws_basement_to_main",
+        description="Powered Wrecked Ship Basement (0xCC6F -> 0xCAF6) return to Main Shaft (r141)",
+    ),
+    "wrecked_ship.ws_main_to_attic_search": SkillEntry(
+        skill_id="wrecked_ship.ws_main_to_attic_search",
+        module="super_metroid.routes.kpdr.wrecked_ship.ws_main_climb",
+        func="play_ws_main_to_attic_search",
+        description="Powered Wrecked Ship Main Shaft (0xCAF6 -> 0xCA52) live beam-search climb to Attic (r142)",
+        restore_free=False,
+    ),
+    "wrecked_ship.west_ocean_to_pancakes_search": SkillEntry(
+        skill_id="wrecked_ship.west_ocean_to_pancakes_search",
+        module="super_metroid.routes.kpdr.wrecked_ship.gravity_collect",
+        func="play_west_ocean_to_pancakes_search",
+        description="West Ocean (0x93FE -> 0x9461) live beam-search + col-21 bomb tunnel to Pancakes (r144)",
+        restore_free=False,
+    ),
+    "red_tower.hellway_east_search": SkillEntry(
+        skill_id="red_tower.hellway_east_search",
+        module="super_metroid.routes.kpdr.red_tower.hellway_to_caterpillar",
+        func="play_hellway_east_search",
+        description="Hellway (0xA2F7 -> 0xA322) live beam-search east crossing",
+        restore_free=False,
+    ),
+    "red_tower.hellway_to_red_tower_search": SkillEntry(
+        skill_id="red_tower.hellway_to_red_tower_search",
+        module="super_metroid.routes.kpdr.red_tower.hellway_to_caterpillar",
+        func="play_hellway_to_red_tower_search",
+        description="Hellway (0xA2F7 -> 0xA253) live beam-search west return to Red Tower (r155)",
+        restore_free=False,
+    ),
+    "norfair.ridley_lookahead": SkillEntry(
+        skill_id="norfair.ridley_lookahead",
+        module="super_metroid.routes.kpdr.norfair.lower_norfair_gauntlet",
+        func="play_ridley_lookahead",
+        description="Ridley (0xB32E -> 0xB698) 40f lookahead Charged Plasma kill, drop sweep, and left exit (r271)",
+        restore_free=False,
+    ),
+    "tourian.mother_brain_phase12_search": SkillEntry(
+        skill_id="tourian.mother_brain_phase12_search",
+        module="super_metroid.routes.kpdr.tourian.metroid_rooms",
+        func="play_mother_brain_phase12_search",
+        description="Mother Brain Phase 1 & 2 (0xDD58 -> pose 233) with bounded entry-delay lookahead (r331)",
+        restore_free=False,
     ),
 }
 
@@ -1433,6 +1744,7 @@ class RoutePolicy:
     route_variant: str = "early_ice"
     parent: str | None = None
     rules: tuple[SegmentRule, ...] = ()
+    leg_plan: LegPlan | None = None
 
     def rule_by_id(self, rule_id: str) -> SegmentRule:
         for r in self.rules:
@@ -1483,6 +1795,7 @@ class RoutePolicy:
             "route_variant": self.route_variant,
             "parent": self.parent,
             "rules": [r.to_dict() for r in self.rules],
+            **({"leg_plan": self.leg_plan.to_dict()} if self.leg_plan is not None else {}),
         }
 
 
@@ -1504,9 +1817,14 @@ def load_policy(policy_ref: str | Path, *, profiles_dir: Path = PROFILES_DIR) ->
         )
     raw = json.loads(path.read_text())
     parent_id = raw.get("parent")
+    leg_plan = LegPlan.from_dict(raw["leg_plan"]) if "leg_plan" in raw else None
+    if leg_plan is not None and parent_id:
+        raise ValueError("a leg plan has its own row numbering and cannot inherit rules")
     merged_rules: dict[str, SegmentRule] = {}
     if parent_id:
         parent = load_policy(parent_id, profiles_dir=profiles_dir)
+        if parent.leg_plan is not None:
+            raise ValueError("a leg plan cannot be inherited")
         for r in parent.rules:
             merged_rules[r.rule_id] = r
     for r_raw in raw.get("rules", ()):
@@ -1519,6 +1837,7 @@ def load_policy(policy_ref: str | Path, *, profiles_dir: Path = PROFILES_DIR) ->
         route_variant=str(raw.get("route_variant", "early_ice")),
         parent=parent_id,
         rules=ordered,
+        leg_plan=leg_plan,
     )
 
 
@@ -1619,14 +1938,38 @@ def flatten_lineage(
     return rules, problems
 
 
-def _row_slices(source_stem: Path) -> tuple[dict[str, Any], Any, dict[int, tuple[int, int, dict[str, Any]]]]:
+def _row_slices(
+    source_stem: Path, leg_plan: LegPlan | None = None,
+) -> tuple[dict[str, Any], Any, dict[int, tuple[int, int, dict[str, Any]]]]:
     """Return (report, actions_array, {row_num: (offset, length, row_dict)})."""
     import numpy as np
 
-    report = json.loads(source_stem.with_suffix(".json").read_text())
-    actions = np.load(source_stem.with_suffix(".npz"))["actions"]
-    if hashlib.sha256(actions.tobytes()).hexdigest() != report["tape_sha256"]:
-        raise ValueError(f"tape digest mismatch for {source_stem}")
+    if leg_plan is not None and leg_plan.native_movie and source_stem.suffix.lower() == ".lsmv":
+        from super_metroid.tas.lsmv import parse_lsmv
+
+        digest = hashlib.sha256(source_stem.read_bytes()).hexdigest()
+        if digest != leg_plan.source_sha256:
+            raise ValueError(f"movie digest mismatch for {source_stem}")
+        movie = parse_lsmv(source_stem)
+        if movie.has_subframes or any(movie.resets):
+            raise ValueError("route movie requires one SNES-12 input per frame and no resets")
+        actions = np.asarray(movie.frames, dtype=np.int8)
+        report = leg_plan.project(digest, len(actions))
+        report.update(backend="lsnes", tape_sha256=hashlib.sha256(actions.tobytes()).hexdigest())
+        for row in report["rows"]:
+            row.update(method="source-movie", tape=leg_plan.source_stem, source_sha256=digest)
+    else:
+        report = json.loads(source_stem.with_suffix(".json").read_text())
+        with np.load(source_stem.with_suffix(".npz")) as tape:
+            actions = tape["actions"]
+        if hashlib.sha256(actions.tobytes()).hexdigest() != report["tape_sha256"]:
+            raise ValueError(f"tape digest mismatch for {source_stem}")
+        if leg_plan is not None and leg_plan.native_movie:
+            reference = json.loads((GAME_DIR / leg_plan.plan).read_text())
+            if report.get("backend") != "lsnes" or report.get("route_id") != reference["route_id"]:
+                raise ValueError(f"{source_stem} is not an lsnes tape for the {reference['route_id']} route")
+        elif leg_plan is not None:
+            report = leg_plan.project(report["tape_sha256"], len(actions))
     slices: dict[int, tuple[int, int, dict[str, Any]]] = {}
     offset = 0
     for r in report["rows"]:
@@ -1654,6 +1997,7 @@ def _step_actions_until_goal(
     continuation: bool = False,
     goal_phase: str | None = None,
     max_settle: int = 400,
+    allow_zero_energy: bool = False,
 ) -> Any | None:
     """Play binary SNES-12 actions; return full executed array on settled reach."""
     import numpy as np
@@ -1665,7 +2009,7 @@ def _step_actions_until_goal(
     def reached(s: Any) -> bool:
         if goal_phase == "ending_or_credits":
             return s.phase.value == "ending_or_credits" and s.health > 0
-        return s.room_id == target_room and s.game_state == 8 and not s.door_transition and s.health > 0
+        return _settled_policy_leave(s, target_room, goal_phase, allow_zero_energy=allow_zero_energy)
 
     executed = []
     st = parse_env_state(env, mode="nav")
@@ -1673,7 +2017,9 @@ def _step_actions_until_goal(
         env.step(action)
         executed.append(action)
         st = parse_env_state(env, mode="nav")
-        if st.phase is GameplayPhase.DEATH_OR_GAME_OVER or (st.game_state == 8 and st.health <= 0):
+        if st.phase is GameplayPhase.DEATH_OR_GAME_OVER or (
+            not allow_zero_energy and st.game_state == 8 and st.health <= 0
+        ):
             return None
         if early_stop and reached(st):
             return np.asarray(executed, dtype=np.int8)
@@ -1688,7 +2034,7 @@ def _step_actions_until_goal(
         env.step(action)
         executed.append(action)
         st = parse_env_state(env, mode="nav")
-        if st.phase is GameplayPhase.DEATH_OR_GAME_OVER or st.health <= 0:
+        if st.phase is GameplayPhase.DEATH_OR_GAME_OVER or (not allow_zero_energy and st.health <= 0):
             return None
         if reached(st):
             return np.asarray(executed, dtype=np.int8)
@@ -1708,6 +2054,7 @@ def _retime_saved_row(
     target = int(row_meta.get("to_room") or row_meta["room"], 16)
     cont = bool(row_meta.get("continuation"))
     gphase = row_meta.get("goal_phase")
+    zero_energy = bool(row_meta.get("allow_zero_energy_on_exit"))
     snap = env.em.get_state()
     restores = 0
     idle = np.zeros((1, 12), dtype=np.int8)
@@ -1717,13 +2064,18 @@ def _retime_saved_row(
             env.em.set_state(snap)
             restores += 1
             cand = saved_body if delay == 0 else np.concatenate((np.repeat(idle, delay, axis=0), saved_body))
-            found = _step_actions_until_goal(env, cand, target, continuation=cont, goal_phase=gphase)
+            found = _step_actions_until_goal(
+                env, cand, target, continuation=cont, goal_phase=gphase, allow_zero_energy=zero_energy,
+            )
             if found is not None:
                 return found, f"saved+idle:{delay}", restores
         for trim in range(1, min(max_delay + 1, len(saved_body))):
             env.em.set_state(snap)
             restores += 1
-            found = _step_actions_until_goal(env, saved_body[trim:], target, continuation=cont, goal_phase=gphase)
+            found = _step_actions_until_goal(
+                env, saved_body[trim:], target, continuation=cont, goal_phase=gphase,
+                allow_zero_energy=zero_energy,
+            )
             if found is not None:
                 return found, f"saved-trim:{trim}", restores
         return None, "failed", restores
@@ -1757,7 +2109,9 @@ def _diagnose_rejoin_failure(
             rm = f"0x{st.room_id:04X}"
             if rm != rooms_visited[-1]:
                 rooms_visited.append(rm)
-            if st.phase is GameplayPhase.DEATH_OR_GAME_OVER or (st.game_state == 8 and st.health <= 0):
+            if st.phase is GameplayPhase.DEATH_OR_GAME_OVER or (
+                not row.get("allow_zero_energy_on_exit") and st.game_state == 8 and st.health <= 0
+            ):
                 died_at = idx + 1
                 end_state = _state_summary(env)
                 break
@@ -1846,13 +2200,18 @@ def _rejoin_row_with_diag(
     try:
         if skill:
             play, _ = resolve_skill(skill)
-            result = _record_chain_controller(env, play)
+            result = _record_chain_controller(
+                env, play, allow_zero_energy=bool(row.get("allow_zero_energy_on_exit")),
+            )
         else:
             result = _chain_controller(env, row)
         if result is not None:
             leave = parse_env_state(env, mode="nav")
             target = int(row.get("to_room") or row["room"], 16)
-            if leave.room_id != target or leave.game_state != 8 or leave.door_transition or leave.health <= 0:
+            if not _settled_policy_leave(
+                leave, target, row.get("goal_phase"),
+                allow_zero_energy=bool(row.get("allow_zero_energy_on_exit")),
+            ):
                 skill_leave = _state_summary(env)
                 result = None
     except (RuntimeError, TimeoutError, ValueError, KeyError) as exc:
@@ -2000,7 +2359,10 @@ def _execute_rule(
         if not rule.target:
             raise ValueError(f"skill rule {rule.rule_id!r} missing target")
         play_fn, skill_id = resolve_skill(rule.target)
-        actions, restores = _record_chain_controller(env, play_fn)
+        leave = slices.get(rule.end_row, (0, 0, {}))[2]  # a source tape may fold rows into one
+        actions, restores = _record_chain_controller(
+            env, play_fn, allow_zero_energy=bool(leave.get("allow_zero_energy_on_exit")),
+        )
         return actions, f"skill:{skill_id}", restores
 
     if rule.mode == "override":
@@ -2011,7 +2373,11 @@ def _execute_rule(
             p = GAME_DIR / p
         body = np.load(p)["actions"]
         target = int(rule.to_room or rule.from_room, 16)
-        found = _step_actions_until_goal(env, body, target)
+        leave = slices.get(rule.end_row, (0, 0, {}))[2]  # a source tape may fold rows into one
+        found = _step_actions_until_goal(
+            env, body, target, goal_phase=leave.get("goal_phase"),
+            allow_zero_energy=bool(leave.get("allow_zero_energy_on_exit")),
+        )
         if found is None:
             raise RuntimeError(f"override {p} did not reach {rule.to_room or rule.from_room}")
         return found, f"override:{p.name}", 0
@@ -2061,19 +2427,22 @@ def ab_test_policy_rule(
     """
     import numpy as np
     from retro_harness.env import read_state_bytes
-    from super_metroid.dev.common import make_dev_env
+    from super_metroid.dev.common import make_dev_env, tape_backend
+    from super_metroid.ram import parse_env_state
     from super_metroid.splice.assemble import _guard_writes
 
     rule = policy.rule_by_id(rule_id)
     n_follow = rule.follow_rows if follow_rows is None else follow_rows
-    report, source_actions, slices = _row_slices(source_stem)
+    leg_plan = policy.leg_plan if source_stem.suffix.lower() == ".lsmv" else None
+    report, source_actions, slices = _row_slices(source_stem, leg_plan)
+    backend = tape_backend(report)
     predecessor = _policy_predecessor(rule, slices)
-    ckpt_dir = checkpoint_dir or checkpoint_dir_for(report["tape_sha256"])
+    ckpt_dir = checkpoint_dir or checkpoint_dir_for(report["tape_sha256"], backend=backend)
     ckpt = ckpt_dir / f"row{predecessor:03d}_leave.state"
     all_row_nums = [int(r["row"]) for r in report["rows"]]
     downstream_nums = [n for n in all_row_nums if n > rule.end_row][:n_follow]
 
-    env = make_dev_env()
+    env = make_dev_env(backend=backend)
     env.reset()
     restore_writes = _guard_writes(env)
     try:
@@ -2128,7 +2497,12 @@ def ab_test_policy_rule(
             cand_seg_frames = len(cand_actions)
             cand_leave = _state_summary(env)
             want_room = rule.to_room or rule.from_room
-            if cand_leave["room"] != want_room or cand_leave["game_state"] != 8 or cand_leave["door_transition"] != 0:
+            leave_row = slices[rule.end_row][2]
+            leave_state = parse_env_state(env, mode="nav")
+            if not _settled_policy_leave(
+                leave_state, int(want_room, 16), leave_row.get("goal_phase"),
+                allow_zero_energy=bool(leave_row.get("allow_zero_energy_on_exit")),
+            ):
                 raise RuntimeError(
                     f"candidate left in {cand_leave['room']} gs={cand_leave['game_state']} "
                     f"door={cand_leave['door_transition']}, expected settled {want_room}"
@@ -2137,6 +2511,10 @@ def ab_test_policy_rule(
                 exit_errs = rule.exit_contract.check(cand_leave)
                 if exit_errs:
                     raise RuntimeError(f"exit contract failed: {'; '.join(exit_errs)}")
+            if "loadout_on_exit" in leave_row:
+                errors = check_leg_leave(leave_row, leave_state)
+                if errors:
+                    raise RuntimeError(f"route leg leave mismatch: {', '.join(errors)}")
             if save_npz is not None:
                 save_npz.parent.mkdir(parents=True, exist_ok=True)
                 np.savez_compressed(save_npz, actions=np.asarray(cand_actions, dtype=np.int8))
@@ -2158,6 +2536,10 @@ def ab_test_policy_rule(
                     break
                 for act in found:
                     env.step(act)
+                if "loadout_on_exit" in meta:
+                    errors = check_leg_leave(meta, parse_env_state(env, mode="nav"))
+                    if errors:
+                        raise RuntimeError(f"downstream row {rnum}: {', '.join(errors)}")
                 cand_follow_frames += len(found)
                 downstream_results.append({
                     "row": rnum, "name": meta["name"], "ok": True, "method": method,
@@ -2180,6 +2562,7 @@ def ab_test_policy_rule(
     return {
         "schema_version": 1,
         "kind": "policy_rule_ab",
+        "backend": backend,
         "policy_id": policy.policy_id,
         "rule": rule.to_dict(),
         "checkpoint": str(ckpt),
@@ -2213,6 +2596,16 @@ def ab_test_policy_rule(
     }
 
 
+def _settled_policy_leave(
+    state: Any, target: int, goal_phase: str | None, *, allow_zero_energy: bool = False,
+) -> bool:
+    if state.room_id != target or (state.health <= 0 and not allow_zero_energy):
+        return False
+    if goal_phase == "ending_or_credits":
+        return state.phase.value == goal_phase
+    return state.game_state == 8 and not state.door_transition
+
+
 def build_policy_chain(
     policy: RoutePolicy,
     *,
@@ -2224,6 +2617,7 @@ def build_policy_chain(
     use_checkpoint_seed: bool = True,
     verify_power_on: bool = True,
     through_row: int | None = None,
+    checkpoint_rows: Sequence[int] = (),
 ) -> dict[str, Any]:
     """Materialize a full power-on Clean candidate master tape from a RoutePolicy.
 
@@ -2239,7 +2633,7 @@ def build_policy_chain(
     import numpy as np
     from retro_harness.env import read_state_bytes, write_state_bytes
     from super_metroid.combat.escape import finish_controller_for, play_credits_tail
-    from super_metroid.dev.common import make_dev_env
+    from super_metroid.dev.common import endpoint_digest, make_dev_env, tape_backend
     from super_metroid.ram import credits_complete, parse_env_state
     from super_metroid.routes.tips import play_hops
     from super_metroid.splice.assemble import (
@@ -2262,8 +2656,28 @@ def build_policy_chain(
     if rom_sha1 != VANILLA_ROM_SHA1:
         raise ValueError(f"vanilla ROM required ({VANILLA_ROM_SHA1}), got {rom_sha1}")
 
-    source_report, source_actions, slices = _row_slices(source_stem)
+    source_report, source_actions, slices = _row_slices(source_stem, policy.leg_plan)
+    backend = tape_backend(source_report)
+    native_movie = bool(policy.leg_plan and policy.leg_plan.native_movie)
+    checkpoint_rows = set(checkpoint_rows)
+    if checkpoint_rows:
+        if not checkpoint_rows.issubset(slices) or any(
+            through_row is not None and row > through_row for row in checkpoint_rows
+        ):
+            raise ValueError("checkpoint rows must belong to this build")
+        use_checkpoint_seed = False
     active_rules = policy.active_rules()
+    if policy.leg_plan is not None:
+        if prefix_stem is not None:
+            raise ValueError("leg plans take their prefix from the policy's pinned source tape")
+        use_checkpoint_seed = False  # Legacy row checkpoints use the source tape's row numbering.
+        for rule in active_rules:
+            row = slices.get(rule.start_row)
+            if (
+                row is None or (row[1] != 0 and not native_movie) or rule.start_row != rule.end_row
+                or (rule.from_room, rule.to_room) != (row[2]["room"], row[2]["to_room"])
+            ):
+                raise ValueError(f"{rule.rule_id}: expected one replaceable leg with matching rooms")
     if through_row is not None:
         boundaries = {meta.get("replaced_rows", (n, n))[1] for n, (_, _, meta) in slices.items()}
         if through_row not in boundaries:
@@ -2276,8 +2690,15 @@ def build_policy_chain(
     first_active = min(active_by_start, default=None)
     prefix_report, prefix_actions, prefix_slices = source_report, source_actions, slices
     prefix_boundary = 0
-    if prefix_stem is not None:
+    if policy.leg_plan is not None and not native_movie:
+        prefix_rows = [
+            row for row in source_report["rows"]
+            if row["frames"] and (through_row is None or row["row"] <= through_row)
+        ]
+        prefix_end = prefix_boundary = int(prefix_rows[-1]["row"])
+    elif prefix_stem is not None:
         prefix_report, prefix_actions, prefix_slices = _row_slices(prefix_stem)
+        tape_backend(prefix_report)
         prefix_rows = [
             row for row in prefix_report["rows"]
             if first_active is None or int(row["row"]) < first_active
@@ -2302,7 +2723,7 @@ def build_policy_chain(
             source_meta.get("to_room") or source_meta.get("room")
         ):
             raise ValueError("prefix tape exit room does not match source boundary room")
-    else:
+    elif not native_movie:
         prefix_rows = [
             row for row in prefix_report["rows"]
             if first_active is not None and int(row["row"]) < first_active
@@ -2310,6 +2731,9 @@ def build_policy_chain(
         prefix_end = int(prefix_rows[-1]["row"]) if prefix_rows else 0
         if prefix_rows:
             prefix_boundary = int(prefix_rows[-1].get("replaced_rows", (prefix_end, prefix_end))[-1])
+    else:
+        prefix_rows = []
+        prefix_end = 0
     skipped_rows: set[int] = set()
     for r in active_rules:
         for n in range(r.start_row + 1, r.end_row + 1):
@@ -2327,30 +2751,50 @@ def build_policy_chain(
     rollout_restores = 0
     started = time.monotonic()
 
-    env = make_dev_env()
+    env = make_dev_env(backend=backend)
     env.reset()
     restore_writes = _guard_writes(env)
     session = _chain_session(env)
     splits: list[Any] = []
 
-    def commit(actions_arr: Any, label: str, target: int) -> None:
+    def commit(actions_arr: Any, label: str, target: int, *, finish: bool = False) -> int:
+        extra = []
+
         def play(live: Any) -> None:
             for act in actions_arr:
                 live.step(act, label)
+            if finish:
+                # The published movie ends on the last boarding input.
+                idle = np.zeros(12, dtype=np.int8)
+                for _ in range(1800):
+                    if _settled_policy_leave(live.state, target, "ending_or_credits"):
+                        break
+                    live.step(idle, label)
+                    extra.append(idle)
 
         play_hops(session, splits, [AssemblyHop(label, play, session.state.room_id, target, label, label)])
         master.extend(actions_arr)
+        master.extend(extra)
+        return len(actions_arr) + len(extra)
 
     diverged_from_source = prefix_stem is not None
     stopped: dict[str, Any] | None = None
 
-    ckpt_dir = checkpoint_dir or checkpoint_dir_for(prefix_report["tape_sha256"])
+    ckpt_dir = checkpoint_dir or checkpoint_dir_for(prefix_report["tape_sha256"], backend=backend)
     seed_ckpt = (
         ckpt_dir / f"row{prefix_end:03d}_leave.state"
         if use_checkpoint_seed and prefix_end
         else None
     )
     seeded_prefix = seed_ckpt is not None and seed_ckpt.is_file()
+    saved_checkpoints = {}
+    checkpoint_endpoint: tuple[int, str] | None = None
+
+    def bank_checkpoint(row: int) -> None:
+        nonlocal checkpoint_endpoint
+        if row in checkpoint_rows:
+            checkpoint_endpoint = (session.frame, endpoint_digest(env))
+            saved_checkpoints[row] = env.em.get_state()
 
     try:
         for prefix_row in prefix_rows:
@@ -2362,7 +2806,18 @@ def build_policy_chain(
             else:
                 target = int(prefix_row.get("to_room") or prefix_row["room"], 16)
                 commit(body, f"policy:row:{rnum}", target)
+            if policy.leg_plan is not None:
+                st = session.state
+                if not _settled_policy_leave(st, target, None):
+                    raise ValueError(f"source tape missed settled leave at row {rnum}")
+                errors = check_leg_leave(prefix_row, st)
+                if errors:
+                    raise ValueError(f"source tape leave mismatch at row {rnum}: {', '.join(errors)}")
+                prefix_row = dict(prefix_row, energy=st.health, max_energy=st.max_health,
+                                  leave_x=st.samus_x, leave_y=st.samus_y)
             ledger.append(dict(prefix_row))
+            if not seeded_prefix:
+                bank_checkpoint(rnum)
         if seeded_prefix:
             env.em.set_state(read_state_bytes(seed_ckpt))
             session.frame = len(master)
@@ -2377,14 +2832,19 @@ def build_policy_chain(
             rnum = int(src_row["row"])
             if through_row is not None and rnum > through_row:
                 break
-            if prefix_boundary and rnum <= prefix_boundary:
+            if prefix_rows and rnum <= prefix_boundary:
                 continue
             if rnum in skipped_rows:
                 continue
 
             if rnum in active_by_start:
                 rule = active_by_start[rnum]
-                base_frames = sum(slices[n][1] for n in range(rule.start_row, rule.end_row + 1) if n in slices)
+                allow_zero_energy = bool(src_row.get("allow_zero_energy_on_exit"))
+                base_frames = (
+                    sum(slices[n][1] for n in range(rule.start_row, rule.end_row + 1) if n in slices)
+                    if policy.leg_plan is None or native_movie else None
+                )
+                target = int(rule.to_room or rule.from_room, 16)
                 entry_snap = _state_summary(env)
                 if int(rule.from_room, 16) not in (0, session.state.room_id):
                     stopped = {
@@ -2410,6 +2870,18 @@ def build_policy_chain(
                 try:
                     cand_actions, cand_method, r_cnt = _execute_rule(env, rule, source_actions, slices)
                     rollout_restores += r_cnt
+                    if policy.leg_plan is not None:
+                        leave = parse_env_state(env, mode="nav")
+                        if not cand_actions.size or not _settled_policy_leave(
+                            leave, target, src_row["goal_phase"], allow_zero_energy=allow_zero_energy,
+                        ):
+                            raise RuntimeError(
+                                f"executor missed settled leave 0x{target:04X}: "
+                                f"room=0x{leave.room_id:04X}, game_state={leave.game_state}, E={leave.health}"
+                            )
+                        errors = check_leg_leave(src_row, leave)
+                        if errors:
+                            raise RuntimeError(f"route leg leave mismatch: {', '.join(errors)}")
                 except (RuntimeError, TimeoutError, ValueError) as exc:
                     fail_state = _state_summary(env)
                     stopped = {
@@ -2428,11 +2900,13 @@ def build_policy_chain(
                 finally:
                     env.em.set_state(snap)
                     rollout_restores += 1
-                target = int(rule.to_room or rule.from_room, 16)
                 commit(cand_actions, f"policy:{rule.rule_id}", target)
                 st = session.state
                 exit_snap = _state_summary(env)
-                if st.room_id != target or st.game_state != 8 or st.door_transition != 0 or st.health <= 0:
+                goal_phase = src_row.get("goal_phase")
+                if policy.leg_plan is None and goal_phase != "ending_or_credits":
+                    goal_phase = None  # the gunship row ends in the ending, not a settled room
+                if not _settled_policy_leave(st, target, goal_phase, allow_zero_energy=allow_zero_energy):
                     stopped = {
                         "row": rnum, "rule_id": rule.rule_id,
                         "error": f"skill left in 0x{st.room_id:04X} gs={st.game_state} door={st.door_transition} E={st.health}",
@@ -2453,6 +2927,7 @@ def build_policy_chain(
                         break
                 end_meta = slices[rule.end_row][2] if rule.end_row in slices else src_row
                 ledger.append({
+                    **(src_row if policy.leg_plan is not None else {}),
                     "row": rnum,
                     "segment": src_row.get("segment"),
                     "hop_index": src_row.get("hop_index"),
@@ -2483,28 +2958,38 @@ def build_policy_chain(
                     "leave_x": st.samus_x,
                     "leave_y": st.samus_y,
                 })
-                saved = base_frames - len(cand_actions)
+                saved = base_frames - len(cand_actions) if base_frames is not None else None
                 rule_summaries.append({
                     "rule_id": rule.rule_id,
                     "rows": [rule.start_row, rule.end_row],
                     "baseline_frames": base_frames,
                     "candidate_frames": len(cand_actions),
                     "frames_saved": saved,
-                    "seconds_saved": round(saved / FPS_CONVENTION, 2),
+                    "seconds_saved": round(saved / FPS_CONVENTION, 2) if saved is not None else None,
                     "method": cand_method,
                     "energy_after": st.health,
                     "entry_state": entry_snap,
                     "exit_state": exit_snap,
                 })
+                bank_checkpoint(rnum)
                 diverged_from_source = True
+                comparison = f" vs {base_frames}f (saved {saved:+d}f / {saved/FPS_CONVENTION:+.2f}s)" if saved is not None else ""
                 print(
                     f"[policy] {rule.rule_id} (rows {rule.start_row}..{rule.end_row}): "
-                    f"{len(cand_actions)}f vs {base_frames}f (saved {saved:+d}f / {saved/FPS_CONVENTION:+.2f}s), "
+                    f"{len(cand_actions)}f{comparison}, "
                     f"E={st.health}/{st.max_health} M={exit_snap['missiles']}/{exit_snap['max_missiles']} "
                     f"S={exit_snap['supers']}/{exit_snap['max_supers']} beams={exit_snap['beams']}",
                     flush=True,
                 )
                 continue
+
+            if policy.leg_plan is not None and not src_row["frames"]:
+                stopped = {
+                    "row": rnum, "leg_index": src_row["leg_index"], "room": src_row["room"],
+                    "name": src_row["name"], "error": "route leg has no enabled executor",
+                }
+                print(f"[policy] STOP at row {rnum}: {stopped['error']}", flush=True)
+                break
 
             # Standard row: use verified source buttons verbatim if synchronized,
             # or retime / finish_controller if upstream policy shifted state.
@@ -2546,12 +3031,24 @@ def build_policy_chain(
                     if retime_method != "saved+idle:0" or src_row.get("policy_rule_id"):
                         method = retime_method
 
-            commit(chosen, f"policy:row:{rnum}", target)
+            count = commit(
+                chosen, f"policy:row:{rnum}", target,
+                finish=native_movie and src_row.get("goal_phase") == "ending_or_credits",
+            )
             st = session.state
+            if policy.leg_plan is not None:
+                errors = check_leg_leave(src_row, st)
+                if not _settled_policy_leave(
+                    st, target, src_row.get("goal_phase"),
+                    allow_zero_energy=bool(src_row.get("allow_zero_energy_on_exit")),
+                ):
+                    errors.append(f"expected a settled leave, got gs={st.game_state} E={st.health}")
+                if errors:
+                    raise ValueError(f"source tape leave mismatch at row {rnum}: {', '.join(errors)}")
             row_snap = _state_summary(env)
             ledger.append(
                 dict(src_row) | {
-                    "frames": len(chosen),
+                    "frames": count,
                     "method": method,
                     "energy": st.health,
                     "max_energy": st.max_health,
@@ -2566,6 +3063,7 @@ def build_policy_chain(
                     "leave_y": st.samus_y,
                 }
             )
+            bank_checkpoint(rnum)
 
         credits_tail_frames = 0
         credits_done = False
@@ -2583,15 +3081,25 @@ def build_policy_chain(
 
         actions_arr = np.asarray(master, dtype=np.int8).reshape((-1, 12))
         np.savez_compressed(tape_path, actions=actions_arr)
+        tape_digest = hashlib.sha256(actions_arr.tobytes()).hexdigest()
+        checkpoints = {}
+        for row, state in saved_checkpoints.items():
+            path = checkpoint_dir_for(tape_digest, backend=backend) / f"row{row:03d}_leave.state"
+            save_checkpoint(path, state)
+            checkpoints[str(row)] = str(path)
         out_report: dict[str, Any] = {
             "kind": "clean_tape_chain",
             "schema_version": 1,
+            "backend": backend,
             "board": source_report.get("board"),
             "policy_id": policy.policy_id,
+            **({"route_id": source_report["route_id"]} if policy.leg_plan is not None else {}),
             "source_stem": str(source_stem),
             **({"prefix_stem": str(prefix_stem)} if prefix_stem is not None else {}),
             "policy_rules_applied": rule_summaries,
-            "tape_dependencies": summarize_tape_dependencies(ledger, source_rows=source_report["rows"]),
+            "tape_dependencies": summarize_tape_dependencies(
+                ledger, source_rows=source_report["rows"] if policy.leg_plan is None else None,
+            ),
             "rows": ledger,
             "rollout_restores": rollout_restores,
             "stopped": stopped,
@@ -2605,9 +3113,13 @@ def build_policy_chain(
             "final_state": parse_env_state(env, frame=session.frame).to_dict(),
             "state_parse": "full_bank7e",
             "seconds": round(time.monotonic() - started, 2),
-            "tape_sha256": hashlib.sha256(actions_arr.tobytes()).hexdigest(),
-            "endpoint_sha256": hashlib.sha256(env.em.get_state()).hexdigest(),
+            "tape_sha256": tape_digest,
+            "endpoint_sha256": checkpoint_endpoint[1] if (
+                checkpoint_endpoint is not None and checkpoint_endpoint[0] == session.frame
+            ) else endpoint_digest(env),
         }
+        if checkpoints:
+            out_report["checkpoints"] = checkpoints
         report_path.write_text(json.dumps(out_report, indent=2) + "\n")
         write_state_bytes(SCRATCH_STATE_DIR / f"{out_stem.name}.state", env.em.get_state())
     finally:
@@ -2631,9 +3143,13 @@ def format_policy_list(profiles_dir: Path = PROFILES_DIR) -> str:
     for pid in list_policy_ids(profiles_dir):
         pol = load_policy(pid, profiles_dir=profiles_dir)
         active = [r.rule_id for r in pol.active_rules()]
+        if pol.leg_plan and pol.leg_plan.native_movie:
+            empty_rules = "none (native movie baseline)"
+        else:
+            empty_rules = "none (pinned opening only)" if pol.leg_plan else "none (100% baseline tape)"
         lines.append(
             f"- **`{pol.policy_id}`** (`{pol.route_variant}`): {pol.description} "
-            f"| active rules: {', '.join(f'`{a}`' for a in active) if active else 'none (100% baseline tape)'}"
+            f"| active rules: {', '.join(f'`{a}`' for a in active) if active else empty_rules}"
         )
     lines.extend(["", "## Registered Restore-Free Skills", ""])
     for sid, entry in sorted(SKILL_REGISTRY.items()):

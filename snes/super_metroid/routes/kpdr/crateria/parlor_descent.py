@@ -25,8 +25,10 @@ from typing import Literal
 
 from retro_harness.actions import buttons, idle_action
 from super_metroid.ram import FACING_RIGHT, parse_state, set_moonwalk
-from super_metroid.routes.kpdr.room_ids import ROOM_CLIMB, ROOM_PARLOR
+from super_metroid.routes.controller_common import wait_ordinary_room
+from super_metroid.routes.kpdr.room_ids import ROOM_CLIMB, ROOM_FLYWAY, ROOM_PARLOR
 from super_metroid.routes.runtime import ControllerSession
+from super_metroid.routes.skills.beam import BeamSpec, play_beam
 from super_metroid.routes.skills.knockback import is_knockback
 from super_metroid.routes.skills.moonfall import (
     WIKI_URL,
@@ -275,6 +277,46 @@ def play_parlor_to_climb_moonfall_clean(session: ControllerSession) -> None:
     play_parlor_to_climb_moonfall(session, use_menu_setting=True)
 
 
+# Second Parlor visit: from the Climb hatch up the left shaft, over the top
+# and down the right side to the Flyway door.
+_RETURN_UP = (
+    (410, 1209), (345, 1170), (365, 1100), (370, 1030), (415, 980), (455, 910),
+    (450, 865), (400, 820), (370, 790), (410, 710), (370, 660), (420, 560),
+    (380, 520), (440, 430), (430, 330), (460, 300), (415, 230), (390, 220),
+    (400, 160), (446, 134), (540, 150),
+)
+_RETURN_DOWN = (
+    (460, 140), (540, 150), (600, 185), (720, 188), (840, 190), (845, 300),
+    (860, 470), (810, 475), (880, 490), (890, 630), (950, 651), (1007, 651),
+)
+
+
+def play_parlor_climb_to_flyway(session: ControllerSession) -> None:
+    """Parlor from the lower Climb hatch into Flyway on two beam legs."""
+    state = session.state
+    if not (
+        state.room_id == ROOM_PARLOR
+        and state.game_state == 8
+        and state.door_transition == 0
+        and state.samus_y > 1000
+        and getattr(session, "env", None) is not None
+    ):
+        raise RuntimeError(f"Parlor return needs the seat above the Climb hatch: {state}")
+    play_beam(session, BeamSpec(
+        room=ROOM_PARLOR, guide=_RETURN_UP,
+        chords=("-", "L", "R", "A", "L+A", "R+A", "L+B", "R+B", "L+A+B", "R+A+B", "U", "X", "L+X", "R+X"),
+        goal_x=(470, 600), goal_y=(80, 200), width=160, per_cell=20, tube=80.0,
+        max_frames=1100, smooth=True,
+    ), label="parlor_return_up")
+    play_beam(session, BeamSpec(
+        room=ROOM_PARLOR, guide=_RETURN_DOWN,
+        chords=("-", "L", "R", "R+B", "L+B", "R+A", "L+A", "R+A+B", "D", "X", "R+X", "D+X"),
+        goal="door", goal_x=(940, 1100), goal_y=(560, 720), width=160, per_cell=24,
+        tube=64.0, max_frames=700, smooth=True,
+    ), label="parlor_return_door")
+    wait_ordinary_room(session, ROOM_FLYWAY, settle_frames=320, label="parlor_return")
+
+
 def setup_then_fall(session: ControllerSession) -> None:
     """In-room initiate_moonfall then idle-steer (practice / dump)."""
     env = getattr(session, "env", None)
@@ -295,6 +337,7 @@ __all__ = [
     "SHAFT_X",
     "parlor_moonfall_action",
     "parlor_moonfall_enabled",
+    "play_parlor_climb_to_flyway",
     "play_parlor_to_climb_moonfall",
     "setup_then_fall",
 ]

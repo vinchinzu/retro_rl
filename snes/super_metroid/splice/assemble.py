@@ -562,7 +562,7 @@ def _chain_controller(env: Any, row: Mapping[str, Any]) -> tuple[Any, int] | Non
         (0x9D19, "0x9D9C", False): ("super_metroid.routes.kpdr.brinstar.big_pink", "play_clean_big_pink_leave"),
         (0x9DC7, "0x9B5B", False): ("super_metroid.routes.kpdr.brinstar.spore_spawn", "play_clean_spore_spawn_leave"),
         (0xA447, "0xA408", False): ("super_metroid.routes.kpdr.spazer.collect", "play_spazer_return_to_below"),
-        (0xA59F, "0xA6E2", False): ("super_metroid.combat.kraid", "play_clean_kraid_leave"),
+        (0xA59F, "0xA6E2", False): ("super_metroid.combat.kraid", "play_kraid_adaptive_kill"),
         (0xA6E2, None, True): ("super_metroid.combat.kraid", "play_varia_collect"),
         (0xA6E2, "0xA59F", False): ("super_metroid.routes.kpdr.kraid.varia_return", "play_varia_to_kraid"),
         (0xA59F, "0xA56B", False): ("super_metroid.routes.kpdr.kraid.varia_return", "play_kraid_to_eye_return"),
@@ -579,7 +579,9 @@ def _chain_controller(env: Any, row: Mapping[str, Any]) -> tuple[Any, int] | Non
     return _record_chain_controller(env, play)
 
 
-def _record_chain_controller(env: Any, play: Callable[[Any], Any]) -> tuple[Any, int]:
+def _record_chain_controller(
+    env: Any, play: Callable[[Any], Any], *, allow_zero_energy: bool = False,
+) -> tuple[Any, int]:
     import numpy as np
     from super_metroid.ram import GameplayPhase, parse_env_state
 
@@ -595,7 +597,7 @@ def _record_chain_controller(env: Any, play: Callable[[Any], Any]) -> tuple[Any,
             self.state = parse_env_state(env, mode="nav")
             actions.append(np.asarray(action, dtype=np.int8).copy())
             if self.state.phase is GameplayPhase.DEATH_OR_GAME_OVER or (
-                self.state.game_state == 8 and self.state.health <= 0
+                not allow_zero_energy and self.state.game_state == 8 and self.state.health <= 0
             ):
                 raise RuntimeError("controller candidate died")
             return self.state
@@ -713,7 +715,7 @@ def solve_tape_chain(*, board: Path, stem: Path, through_row: int = 9999, max_de
     from datetime import datetime, timezone
     import numpy as np
     from super_metroid.combat.escape import finish_controller_for, play_credits_tail
-    from super_metroid.dev.common import make_dev_env
+    from super_metroid.dev.common import emulator_backend, endpoint_digest, make_dev_env, tape_backend
     from super_metroid.paths import SCRATCH_STATE_DIR, SHARED_ROM, VANILLA_ROM_SHA1
     from super_metroid.ram import credits_complete, parse_env_state
     from super_metroid.routes.tips import play_hops
@@ -738,15 +740,20 @@ def solve_tape_chain(*, board: Path, stem: Path, through_row: int = 9999, max_de
         if report_path.exists() or tape_path.exists():
             raise ValueError(f"{stem.name} already exists; from_row writes a new stem")
     read_report, read_tape = (source or stem).with_suffix(".json"), (source or stem).with_suffix(".npz")
+    backend = (
+        tape_backend(json.loads(read_report.read_text()))
+        if (resume or cut) and read_report.is_file() else emulator_backend()
+    )
     rows, cache, ledger, master = _chain_rows(board), {}, [], []
     report = {
         "kind": "clean_tape_chain", "schema_version": 1, "board": str(board),
+        "backend": backend,
         "rows": ledger, "rollout_restores": 0, "stopped": None,
         "credits_complete": False, "credits_tail_frames": 0,
         "rom_sha1": rom_sha1, "rom_sha256": hashlib.sha256(rom_bytes).hexdigest(),
         "generated_at": datetime.now(timezone.utc).isoformat(),
     }
-    env = make_dev_env()
+    env = make_dev_env(backend=backend)
     env.reset()
     restore_writes = _guard_writes(env)
     session = _chain_session(env)
@@ -762,7 +769,7 @@ def solve_tape_chain(*, board: Path, stem: Path, through_row: int = 9999, max_de
             final_state=parse_env_state(env, frame=session.frame).to_dict(),
             state_parse="full_bank7e", seconds=round(time.monotonic() - started, 2),
             tape_sha256=hashlib.sha256(actions.tobytes()).hexdigest(),
-            endpoint_sha256=hashlib.sha256(env.em.get_state()).hexdigest(),
+            endpoint_sha256=endpoint_digest(env),
         )
         report_path.write_text(json.dumps(report, indent=2) + "\n")
         write_state_bytes(SCRATCH_STATE_DIR / f"{stem.name}.state", env.em.get_state())
@@ -914,7 +921,15 @@ def _row_crossing_matches(
     target: int,
 ) -> tuple[bool, bool]:
     """Return (matches, is_detour) for one ledger row's observed room transitions."""
-    expected = int(source != 0 and source != target)
+    expected = source != 0 and (source != target or "door_on_exit" in row)
+    if "leg_index" in row:
+        if not expected:
+            return not observed, bool(observed)
+        return (
+            len(observed) == 1
+            and (observed[0]["source_room_id"], observed[0]["target_room_id"]) == (source, target),
+            len(observed) > 1,
+        )
     if not expected:
         return True, len(observed) > 0
     if any(t["source_room_id"] == source and t["target_room_id"] == target for t in observed):
@@ -943,11 +958,13 @@ def replay_tape_chain(*, stem: Path) -> dict[str, Any]:
     import hashlib
     import json
     import numpy as np
-    from super_metroid.dev.common import make_dev_env
+    from super_metroid.dev.common import endpoint_digest, make_dev_env, tape_backend
     from super_metroid.ram import GameplayPhase, credits_complete, parse_env_state
+    from super_metroid.routes.leg_plan import check_leg_leave
     from super_metroid.routes.tips import play_hops
 
     report = json.loads(stem.with_suffix(".json").read_text())
+    backend = tape_backend(report)
     from super_metroid.paths import SHARED_ROM, VANILLA_ROM_SHA1
     rom_bytes = SHARED_ROM.read_bytes()
     rom_sha1, rom_digest = hashlib.sha1(rom_bytes).hexdigest(), hashlib.sha256(rom_bytes).hexdigest()
@@ -961,7 +978,7 @@ def replay_tape_chain(*, stem: Path) -> dict[str, Any]:
         raise ValueError("master tape must contain binary SNES-12 actions")
     if hashlib.sha256(actions.tobytes()).hexdigest() != report["tape_sha256"]:
         raise ValueError("master tape digest mismatch")
-    env = make_dev_env()
+    env = make_dev_env(backend=backend)
     env.reset()
     session = _chain_session(env)
     core, load_attempts, write_attempts = env.em, [0], [0]
@@ -983,15 +1000,22 @@ def replay_tape_chain(*, stem: Path) -> dict[str, Any]:
     leaves_match = crossings_match = True
     transitions: list[dict[str, int | None]] = []
 
-    def step(action: Any, label: str, row_number: int | None) -> None:
+    def step(action: Any, label: str, row_number: int | None, self_door: int | None = None) -> None:
         nonlocal deaths
-        previous_room = session.state.room_id
+        previous = session.state
         state = session.step(action, label)
         deaths += int(state.phase is GameplayPhase.DEATH_OR_GAME_OVER)
-        if previous_room != state.room_id and previous_room not in {0, 0x5555}:
+        changed_rooms = previous.room_id != state.room_id and previous.room_id not in {0, 0x5555}
+        returned_to_same_room = (
+            self_door is not None and previous.room_id == state.room_id
+            and previous.phase is GameplayPhase.ROOM_TRANSITION
+            and state.phase is GameplayPhase.ORDINARY_GAMEPLAY
+            and state.door_def_ptr == self_door
+        )
+        if changed_rooms or returned_to_same_room:
             transitions.append({
                 "row": row_number, "frame": session.frame,
-                "source_room_id": previous_room, "target_room_id": state.room_id,
+                "source_room_id": previous.room_id, "target_room_id": state.room_id,
             })
 
     try:
@@ -1000,10 +1024,14 @@ def replay_tape_chain(*, stem: Path) -> dict[str, Any]:
             target, row_number = int(row.get("to_room") or row["room"], 16), row["row"]
             leaves_match &= source == 0 or session.state.room_id == source
             transition_start, label = len(transitions), f"proof:{row_number}"
+            self_door = None
+            if source == target and "door_on_exit" in row:
+                self_door = int(row["door_on_exit"], 16)
+                leaves_match &= session.state.door_def_ptr != self_door
 
             def play(_live: Any) -> None:
                 for action in actions[offset : offset + count]:
-                    step(action, label, row_number)
+                    step(action, label, row_number, self_door)
 
             play_hops(session, splits, [AssemblyHop(str(row["row"]), play, session.state.room_id, target, row["name"], str(row["row"]))])
             observed = transitions[transition_start:]
@@ -1015,8 +1043,10 @@ def replay_tape_chain(*, stem: Path) -> dict[str, Any]:
             settled = state.game_state == 8 and not state.door_transition
             if row.get("goal_phase") == "ending_or_credits":
                 settled = state.phase.value == "ending_or_credits"
-            leaves_match &= settled and state.health > 0
+            leaves_match &= settled and (state.health > 0 or row.get("allow_zero_energy_on_exit", False))
             leaves_match &= (state.health, state.samus_x, state.samus_y) == (row["energy"], row["leave_x"], row["leave_y"])
+            if "loadout_on_exit" in row:
+                leaves_match &= not check_leg_leave(row, state)
             offset += count
         tail_count = int(report.get("credits_tail_frames", 0))
         rows = report["rows"]
@@ -1029,7 +1059,7 @@ def replay_tape_chain(*, stem: Path) -> dict[str, Any]:
         credits_match = complete == bool(report.get("credits_complete", False))
         final = parse_env_state(env, frame=session.frame) if report.get("state_parse") == "full_bank7e" else session.state
         matches = _same_chain_state(final.to_dict(), report["final_state"])
-        core_digest = hashlib.sha256(env.em.get_state()).hexdigest()
+        core_digest = endpoint_digest(env)
         core_matches = core_digest == report["endpoint_sha256"]
         prior_transitions = (report.get("proof") or {}).get("transitions")
         timeline_matches = prior_transitions is None or prior_transitions == transitions
@@ -1039,7 +1069,8 @@ def replay_tape_chain(*, stem: Path) -> dict[str, Any]:
                 and not deaths and credits_match and (not tail_count or complete)
                 and rom_vanilla and load_attempts[0] == 0 and write_attempts[0] == 0
             ),
-            "start_state": "power_on/retro.State.NONE",
+            "backend": backend,
+            "start_state": "power_on/retro.State.NONE" if backend == "snes9x" else "power_on/lsnes",
             "rom_sha1": rom_sha1, "rom_vanilla": rom_vanilla,
             "state_loads": load_attempts[0], "ram_writes": write_attempts[0],
             "deaths": deaths, "total_frames": session.frame,

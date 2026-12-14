@@ -191,7 +191,12 @@ def play_metal_pirates_clean_room(
             phase = "ledge"
         if phase == "ledge":
             if not (st.samus_y >= 168 and st.samus_x <= 40 and st.vertical_direction == 0):
-                step("LEFT", "B", "A", tag=f"{label}_exit_ledge")
+                if st.vertical_direction == 0 and a_held:
+                    a_held = False
+                    step("LEFT", "B", tag=f"{label}_exit_ledge_rel")
+                else:
+                    a_held = True
+                    step("LEFT", "B", "A", tag=f"{label}_exit_ledge")
                 continue
             phase = "wall"
         if phase == "wall":

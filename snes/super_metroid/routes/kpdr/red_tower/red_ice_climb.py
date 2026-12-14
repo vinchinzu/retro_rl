@@ -718,9 +718,13 @@ class RedIceRipperHopRunner(_IceTick):
                     self._target_x = int(enemy.x)
                     self._set_phase("drop_aim", f"frozen x={enemy.x}")
                     continue
-                if lo <= offset <= hi:
+                has_spazer = bool(int(getattr(state, "equipped_beams", 0x0004)) & 0x0004)
+                shot_hi = hi if has_spazer else min(hi, 32)
+                if lo <= offset <= shot_hi:
                     if spec.aim_before_shot and int(state.pose) not in (3, 4):
                         return self._emit(_action("UP"), f"{tag}_aim")
+                    if not has_spazer and (self._phase_frames % 4) >= 2:
+                        return self._emit(_action("UP"), f"{tag}_pulse_aim")
                     return self._emit(_action("UP", "X"), f"{tag}_freeze_shot")
                 return self._emit(_action("UP"), f"{tag}_wait_dx")
 
@@ -743,6 +747,15 @@ class RedIceRipperHopRunner(_IceTick):
                 if int(state.samus_y) <= spec.jump_until_y or self._phase_frames >= spec.jump_max_frames:
                     self._set_phase("land", "drift onto ice top")
                     continue
+                has_spazer = bool(int(getattr(state, "equipped_beams", 0x0004)) & 0x0004)
+                if (
+                    not has_spazer
+                    and self._phase_frames >= 2
+                    and int(state.samus_y) > spec.target_y
+                    and abs(int(state.samus_x) - self._target_x) < 22
+                ):
+                    away = "LEFT" if self._target_x >= int(state.samus_x) else "RIGHT"
+                    return self._emit(_action(away, "A"), f"{tag}_jump_clear")
                 return self._emit(_action("A"), f"{tag}_jump")
 
             if self.phase == "land":
@@ -869,10 +882,17 @@ class RedIceRipper4TunnelEdgeRunner(_IceTick):
                 y = int(state.samus_y)
                 x = int(state.samus_x)
                 airborne = (not _grounded(state)) or y <= _R4TUN_AIR_Y
-                if airborne and (y <= _R4TUN_RISE_UNTIL_Y or x <= _R4TUN_SHAFT_X_MAX):
+                has_spazer = bool(int(getattr(state, "equipped_beams", 0x0004)) & 0x0004)
+                if airborne and (y <= _R4TUN_RISE_UNTIL_Y or (has_spazer and x <= _R4TUN_SHAFT_X_MAX)):
                     self._set_phase("land", "drift onto alcove")
                     continue
                 if airborne:
+                    if not has_spazer:
+                        if x < 146:
+                            return self._emit(_action("RIGHT", "A"), "red_ice_r4tun_rise_gap_r")
+                        if x > 158:
+                            return self._emit(_action("LEFT", "A"), "red_ice_r4tun_rise_gap_l")
+                        return self._emit(_action("A"), "red_ice_r4tun_rise_up")
                     return self._emit(_action("LEFT", "A"), "red_ice_r4tun_rise_left")
                 return self._emit(_action("A"), "red_ice_r4tun_jump")
 
@@ -978,9 +998,12 @@ class RedIceUr3ToHellwayRunner(_IceTick):
                 if enemy.freeze_timer > 40 and signed >= freeze_lo:
                     self._set_phase("drop_aim", f"frozen x={enemy.x}")
                     continue
+                has_spazer = bool(int(getattr(state, "equipped_beams", 0x0004)) & 0x0004)
                 if freeze_lo <= signed <= freeze_hi:
                     if int(state.pose) not in (3, 4):
                         return self._emit(_action("UP"), "red_ice_ur3_hw_aim")
+                    if not has_spazer and (self._phase_frames % 4) >= 2:
+                        return self._emit(_action("UP"), "red_ice_ur3_hw_pulse_aim")
                     return self._emit(_action("UP", "X"), "red_ice_ur3_hw_freeze_shot")
                 return self._emit(_action("UP"), "red_ice_ur3_hw_wait_dx")
 

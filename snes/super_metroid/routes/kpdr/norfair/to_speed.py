@@ -881,8 +881,10 @@ def play_bat_cave_to_speed_clean(session: ControllerSession) -> SuperMetroidStat
     raise TimeoutError(f"{label}: Speed Hall door missed: {session.state}")
 
 
-def play_bat_cave_return_clean(session: ControllerSession) -> SuperMetroidState:
-    """Bat Cave return (0xB07A -> 0xACB3): farm upper Gamets for M>=11, S>=2, E>=375, then descend safely."""
+def play_bat_cave_return_clean(
+    session: ControllerSession, *, min_supers: int = 2
+) -> SuperMetroidState:
+    """Bat Cave return (0xB07A -> 0xACB3): farm upper Gamets for M>=11, S>=min_supers, E>=375, then descend safely."""
     from super_metroid.routes.controller_common import ensure_beam_ready, ensure_morph, stand_fully
     from super_metroid.routes.kpdr.rooms import ROOM_BUBBLE
 
@@ -890,9 +892,10 @@ def play_bat_cave_return_clean(session: ControllerSession) -> SuperMetroidState:
     require_room(session, ROOM_BAT_CAVE, label)
     ensure_beam_ready(session, label=label)
     hold(session, 3, "LEFT", reason=f"{label}_tl")
+    need_s = min(min_supers, max(2, session.state.max_super_missiles))
     for f in range(3600):
         st = session.state
-        if st.missiles >= 11 and st.super_missiles >= 2 and st.health >= 375:
+        if st.missiles >= 11 and st.super_missiles >= need_s and st.health >= 375:
             break
         if f >= 140 and f % 37 == 0:
             hold(session, 1, reason=f"{label}_rng")
@@ -965,8 +968,14 @@ def play_bat_cave_return_clean(session: ControllerSession) -> SuperMetroidState:
     raise TimeoutError(f"{label}: Bubble Mountain exit missed: {session.state}")
 
 
+def play_bat_cave_return_five_supers(session: ControllerSession) -> SuperMetroidState:
+    """Bat Cave return farming full 5 Supers for the five downstream Super doors."""
+    return play_bat_cave_return_clean(session, min_supers=5)
+
+
 __all__ = [
     "play_bat_cave_return_clean",
+    "play_bat_cave_return_five_supers",
     "play_bat_cave_return_farm",
     "play_bat_cave_to_speed_clean",
     "play_bat_cave_to_speed_hall",

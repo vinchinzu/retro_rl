@@ -17,11 +17,13 @@ from super_metroid.ram import SuperMetroidState
 from super_metroid.routes.controller_common import (
     ensure_morph,
     hold,
+    hold_until,
     require_room,
     select_weapon,
     unmorph,
 )
 from super_metroid.routes.runtime import ControllerSession
+from super_metroid.routes.skills.beam import BeamSpec, play_beam
 
 # Charge is a sub-area of Big Pink (same room id).
 ROOM_CHARGE = 0x9D19
@@ -57,7 +59,39 @@ def _wait_item_fanfare(session: ControllerSession, *, reason: str) -> SuperMetro
     return session.state
 
 
-def _descend_main_to_mass(session: ControllerSession) -> SuperMetroidState:
+def _take_lower_missile(session: ControllerSession) -> None:
+    """Drop around the overhang to the Missile pack left of the Charge shaft."""
+    capacity = session.state.max_missiles
+    play_beam(
+        session,
+        BeamSpec(
+            room=ROOM_BIG_PINK,
+            guide=((568, 1561), (588, 1590), (549, 1659)),
+            chords=("-", "L", "R", "L+B", "R+B", "L+A", "R+A", "A", "U", "L+X", "R+X"),
+            goal_x=(562, 568),
+            goal_y=(1654, 1675),
+            chunk=4,
+            width=24,
+            per_cell=12,
+            max_frames=204,
+            jobs=4,
+            energy_weight=3,
+        ),
+        label="big_pink_lower_missile",
+    )
+    hold_until(
+        session, lambda state: state.max_missiles == capacity + 5,
+        "LEFT", timeout=30, reason="big_pink_missile_collect",
+    )
+    for frame in range(480):
+        if session.state.samus_x >= 600:
+            return
+        keys = ("RIGHT", "A") if frame % 5 == 0 else ("RIGHT",)
+        hold(session, 1, *keys, reason="big_pink_missile_return")
+    raise TimeoutError("Big Pink: did not exit the Missile alcove after pickup")
+
+
+def _descend_main_to_mass(session: ControllerSession, *, take_missile: bool = False) -> SuperMetroidState:
     """Main-shaft morph ball → lower-left shelf → mass face setup.
 
     Proven pure path to the bomb-hole. Optionally brushes the mass-left missile
@@ -68,12 +102,15 @@ def _descend_main_to_mass(session: ControllerSession) -> SuperMetroidState:
     max_before = int(session.state.max_missiles)
     ensure_morph(session)
 
-    for _ in range(500):
-        state = hold(session, 1, "LEFT", reason="charge_lower_left")
-        if state.samus_x <= 560 and state.samus_y >= 1540:
-            break
+    if take_missile:
+        _take_lower_missile(session)
     else:
-        raise TimeoutError(f"charge_to_mass: missed lower-left shelf: {session.state}")
+        for _ in range(500):
+            state = hold(session, 1, "LEFT", reason="charge_lower_left")
+            if state.samus_x <= 560 and state.samus_y >= 1540:
+                break
+        else:
+            raise TimeoutError(f"charge_to_mass: missed lower-left shelf: {session.state}")
 
     unmorph(session)
     for _ in range(220):
@@ -208,7 +245,9 @@ def _shoot_and_collect_charge(session: ControllerSession) -> SuperMetroidState:
     return _wait_item_fanfare(session, reason="charge_item_fanfare")
 
 
-def play_charge_beam_collect(session: ControllerSession) -> SuperMetroidState:
+def play_charge_beam_collect(
+    session: ControllerSession, *, take_missile: bool = False,
+) -> SuperMetroidState:
     """Big Pink main shaft → Charge Beam Chozo collect.
 
     Expects ordinary Big Pink near the main-shaft handoff (x≲750). Ends with
@@ -221,7 +260,7 @@ def play_charge_beam_collect(session: ControllerSession) -> SuperMetroidState:
     if session.state.collected_beams & CHARGE_BEAM_MASK:
         return session.state
 
-    _descend_main_to_mass(session)
+    _descend_main_to_mass(session, take_missile=take_missile)
     _bomb_drop_to_charge_floor(session)
     _approach_chozo_platform(session)
     return _shoot_and_collect_charge(session)

@@ -437,7 +437,63 @@ def play_speed_room_to_bat_cave(session: ControllerSession) -> SuperMetroidState
     return _dash_speed_hall_return(session, label)
 
 
+_BAT_CAVE_CLIMB_GUIDE = (
+    (39, 395), (94, 395), (128, 372), (152, 310), (154, 255),
+    (164, 207), (168, 152), (195, 139), (228, 120),
+)
+
+
+def play_bat_cave_to_speed_fast(session: ControllerSession) -> SuperMetroidState:
+    """Fast searched Bat Cave climb (0xB07A -> 0xACF0) following the TAS line.
+
+    Breaks the two vertical shot-block shafts (r17 c9 and r10 c10) while rising
+    with Hi-Jump and shoots the right blue door (r6 c14) on the way in, cutting
+    ~600f of open-loop moonwalk/aim stalls.
+    """
+    from super_metroid.routes.controller_common import select_weapon
+    from super_metroid.routes.skills.beam import BeamSpec, play_beam
+
+    label = "bat_cave_to_speed_fast"
+    require_room(session, ROOM_BAT_CAVE, label)
+    select_weapon(session, 0)
+    b1 = 0x10002 + 2 * (17 * 16 + 9)
+    b2 = 0x10002 + 2 * (10 * 16 + 10)
+    door_tile = 0x10002 + 2 * (6 * 16 + 14)
+    play_beam(
+        session,
+        BeamSpec(
+            room=ROOM_BAT_CAVE,
+            guide=_BAT_CAVE_CLIMB_GUIDE,
+            chords=(
+                "-", "R", "L", "R+B", "L+B", "A", "R+A", "L+A", "R+B+A", "L+B+A",
+                "U+X", "U+A", "U+A+X", "R+X", "R+B+X", "R+A+X", "X",
+            ),
+            goal="door",
+            goal_x=(195, 255),
+            goal_y=(88, 170),
+            watch=((b1, 0x1000), (b2, 0x1000), (door_tile, 0x1000), (0x0CCE, 1)),
+            reward=(
+                (b1, 0x1000, 0, 180.0),
+                (b2, 0x1000, 0, 180.0),
+                (door_tile, 0x1000, 0, 160.0),
+            ),
+            chunk=3,
+            width=260,
+            per_cell=28,
+            tube=72.0,
+            max_drop=56,
+            miss_cost=12.0,
+            energy_weight=8.0,
+            max_frames=320,
+            smooth=True,
+        ),
+        label=label,
+    )
+    return wait_ordinary_room(session, ROOM_SPEED_HALL, settle_frames=260, label=label)
+
+
 __all__ = [
+    "play_bat_cave_to_speed_fast",
     "play_speed_return_to_bubble",
     "play_speed_room_to_bat_cave",
     "ROOM_BAT_CAVE",

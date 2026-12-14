@@ -30,7 +30,9 @@ from super_metroid.routes.controller_common import (
     require_room,
     select_weapon,
     unmorph,
+    wait_ordinary_room,
 )
+from super_metroid.routes.skills.beam import BeamSpec, play_beam
 from super_metroid.routes.kpdr.room_ids import (
     ROOM_BOWLING,
     ROOM_GRAVITY,
@@ -836,6 +838,75 @@ def play_gravity_collect(
             f"after {len(body)} frames: {session.state}"
         )
     return session.state
+
+
+_WO_S1_GUIDE = (
+    (2008, 139), (1772, 101), (1678, 224), (1532, 443), (1282, 414),
+    (1143, 443), (892, 459), (551, 522), (182, 570), (297, 587), (344, 587),
+)
+_WO_S1_CHORDS = ("L+B", "L+B+A", "L+A", "L", "R+B", "R+B+A", "R+A", "R", "A", "-")
+_WO_S2_GUIDE = ((510, 651), (580, 651), (665, 683), (715, 645), (750, 651))
+_WO_S2_CHORDS = ("R+B", "R+B+A", "R+A", "R", "L+B", "A", "R+X", "R+B+X", "X+l", "L", "-")
+
+
+def play_west_ocean_to_pancakes_search(session: ControllerSession) -> SuperMetroidState:
+    """Cross West Ocean to Pancakes (0x9461) via 2-stage beam search + col-21 bomb tunnel (r144)."""
+    label = "west_ocean_to_pancakes_search"
+    require_room(session, ROOM_WEST_OCEAN, label)
+    unmorph(session)
+    if int(session.state.selected_item) != 0:
+        select_weapon(session, 0)
+    play_beam(session, BeamSpec(
+        room=ROOM_WEST_OCEAN, guide=_WO_S1_GUIDE, chords=_WO_S1_CHORDS,
+        goal="region", goal_x=(320, 355), goal_y=(575, 610), goal_grounded=True,
+        chunk=4, width=120, per_cell=16, tube=72.0, max_frames=650,
+    ), label=f"{label}_s1")
+    ensure_morph(session)
+    for _ in range(3):
+        if int(session.state.samus_y) >= 640:
+            break
+        for _ in range(24):
+            x = int(session.state.samus_x)
+            if 340 <= x <= 348:
+                break
+            hold(session, 1, "RIGHT" if x < 340 else "LEFT", reason=f"{label}_c21")
+        hold(session, 2, "X", reason=f"{label}_bomb1")
+        for _ in range(65):
+            if int(session.state.samus_y) >= 640:
+                break
+            x = int(session.state.samus_x)
+            hold(session, 1, *(("RIGHT",) if x < 342 else ("LEFT",) if x > 346 else ()), reason=f"{label}_drop1")
+    for _ in range(90):
+        if int(session.state.samus_x) >= 455:
+            break
+        hold(session, 1, "RIGHT", reason=f"{label}_roll1")
+    for _ in range(2):
+        if int(session.state.samus_x) >= 510:
+            break
+        hold(session, 2, "X", reason=f"{label}_bomb2")
+        for _ in range(85):
+            if int(session.state.samus_x) >= 510:
+                break
+            hold(session, 1, "RIGHT", reason=f"{label}_roll2")
+    unmorph(session)
+    play_beam(session, BeamSpec(
+        room=ROOM_WEST_OCEAN, guide=_WO_S2_GUIDE, chords=_WO_S2_CHORDS,
+        goal="region", goal_x=(725, 760), goal_y=(635, 665), goal_grounded=True,
+        chunk=4, width=100, per_cell=16, tube=56.0, max_frames=350,
+    ), label=f"{label}_s2")
+    for frame in range(180):
+        if int(session.state.room_id) == ROOM_PANCAKES:
+            break
+        phase = frame % 16
+        if phase < 4:
+            hold(session, 1, "RIGHT", "X", reason=f"{label}_door_shot")
+        elif phase < 12:
+            hold(session, 1, "RIGHT", "B", reason=f"{label}_door_push")
+        else:
+            hold(session, 1, "RIGHT", "B", "A", reason=f"{label}_door_spin")
+    else:
+        raise TimeoutError(f"{label}: Pancakes door missed: {session.state}")
+    return wait_ordinary_room(session, ROOM_PANCAKES, settle_frames=280, label=label)
 
 
 def require_gravity_collected(

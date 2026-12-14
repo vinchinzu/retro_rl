@@ -1,31 +1,16 @@
-"""Full-knowledge Kraid strategy (RAM positions + Super Missile spray).
+"""Kraid: searched quick kill, older scripted fights, and the Varia pickup.
 
-Deterministic controller only — no vision and no RL. Expects the session
-already inside Kraid's Room (``0xA59F``) from a real doorway entry (or a
-doorway-natural save). Primary weapon: Super Missiles.
-
-Recipe (proven on doorway entry + mid-arena saves):
-  1. Select Supers.
-  2. Hold a left-mid lane (avoid walking into the body).
-  3. Face right and pulse Super fire + periodic jumps.
-  4. Win when body HP hits 0; wait for Brinstar boss bit 0.
-  5. Push the rear (right) blue door into Varia Suit Room.
-  6. Shoot the Chozo, touch the real Varia PLM, wait fanfare.
-
-Body HP and multi-slot layout come from live probes: enemy0 is the body
-(HP 1000); nails/projectiles occupy other slots.
-
-Measured doorway-entry closeout (``eye_hj_kraid_entry``, unlimited assist):
-body zero ~1321f, boss bit ~1520f, Varia room ~1635f, Varia bit ~1975f,
-zero energy restored. Not continuous evidence until composed on the power-on
-KPDR prefix.
+The route skill is :func:`play_kraid_adaptive_kill`: no fixed shot timings and
+no entry delay. :func:`play_kraid_quick_kill_no_hijump` is the fixed-timing V10
+skill, kept so V10 rebuilds; it only clears a few entry frames. The Super-spray
+:func:`play_kraid_fight` serves the assisted boss closeout.
 """
 
 from __future__ import annotations
 
-from collections.abc import Callable, Iterable
+import multiprocessing
 from dataclasses import dataclass
-from itertools import chain, product
+from itertools import product
 from typing import Any
 
 from retro_harness.actions import buttons
@@ -45,6 +30,7 @@ from super_metroid.ram import (
 )
 from super_metroid.routes.controller_common import select_weapon, unmorph
 from super_metroid.routes.runtime import ControllerSession, hold
+from super_metroid.routes.skills.beam import sweep_drops
 
 ROOM_KRAID = 0xA59F
 ROOM_VARIA = 0xA6E2
@@ -169,166 +155,332 @@ def fight_kraid_action(
     )
 
 
+# ---------------------------------------------------------------- adaptive kill
+# No fixed shot timings and no entry delay: from whatever frame the room is
+# entered, the ROM is asked which volley lands soonest (save, try, restore).
+KRAID_EYE_HIT = 0xB6D7
+KRAID_MOUTH_ATTACK = 0xAEE4
+KRAID_BODY_HP = 1000
+_SHOT_DAMAGE = {1: 100, 2: 300}  # selected item -> damage in the mouth
+_EYE_LEAD = 44  # the eye can already be hit this long before the phase-one cue
+
+
 @dataclass(frozen=True)
-class KraidCleanFightEvidence:
+class Volley:
+    """``wait`` frames, then a jump and a shot ``fire`` frames later.
+
+    ``weapon`` 0 is the eye shot: the held charge is released at that frame.
+    """
+
+    weapon: int
+    wait: int
+    jump: int
+    fire: int
+
+
+@dataclass(frozen=True)
+class KraidKill:
+    actions: tuple[Any, ...]
+    cue_frame: int  # ROM phase-one cue, counted from the search start
     kill_frame: int
-    boss_bit_frame: int
-    rollout_restores: int
+    shots: tuple[tuple[int, Volley], ...]  # (landing frame, volley)
+    rollouts: int
 
 
-@dataclass(frozen=True)
-class KraidCleanLeaveEvidence:
-    fight: KraidCleanFightEvidence
-    final_health: int
-    final_missiles: int
-    final_supers: int
+def _volley_step(env: Any, ram: Any, frame: int, volley: Volley) -> tuple[Any, Any]:
+    """Play frame ``frame`` of a volley; return ``(action, ram after it)``."""
+    shot = volley.wait + volley.fire
+    keys = ["A"] if volley.wait <= frame < volley.wait + volley.jump else []
+    selected = int(ram[0x09D2])
+    # Lag frames swallow taps, so selection is closed-loop.
+    if selected != volley.weapon and frame < shot and frame % 4 < 2:
+        keys.append("Y" if selected > volley.weapon else "SELECT")
+    if (frame < shot) if volley.weapon == 0 else (frame == shot):
+        keys.append("X")
+    action = buttons(*keys)
+    env.em.set_button_mask(action, 0)
+    env.em.step()
+    return action, _restored_ram(env)
 
 
-def _kraid_volley(
-    delay: int,
-    jump: int,
-    shots: tuple[int, ...],
-    frames: int,
-    *,
-    select_at: int | None = None,
-) -> list[list[int]]:
-    actions = [buttons()] * delay
-    for frame in range(frames):
-        names = []
-        if frame < jump:
-            names.append("A")
-        if frame == select_at:
-            names.append("SELECT")
-        if frame in shots:
-            names.append("X")
-        actions.append(buttons(*names))
-    return actions
+def _restored_ram(env: Any) -> Any:
+    env.data.update_ram()
+    return env.get_ram()
 
 
-def _search_kraid_volley(
-    session: ControllerSession,
-    candidates: Iterable[list[list[int]]],
-    accept: Callable[[SuperMetroidState], bool],
-    *,
-    reason: str,
-    stop_on_hit: bool = True,
-) -> int:
-    """Try volleys in the emulator, then commit a damage-free result."""
-    env = session.env
-    original = env.em.get_state()
-    energy = session.state.health
-    restores = 0
-    winner = None
-    try:
-        for actions in candidates:
-            env.em.set_state(original)
-            restores += 1
-            for index, action in enumerate(actions):
-                env.step(action)
-                state = parse_env_state(env, mode="nav")
-                if state.health < energy or state.room_id != ROOM_KRAID:
+def _ram_u16(ram: Any, address: int) -> int:
+    return int(ram[address]) | int(ram[address + 1]) << 8
+
+
+_VOLLEY_ENV: dict[str, Any] = {}
+
+
+def _volley_worker(backend: str) -> None:
+    from super_metroid.dev.common import make_dev_env
+
+    env = make_dev_env(backend=backend)
+    env.reset()
+    _VOLLEY_ENV["env"] = env
+
+
+def _try_volleys(
+    job: tuple[bytes, int, list[tuple[tuple[int, int, int], list[int]]]],
+) -> list[tuple[int, bool, int, int, Volley]]:
+    """``(energy lost, mouth let go, landing, shot frame, volley)`` for volleys that land.
+
+    Shots sharing a run-up ``(weapon, wait, jump)`` branch off one simulation of
+    it. A hit in a narrow window snaps the mouth back to half-open with a fresh
+    timer, leaving room for the next shot; any other hit lets it close.
+    """
+    blob, target_hp, groups = job
+    env = _VOLLEY_ENV["env"]
+    landed = []
+    for (weapon, wait, jump), fires in groups:
+        env.em.set_state(blob)
+        ram = _restored_ram(env)
+        energy = _ram_u16(ram, 0x09C2)
+        ammo_at = {1: 0x09C6, 2: 0x09CA}.get(weapon)
+        loaded = _ram_u16(ram, ammo_at) if ammo_at else 0
+        trunk, frame = Volley(weapon, wait, jump, 1 << 20), 0
+        for fire in sorted(fires):
+            volley, shot = Volley(weapon, wait, jump, fire), wait + fire
+            while frame < shot:
+                _action, ram = _volley_step(env, ram, frame, trunk)
+                frame += 1
+            fork, after = env.em.get_state(), ram
+            for f in range(shot, shot + 45):
+                _action, after = _volley_step(env, after, f, volley)
+                if _ram_u16(after, 0x09C2) == 0 or (
+                    ammo_at and f == shot + 4 and _ram_u16(after, ammo_at) >= loaded
+                ):
+                    break  # dead, or the shot never left the cannon
+                if (
+                    _ram_u16(after, KRAID_FUNCTION) == KRAID_EYE_HIT
+                    if weapon == 0
+                    else _ram_u16(after, 0x0F8C) <= target_hp
+                ):
+                    held = (
+                        _ram_u16(after, KRAID_ANIMATION) == KRAID_HALF_OPEN_MOUTH
+                        and _ram_u16(after, KRAID_ANIMATION_TIMER) >= 60
+                    )
+                    lost = energy - _ram_u16(after, 0x09C2)
+                    landed.append((lost, not held, f + 1, shot, volley))
                     break
-                if (stop_on_hit or index == len(actions) - 1) and accept(state):
-                    winner = actions[: index + 1]
-                    break
-            if winner is not None:
-                break
-    finally:
-        env.em.set_state(original)
-        restores += 1
-    if winner is None:
-        raise RuntimeError(f"{reason} failed from {session.state}")
-    for action in winner:
-        session.step(action, reason)
-    return restores
+            env.em.set_state(fork)
+            ram = _restored_ram(env)
+    return landed
 
 
-def play_clean_kraid_leave(session: ControllerSession) -> KraidCleanLeaveEvidence:
-    """Quick-kill Kraid with two missiles and three Supers, then reach Varia."""
-    state = session.state
-    if state.room_id != ROOM_KRAID or state.missiles < 2 or state.super_missiles < 3:
-        raise RuntimeError("Kraid quick kill needs a Kraid entry with two missiles and three Supers")
+def search_kraid_kill(env: Any, *, width: int = 4, jobs: int = 0) -> KraidKill:
+    """Beam search over volleys from a held charge on the ledge to HP zero.
 
-    # Set up on the blue block ledge and wait for the ROM's phase-one cue.
-    hold(session, 2, reason="kraid_entry_release")
-    select_weapon(session, 1)
-    hold(session, 2, reason="kraid_entry_settle")
-    for _ in range(30):
-        if session.state.samus_x >= 59:
+    Each level keeps ``width`` volleys that remove health without damage,
+    preferring ones that hold the mouth open and then the soonest; a node
+    resumes right after its shot leaves, so shots may overlap. Leaves the
+    emulator where it started.
+    """
+    from super_metroid.dev.common import rollout_jobs, state_backend
+
+    start = env.em.get_state()
+    charge = buttons("X")
+    for cue in range(1, 2400):
+        env.step(charge)
+        if read_wram_u16(env, KRAID_FUNCTION) == KRAID_PHASE_ONE_THINKING:
             break
-        hold(session, 1, "RIGHT", reason="kraid_entry_ledge")
-    for _ in range(1500):
-        if read_wram_u16(session.env, KRAID_FUNCTION) == KRAID_PHASE_ONE_THINKING:
-            break
-        hold(session, 1, reason="kraid_rise")
     else:
-        raise RuntimeError("Kraid never reached his first phase")
+        raise RuntimeError("kraid: phase-one cue never came")
+    env.em.set_state(start)
+    lead = [charge] * max(0, cue - _EYE_LEAD)
+    for action in lead:
+        env.step(action)
+    backend = state_backend(start)
+    jobs = rollout_jobs(backend, jobs)
+    rollouts = 0
 
-    # The first missile hits the eye. The second arrives while it glows.
-    openers = chain(
-        [_kraid_volley(14, 8, (5, 17), 42)],
-        (_kraid_volley(delay, jump, (shot, shot + gap), 42)
-         for delay, jump, shot, gap in product((8, 12, 16, 20), (5, 8, 11, 14), (3, 5, 7, 9), (10, 12))),
-    )
-    restores = _search_kraid_volley(
-        session, openers, lambda state: body_hp(state) == 900,
-        reason="kraid_missile_opener", stop_on_hit=False,
-    )
+    def advance(blob: bytes, volley: Volley, frames: int) -> tuple[bytes, list[Any]]:
+        env.em.set_state(blob)
+        ram, actions = _restored_ram(env), []
+        for frame in range(frames):
+            action, ram = _volley_step(env, ram, frame, volley)
+            actions.append(action)
+        return env.em.get_state(), actions
 
-    # A Super that connects at the half-open animation extends that window.
-    supers = chain(
-        [_kraid_volley(0, 8, (11,), 46, select_at=1)],
-        (_kraid_volley(0, jump, (shot,), shot + 35, select_at=1)
-         for jump, shot in product(range(8, 22, 2), range(7, 34, 2))),
-    )
-    restores += _search_kraid_volley(
-        session,
-        supers,
-        lambda state: (
-            body_hp(state) == 600
-            and read_wram_u16(session.env, KRAID_ANIMATION) == KRAID_HALF_OPEN_MOUTH
-            and read_wram_u16(session.env, KRAID_ANIMATION_TIMER) >= 60
-        ),
-        reason="kraid_half_open_super",
-    )
+    def mouth_opens_in(blob: bytes) -> int:
+        env.em.set_state(blob)
+        for frame in range(1, 151):
+            env.step(buttons())
+            if read_wram_u16(env, KRAID_FUNCTION) == KRAID_MOUTH_ATTACK:
+                return frame
+        return 0
 
-    finishers = chain(
-        [_kraid_volley(7, 12, (8, 28), 52)],
-        (_kraid_volley(delay, jump, (shot, shot + gap), shot + gap + 24)
-         for delay, jump, shot, gap in product(range(5, 21, 2), (10, 12, 14, 16), (8, 10, 12), (20, 22, 24))),
-    )
-    restores += _search_kraid_volley(
-        session, finishers, lambda state: body_hp(state) == 0,
-        reason="kraid_finishing_supers",
-    )
-    kill_frame = session.frame
-    for index in range(KraidStrategy().boss_bit_grace_frames):
+    # node: (blob, actions, hp left once shots in flight land, energy lost, shots)
+    root = (env.em.get_state(), lead, KRAID_BODY_HP, 0, ())
+    best: tuple | None = None  # (energy lost, kill frame, actions, shots)
+    with multiprocessing.get_context("spawn").Pool(jobs, initializer=_volley_worker, initargs=(backend,)) as pool:
+
+        def run(blob: bytes, target: int, volleys: list[Volley]) -> list[tuple]:
+            nonlocal rollouts
+            rollouts += len(volleys)
+            run_ups: dict[tuple[int, int, int], list[int]] = {}
+            for v in volleys:
+                run_ups.setdefault((v.weapon, v.wait, v.jump), []).append(v.fire)
+            groups = list(run_ups.items())
+            chunks = [groups[i :: jobs * 3] for i in range(jobs * 3)]
+            parts = pool.map(_try_volleys, [(blob, target, c) for c in chunks if c], chunksize=1)
+            return sorted(
+                (hit for part in parts for hit in part),
+                key=lambda h: (*h[:4], h[4].weapon, h[4].wait, h[4].jump),
+            )
+
+        def eye_shots(node: tuple, waits: range, keep: int) -> list[tuple]:
+            blob, actions, hp, lost, shots = node
+            grid = product(waits, (12, 16, 20, 24), range(2, 36, 2))
+            volleys = [Volley(0, w, j, r) for w, j, r in grid]
+            opened: list[tuple] = []
+            for hurt, _closing, frame, _shot, volley in run(blob, 0, volleys):
+                if any(abs(len(n[1]) - len(actions) - frame) < 6 for n in opened):
+                    continue
+                after, played = advance(blob, volley, frame)
+                landing = len(actions) + frame
+                opened.append((after, actions + played, hp, lost + hurt, shots + ((landing, volley),)))
+                if len(opened) >= keep:
+                    break
+            return opened
+
+        nodes = eye_shots(root, range(0, 70, 3), 2)
+        for _depth in range(12):
+            children: list[tuple] = []
+            bound = best[1] if best else 1 << 20  # no volley after a known kill
+            for node in nodes:
+                blob, actions, hp, lost, _shots = node
+                env.em.set_state(blob)
+                ammo = {1: read_wram_u16(env, 0x09C6), 2: read_wram_u16(env, 0x09CA)}
+                opens = mouth_opens_in(blob)
+                first = range(max(0, opens - 48), opens + 31, 3) if opens else range(0, 31, 2)
+                found: list[tuple] = []
+                for waits in (first, range(0, 150, 3)):
+                    waits = [w for w in waits if len(actions) + w < bound]
+                    for weapon in (2, 1):
+                        # Missiles only finish him, or fill in for missing Supers.
+                        if not ammo[weapon] or (weapon == 1 and hp > 100 and 300 * ammo[2] >= hp):
+                            continue
+                        grid = product(waits, (0, 8, 12, 16, 22), range(1, 29, 3))
+                        volleys = [Volley(weapon, w, j, k) for w, j, k in grid]
+                        at = len(actions)
+                        found += [
+                            (lost + hurt, closing, at + frame, at + shot, volley, frame, shot)
+                            for hurt, closing, frame, shot, volley
+                            in run(blob, hp - _SHOT_DAMAGE[weapon], volleys)
+                        ]
+                    # The first hit must also hold the mouth open.
+                    if any(f[0] == lost and (hp < KRAID_BODY_HP or not f[1]) for f in found):
+                        break
+                found.sort(key=lambda f: f[:4])
+                picked: set[tuple] = set()
+                for total, closing, landing, fired, volley, frame, shot in found:
+                    key = (closing, volley.weapon, landing // 4)
+                    if key not in picked and len(picked) < 2 * width:
+                        picked.add(key)
+                        left = hp - _SHOT_DAMAGE[volley.weapon]
+                        if left <= 0 and total == lost:
+                            bound = min(bound, landing)
+                        children.append((total, left, closing, landing, fired, node, volley, frame, shot))
+            if not children:
+                break
+            children.sort(key=lambda c: c[:5])
+            for total, left, _closing, landing, _fired, node, volley, frame, _shot in children:
+                if left <= 0 and (best is None or (total, landing) < best[:2]):
+                    _, played = advance(node[0], volley, frame)
+                    best = (total, landing, node[1] + played, node[4] + ((landing, volley),))
+            nodes, seen = [], set()
+            for total, left, closing, landing, fired, node, volley, _frame, shot in children:
+                key = (left, closing, landing // 3, fired // 3)
+                if left <= 0 or key in seen or (best is not None and fired + 12 >= best[1]):
+                    continue
+                seen.add(key)
+                after, played = advance(node[0], volley, shot + 1)
+                nodes.append((after, node[1] + played, left, total, node[4] + ((landing, volley),)))
+                if len(nodes) >= width:
+                    break
+            if not nodes:
+                break
+    env.em.set_state(start)
+    if best is None:
+        raise RuntimeError(f"kraid: no volley sequence kills him ({rollouts} rollouts)")
+    return KraidKill(tuple(best[2]), cue, best[1], best[3], rollouts)
+
+
+def _leave_over_rear_lip(session: ControllerSession, label: str) -> SuperMetroidState:
+    """Rear ledge base, jump the lip, shoot the door with the beam, settle in Varia."""
+    for _ in range(250):
+        st = hold(session, 1, "RIGHT", "B", reason=f"{label}_rear_run")
+        if st.samus_x >= 427 and st.velocity_y == 0 and st.vertical_direction == 0:
+            break
+    jump_from = 0
+    for f in range(350):
+        st = session.state
+        if st.room_id == ROOM_VARIA and st.game_state == 8 and not st.door_transition:
+            return st
+        if st.room_id == ROOM_VARIA or st.door_transition:
+            hold(session, 1, reason=f"{label}_rear_settle")
+        elif f - jump_from == 8 and st.vertical_direction == 0:
+            # A was already down on arrival, so no jump started: press it again.
+            hold(session, 1, "RIGHT", "B", reason=f"{label}_rear_repress")
+            jump_from = f + 1
+        elif f - jump_from < 40:
+            hold(session, 1, "RIGHT", "B", "A", reason=f"{label}_rear_jump")
+        else:
+            hold(session, 1, "RIGHT", "X" if f % 6 == 0 else "B", reason=f"{label}_rear_door")
+    raise RuntimeError(f"{label}: Varia room did not settle: {session.state}")
+
+
+def play_kraid_adaptive_kill(session: ControllerSession) -> SuperMetroidState:
+    """Kill Kraid from any left-door entry, take his drops, and reach Varia.
+
+    Phase-one quick kill found by :func:`search_kraid_kill`; then
+    :func:`~super_metroid.routes.skills.beam.sweep_drops` fills the tanks while
+    the death animation holds the door shut. Needs Charge and 1000 damage of
+    Missiles (100) and Supers (300).
+    """
+    label = "kraid_adaptive"
+    state = session.state
+    if state.room_id != ROOM_KRAID:
+        raise RuntimeError(f"{label}: expected room 0x{ROOM_KRAID:04X}, got 0x{state.room_id:04X}")
+    if 100 * state.missiles + 300 * state.super_missiles < KRAID_BODY_HP:
+        raise RuntimeError(
+            f"{label}: not enough ammo for a kill, M={state.missiles} S={state.super_missiles}"
+        )
+    if state.selected_item != WEAPON_BEAM:
+        hold(session, 1, "Y", reason=f"{label}_beam")
+    # Charge on the way to the blue-block ledge.
+    for _ in range(60):
+        if session.state.samus_x >= 62:
+            break
+        hold(session, 1, "RIGHT", "X", reason=f"{label}_ledge")
+    entered = session.frame
+    kill = search_kraid_kill(session.env)
+    for action in kill.actions:
+        session.step(action, f"{label}_kill")
+    if body_hp(session.state) != 0:
+        raise RuntimeError(f"{label}: replay left Kraid at HP={body_hp(session.state)}")
+    swept = sweep_drops(session, label=label, exit_x=427)
+    for waited in range(KraidStrategy().boss_bit_grace_frames):
         if kraid_defeated(session.env):
             break
-        hold(session, 1, *fight_kraid_action(session.state, index, body_dead=True), reason="kraid_death")
+        hold(session, 1, reason=f"{label}_boss_bit")
     else:
-        raise RuntimeError("Kraid's boss bit did not set")
-    fight = KraidCleanFightEvidence(kill_frame, session.frame, restores)
-
-    # A first-phase kill leaves the right lip intact. Jump from its base,
-    # then shoot while descending onto the door's standing-height band.
-    select_weapon(session, WEAPON_BEAM)
-    for _ in range(180):
-        state = hold(session, 1, "RIGHT", "B", reason="kraid_rear_ledge")
-        if state.samus_x == 427 and state.samus_y == 427 and state.velocity_y == 0:
-            break
-    else:
-        raise RuntimeError("Kraid rear ledge approach failed")
-    hold(session, 50, "A", "RIGHT", "B", reason="kraid_rear_ledge_jump")
-    for index in range(120):
-        state = hold(session, 1, "RIGHT", "X" if index % 6 == 0 else "B", reason="kraid_rear_door")
-        if state.room_id == ROOM_VARIA or state.game_state != 8:
-            break
-    for _ in range(240):
-        state = hold(session, 1, reason="kraid_rear_settle")
-        if state.room_id == ROOM_VARIA and state.game_state == 8 and not state.door_transition:
-            return KraidCleanLeaveEvidence(fight, state.health, state.missiles, state.super_missiles)
-    raise RuntimeError("Kraid rear exit did not settle in Varia")
+        raise RuntimeError(f"{label}: Kraid boss bit did not set")
+    st = session.state
+    print(
+        f"[{label}] from frame {entered}: phase-one cue +{kill.cue_frame}f, kill +{kill.kill_frame}f; "
+        f"shots (landing, weapon, chosen wait) {[(f, v.weapon, v.wait) for f, v in kill.shots]}; "
+        f"{kill.rollouts} rollouts; drop sweep {swept}f, then {waited}f idle for the boss bit; "
+        f"E={st.health} M={st.missiles} S={st.super_missiles}",
+        flush=True,
+    )
+    if session.state.selected_item != WEAPON_BEAM:
+        hold(session, 1, "Y", reason=f"{label}_rear_beam")
+    return _leave_over_rear_lip(session, label)
 
 
 def play_kraid_quick_kill_no_hijump(session: ControllerSession) -> SuperMetroidState:
@@ -437,21 +589,7 @@ def play_kraid_quick_kill_no_hijump(session: ControllerSession) -> SuperMetroidS
 
     # Switch to beam, reach the rear ledge base, and clear the lip without Hi-Jump.
     hold(session, 1, "Y", reason=f"{label}_rear_beam")
-    for _ in range(250):
-        st = hold(session, 1, "RIGHT", "B", reason=f"{label}_rear_run")
-        if st.samus_x >= 427 and st.velocity_y == 0 and st.vertical_direction == 0:
-            break
-    for f in range(350):
-        st = session.state
-        if st.room_id == ROOM_VARIA and st.game_state == 8 and not st.door_transition:
-            return st
-        if st.room_id == ROOM_VARIA or st.door_transition:
-            hold(session, 1, reason=f"{label}_rear_settle")
-        elif f < 40:
-            hold(session, 1, "RIGHT", "B", "A", reason=f"{label}_rear_jump")
-        else:
-            hold(session, 1, "RIGHT", "X" if f % 6 == 0 else "B", reason=f"{label}_rear_door")
-    raise RuntimeError(f"{label}: Varia room did not settle: {session.state}")
+    return _leave_over_rear_lip(session, label)
 
 
 def play_kraid_fight(

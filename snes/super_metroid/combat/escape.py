@@ -585,6 +585,199 @@ def play_tourian_escape_four_search(session: ControllerSession) -> SimpleNamespa
     )
 
 
+def _play_tas_escape(
+    session: ControllerSession, room: int, dest: int, steps: tuple, label: str,
+    fallback: Callable[[ControllerSession], object], gap_weight: float = 2.0,
+) -> object:
+    """Follow the 100% movie through one escape room; the older skill if it is lost."""
+    from super_metroid.routes.skills.tas_follow import TasRoom, play_tas_room
+
+    if session.state.room_id != room or session.state.timer_type not in ACTIVE_ESCAPE_TIMER_STATES:
+        raise RuntimeError(f"{label} requires room 0x{room:04X} with the timer running")
+    try:
+        return play_tas_room(
+            session, TasRoom.load(room), steps, dest=dest, label=label, gap_weight=gap_weight,
+        )
+    except TimeoutError as error:
+        print(f"[{label}] {error}; falling back", flush=True)
+        return fallback(session)
+
+
+def _through(max_frames: int, door_y: int | None = None) -> tuple:
+    from super_metroid.routes.skills.tas_follow import Follow
+
+    return (Follow(max_frames=max_frames, per_cell=24, door_y=door_y),)
+
+
+def play_tourian_escape_one_tas(session: ControllerSession) -> object:
+    """Escape Room 1: arm-pumped dash and the drop through the floor hatch."""
+    return _play_tas_escape(
+        session, ROOM_ESCAPE_1, ROOM_ESCAPE_2, _through(520), "escape_room1_tas",
+        play_tourian_escape_one,
+    )
+
+
+def play_tourian_escape_two_tas(session: ControllerSession) -> object:
+    """Escape Room 2: fall to the hatch with the movie's line."""
+    return _play_tas_escape(
+        session, ROOM_ESCAPE_2, ROOM_ESCAPE_3, _through(520), "escape_room2_tas",
+        play_tourian_escape_two,
+    )
+
+
+def play_tourian_escape_three_tas(session: ControllerSession) -> object:
+    """Escape Room 3: full-speed corridor and the straight right shaft.
+
+    The door must be taken in the movie's rising spin, or Room 4 opens falling.
+    """
+    return _play_tas_escape(
+        session, ROOM_ESCAPE_3, ROOM_ESCAPE_4, _through(1050, door_y=5), "escape_room3_tas",
+        play_tourian_escape_three_search,
+    )
+
+
+def _escape_four_steps() -> tuple:
+    """Room 4 up to the movie's speed run, then our own climb to the door.
+
+    The movie ends on a Spring Ball bounce and a shinespark floor clip, which
+    this route cannot reproduce; the climb after it is a chord beam.
+    """
+    from super_metroid.routes.skills.beam import BeamSpec
+    from super_metroid.routes.skills.tas_follow import TRACK_CHORDS, Finish, Follow, Replay
+
+    def reach(goal: int, near: float) -> Follow:
+        return Follow(goal, near)
+
+    def track(goal: int, near: float) -> Follow:
+        return Follow(
+            goal, near, chunk=1, per_cell=40, shifts=(-2, -1, 0, 1, 2), chords=TRACK_CHORDS,
+            max_frames=260, retries=((9, 600, 60), (18, 900, 60)),
+        )
+
+    chords = ("-", "L", "R", "A", "L+A", "R+A", "L+B", "R+B", "L+B+A", "R+B+A", "B+A", "D")
+    # The last leg must also shoot the exit hatch open.
+    door_chords = ("-", "L", "R", "A", "R+A", "R+B", "R+B+A", "X", "R+X", "R+B+X", "R+B+l", "R+B+r")
+    legs = tuple(
+        BeamSpec(
+            room=ROOM_ESCAPE_4, chunk=3, per_cell=40, tube=130.0, extra_frames=18,
+            energy_weight=3.0, **leg,
+        )
+        for leg in (
+            dict(chords=chords, width=500, max_frames=420,
+                 guide=((222, 1388), (330, 1370), (370, 1300), (420, 1180), (425, 1080),
+                        (420, 950), (430, 830), (425, 720), (430, 620), (420, 560)),
+                 goal="region", goal_x=(380, 470), goal_y=(520, 640)),
+            dict(chords=chords, width=500, max_frames=420,
+                 guide=((425, 600), (420, 520), (390, 525), (360, 475), (320, 470),
+                        (305, 430), (312, 400), (330, 372)),
+                 goal="region", goal_x=(300, 380), goal_y=(340, 400)),
+            dict(chords=door_chords, width=300, max_frames=300,
+                 guide=((320, 385), (420, 390), (560, 395), (700, 395), (800, 395)),
+                 goal="door", goal_x=(700, 790), goal_y=(340, 420)),
+        )
+    )
+    return (
+        # Left shaft and upper corridor, ending frame-tight before the first moonfall.
+        reach(70, 18), reach(140, 18), reach(210, 8), reach(240, 3),
+        Replay(295),
+        *(track(goal, near) for goal, near in (
+            (300, 5), (305, 5), (310, 5), (312, 5), (317, 5), (324, 5), (335, 5), (350, 5),
+            (362, 5), (370, 4), (374, 4), (378, 4), (382, 4), (386, 4), (390, 4), (396, 4),
+            (402, 6), (409, 8), (425, 12), (460, 5),
+        )),
+        # The charge-in-place short charge only ticks when played verbatim.
+        Replay(572, offsets=(-2, -1, 0, 1, 2)),
+        Finish(legs, seeds=1, kept=2),
+    )
+
+
+def play_tourian_escape_four_tas(session: ControllerSession) -> object:
+    """Escape Room 4: both moonfalls and the short charge, then climb out."""
+    # The Climb does not follow the movie, so take the fastest way out.
+    return _play_tas_escape(
+        session, ROOM_ESCAPE_4, ROOM_CLIMB, _escape_four_steps(), "escape_room4_tas",
+        play_tourian_escape_four_search, gap_weight=0.0,
+    )
+
+
+def play_escape_parlor_beam(session: ControllerSession) -> object:
+    """Parlor in three beam legs: up to the shelf, up to the corridor, dash to the door."""
+    from super_metroid.routes.skills.beam import BeamSpec, play_climb, play_door_leg
+
+    if session.state.room_id != ROOM_PARLOR or session.state.timer_type not in ACTIVE_ESCAPE_TIMER_STATES:
+        raise RuntimeError("escape parlor beam requires the Parlor with the timer running")
+    climb = ("-", "L", "R", "A", "L+A", "R+A", "L+B", "R+B", "L+B+A", "R+B+A", "B+A", "X", "R+X", "L+X")
+    dash = ("-", "R", "R+B", "R+B+A", "R+A", "R+B+l", "R+B+r", "R+B+X", "R+X", "A", "R+B+D", "L")
+
+    def leg(**spec) -> BeamSpec:
+        return BeamSpec(
+            room=ROOM_PARLOR, chunk=3, width=400, per_cell=40, max_frames=360,
+            extra_frames=18, energy_weight=3.0, **spec,
+        )
+
+    lower = leg(
+        chords=climb, tube=110.0, goal="region", goal_x=(350, 480), goal_y=(540, 640),
+        guide=((366, 1209), (425, 1090), (430, 1000), (400, 930), (405, 820), (405, 700),
+               (425, 600), (420, 560)),
+    )
+    upper = leg(
+        chords=climb, tube=110.0, goal="region", goal_x=(390, 560), goal_y=(110, 180),
+        guide=((420, 600), (425, 560), (405, 420), (385, 340), (420, 230), (390, 195),
+               (415, 160), (470, 139)),
+    )
+    corridor = leg(
+        chords=dash, tube=90.0, goal="door", goal_x=(1200, 1300), goal_y=(80, 180),
+        guide=((415, 160), (500, 139), (700, 130), (900, 100), (1050, 110), (1150, 145),
+               (1300, 139)),
+    )
+    # A search that finds nothing has pressed nothing yet only on the first leg.
+    entry = session.env.em.get_state()
+    try:
+        play_climb(session, (lower,), label="escape_parlor_beam")
+    except TimeoutError as error:
+        print(f"[escape_parlor_beam] {error}; falling back", flush=True)
+        session.env.em.set_state(entry)
+        return play_escape_parlor_search(session)
+    play_climb(session, (upper,), label="escape_parlor_beam_upper")
+    return play_door_leg(session, (corridor,), ROOM_LANDING_SITE, label="escape_parlor_beam_door")
+
+
+# Samus's pose once the gunship has taken her.
+_SHIP_POSE = 0x9B
+# From the west door along the low ground and up onto the deck: dash, fly, brake
+# and press Down at the middle of the ship.
+_SHIP_GUIDE = (
+    (40, 1163), (180, 1210), (420, 1210), (620, 1195), (760, 1205), (900, 1070), (1050, 1040),
+    (1152, 1060), (1152, 1091),
+)
+
+
+def play_ship_launch_searched(session: ControllerSession) -> SuperMetroidState:
+    """Row 339: search the run to the gunship, then wait for the ending."""
+    from super_metroid.routes.skills.beam import BeamSpec, play_beam
+
+    state = session.state
+    if state.room_id != ROOM_LANDING_SITE or state.timer_type != 6:
+        raise RuntimeError("ship launch requires Landing Site with the Zebes escape timer running")
+    play_beam(
+        session,
+        BeamSpec(
+            room=ROOM_LANDING_SITE, guide=_SHIP_GUIDE,
+            chords=("-", "R", "R+B", "R+A", "R+A+B", "A", "L", "L+A", "D", "r+R+B", "l+R+B"),
+            goal="region", goal_x=(1100, 1200), goal_y=(1070, 1110),
+            goal_words=((0x0A1C, 1, _SHIP_POSE),), chunk=3, width=400, per_cell=40, tube=140.0,
+            max_frames=420, energy_weight=2.0, smooth=True,
+        ),
+        label="escape_ship_search",
+    )
+    for _ in range(1800):
+        state = session.state
+        if state.phase is GameplayPhase.ENDING_OR_CREDITS:
+            return state
+        session.step(snes_action(dtype=np.int8), "escape_ship_launch")
+    raise TimeoutError(f"ship launch did not reach the ending: {session.state}")
+
+
 def _ship_approach(
     state: SuperMetroidState, *, jumped: bool, down_held: bool
 ) -> tuple[str, ...]:

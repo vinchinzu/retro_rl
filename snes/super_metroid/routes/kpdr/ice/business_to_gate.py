@@ -180,11 +180,42 @@ def _drop_to_ice_super_band(session: ControllerSession, label: str) -> None:
         )
 
 
-def _open_ice_super_and_enter(session: ControllerSession, label: str) -> None:
+def _open_ice_super_and_enter(
+    session: ControllerSession,
+    label: str,
+    *,
+    single_super: bool = False,
+) -> None:
     """Super pressure LEFT on green door + walk into Ice Gate."""
     unmorph(session)
     if int(session.state.selected_item) != 2:
         select_weapon(session, 2)
+    if single_super:
+        # Face LEFT, fire exactly 1 Super Missile, then push LEFT+B through the opening hatch.
+        supers_before = int(session.state.super_missiles)
+        fired = False
+        since_fire = 0
+        for _ in range(SUPER_PRESSURE_FRAMES):
+            state = session.state
+            if state.room_id == ROOM_ICE_GATE or state.game_state != 8 or state.door_transition:
+                return
+            if not fired:
+                if int(state.facing) != 4:
+                    hold(session, 1, "LEFT", reason=f"{label}_face_left")
+                    continue
+                hold(session, 1, "LEFT", "X", reason=f"{label}_super_one")
+                if int(session.state.super_missiles) < supers_before:
+                    fired = True
+                    since_fire = 0
+                continue
+            since_fire += 1
+            # Fallback retry only if the first shot somehow missed after 75f.
+            if since_fire >= 75 and int(state.super_missiles) > 0:
+                supers_before = int(state.super_missiles)
+                fired = False
+                continue
+            hold(session, 1, "LEFT", "B", reason=f"{label}_enter_left")
+        return
     hold(session, 4, reason=f"{label}_super_ready")
 
     for frame in range(SUPER_PRESSURE_FRAMES):
@@ -498,7 +529,11 @@ _FLOOR_TO_LIP_CHORDS = (
 )
 
 
-def play_business_floor_to_ice_gate_search(session: ControllerSession) -> SuperMetroidState:
+def play_business_floor_to_ice_gate_search(
+    session: ControllerSession,
+    *,
+    single_super: bool = False,
+) -> SuperMetroidState:
     """Business Center floor → Ice Gate: Super pre-selected on the run, beam to the lip.
 
     Replaces the floor-to-elevator climb and drop (3,786f on the V10 r110 leave)
@@ -533,7 +568,7 @@ def play_business_floor_to_ice_gate_search(session: ControllerSession) -> SuperM
             ),
             label=label,
         )
-    _open_ice_super_and_enter(session, label)
+    _open_ice_super_and_enter(session, label, single_super=single_super)
     state = wait_ordinary_room(session, ROOM_ICE_GATE, settle_frames=ICE_GATE_SETTLE_FRAMES, label=label)
     for _ in range(40):
         st = hold(session, 1, reason=f"{label}_stand")
@@ -542,7 +577,13 @@ def play_business_floor_to_ice_gate_search(session: ControllerSession) -> SuperM
     return state
 
 
+def play_business_floor_to_ice_gate_v11(session: ControllerSession) -> SuperMetroidState:
+    """V11 Business Center floor -> Ice Gate: beam to lip and spend exactly 1 Super on the green door."""
+    return play_business_floor_to_ice_gate_search(session, single_super=True)
+
+
 __all__ = [
     "play_business_floor_to_ice_gate_search",
+    "play_business_floor_to_ice_gate_v11",
     "play_business_to_ice_gate",
 ]

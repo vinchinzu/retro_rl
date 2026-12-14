@@ -51,6 +51,34 @@ _ENEMY_BASE = 0x0F78
 _ENEMY_STRIDE = 0x40
 _ENEMY_SLOTS = 16
 
+# Mother Brain (row 331) needs 6 Supers and the doors from Big Boy to her take 3.
+SUPER_RESERVE = 9
+
+
+@dataclass(frozen=True)
+class MetroidPlan:
+    """How a frozen Metroid is killed: 5 Missiles, or 1 Super.
+
+    ``missile_floor``: below this many Missiles a Super takes the kill.
+    ``spend_full``: fire a Super while the stock is full, so a drop is not lost.
+    """
+
+    missile_floor: int = 8
+    spend_full: bool = True
+
+
+DEFAULT_PLAN = MetroidPlan()
+
+
+def use_super_on(plan: MetroidPlan, supers: int, max_supers: int, missiles: int, *, prefer_supers: bool) -> bool:
+    """Whether a frozen Metroid takes a Super (1 hit) rather than 5 Missiles."""
+    if supers <= 0:
+        return False
+    return ((plan.spend_full and supers >= max_supers) or (prefer_supers and supers >= 14)
+            or missiles < plan.missile_floor or missiles < 5)
+METROID_PLANS = tuple(MetroidPlan(m, f) for m in (8, 5) for f in (True, False))
+
+
 _MORPH_POSES = frozenset({
     0x001D, 0x001E, 0x001F, 0x0031, 0x0032, 0x0041,
     0x0079, 0x007A, 0x007B, 0x007C, 0x007D, 0x007E,
@@ -346,6 +374,7 @@ def _clear_metroids(
     vertical_order: bool,
     room_x_max: int,
     label: str,
+    plan: MetroidPlan = DEFAULT_PLAN,
 ) -> None:
     """Clear every Metroid in the current room with zero save/restore.
 
@@ -479,7 +508,7 @@ def _clear_metroids(
             s_cur = read_wram_u16(env, ADDR_SUPER_MISSILES)
             s_max = read_wram_u16(env, ADDR_MAX_SUPER_MISSILES)
             m_cur = read_wram_u16(env, ADDR_MISSILES)
-            use_super = (s_cur >= s_max) or (prefer_supers and s_cur >= 14) or (m_cur < 8 and s_cur > 0)
+            use_super = use_super_on(plan, s_cur, s_max, m_cur, prefer_supers=prefer_supers)
             weapon = 2 if use_super else 1
             _fast_select(session, weapon, label)
 
@@ -562,7 +591,7 @@ def _clear_metroids(
     _fast_select(session, 0, label)
 
 
-def play_metroid_room_1(session: ControllerSession) -> SuperMetroidState:
+def play_metroid_room_1(session: ControllerSession, plan: MetroidPlan = DEFAULT_PLAN) -> SuperMetroidState:
     """Metroid Room 1 (0xDAE1 -> 0xDB31, row 316): 4 Metroids, exit left."""
     label = "metroid_room_1"
     require_room(session, ROOM_METROID_1, label)
@@ -573,6 +602,7 @@ def play_metroid_room_1(session: ControllerSession) -> SuperMetroidState:
         vertical_order=False,
         room_x_max=1485,
         label=label,
+        plan=plan,
     )
     return _fly_to(
         session,
@@ -584,7 +614,7 @@ def play_metroid_room_1(session: ControllerSession) -> SuperMetroidState:
     )
 
 
-def play_metroid_room_2(session: ControllerSession) -> SuperMetroidState:
+def play_metroid_room_2(session: ControllerSession, plan: MetroidPlan = DEFAULT_PLAN) -> SuperMetroidState:
     """Metroid Room 2 (0xDB31 -> 0xDB7D, row 317): 2 Metroids, exit bottom-right."""
     label = "metroid_room_2"
     require_room(session, ROOM_METROID_2, label)
@@ -595,6 +625,7 @@ def play_metroid_room_2(session: ControllerSession) -> SuperMetroidState:
         vertical_order=True,
         room_x_max=224,
         label=label,
+        plan=plan,
     )
     # If on an upper shelf (y < 360) after the last kill, run off it before heading to the exit.
     drop_dir = "LEFT" if session.state.samus_x > 128 else "RIGHT"
@@ -632,7 +663,7 @@ def play_metroid_room_2(session: ControllerSession) -> SuperMetroidState:
     )
 
 
-def play_metroid_room_3(session: ControllerSession) -> SuperMetroidState:
+def play_metroid_room_3(session: ControllerSession, plan: MetroidPlan = DEFAULT_PLAN) -> SuperMetroidState:
     """Metroid Room 3 (0xDB7D -> 0xDBCD, row 318): 3 Metroids, exit right."""
     label = "metroid_room_3"
     require_room(session, ROOM_METROID_3, label)
@@ -643,6 +674,7 @@ def play_metroid_room_3(session: ControllerSession) -> SuperMetroidState:
         vertical_order=False,
         room_x_max=1495,
         label=label,
+        plan=plan,
     )
     return _fly_to(
         session,
@@ -654,7 +686,7 @@ def play_metroid_room_3(session: ControllerSession) -> SuperMetroidState:
     )
 
 
-def play_metroid_room_4(session: ControllerSession) -> SuperMetroidState:
+def play_metroid_room_4(session: ControllerSession, plan: MetroidPlan = DEFAULT_PLAN) -> SuperMetroidState:
     """Metroid Room 4 (0xDBCD -> 0xDC19, row 319): 3 Metroids, exit floor hatch."""
     label = "metroid_room_4"
     require_room(session, ROOM_METROID_4, label)
@@ -665,6 +697,7 @@ def play_metroid_room_4(session: ControllerSession) -> SuperMetroidState:
         vertical_order=True,
         room_x_max=224,
         label=label,
+        plan=plan,
     )
     # Drop off any upper ledge down to the bottom floor (y >= 425) before aligning on the hatch.
     drop_dir = "RIGHT" if session.state.samus_x < 128 else "LEFT"
@@ -708,12 +741,36 @@ def play_metroid_room_4(session: ControllerSession) -> SuperMetroidState:
     raise TimeoutError(f"{label}: failed to open floor hatch to 0x{ROOM_HOPPER:04X}: {session.state}")
 
 
-def play_metroid_rooms_all(session: ControllerSession) -> SuperMetroidState:
+def play_metroid_rooms_all(session: ControllerSession, plan: MetroidPlan = DEFAULT_PLAN) -> SuperMetroidState:
     """Clear all four Metroid Rooms (rows 316–319: 0xDAE1 -> 0xDC19) restore-free."""
-    play_metroid_room_1(session)
-    play_metroid_room_2(session)
-    play_metroid_room_3(session)
-    return play_metroid_room_4(session)
+    play_metroid_room_1(session, plan)
+    play_metroid_room_2(session, plan)
+    play_metroid_room_3(session, plan)
+    return play_metroid_room_4(session, plan)
+
+
+def _plan_trial(session: ControllerSession, plan: MetroidPlan) -> None:
+    """Race trial: all four rooms; leaving fewer than ``SUPER_RESERVE`` Supers is a miss."""
+    play_metroid_rooms_all(session, plan)
+    if session.state.super_missiles < SUPER_RESERVE:
+        raise RuntimeError(f"metroid rooms left {session.state.super_missiles} Supers")
+
+
+def play_metroid_rooms_raced(session: ControllerSession) -> SuperMetroidState:
+    """Rows 316-319 with the weapon plan raced from the live entry.
+
+    The Metroids' drops depend on the RNG at arrival, so one fixed rule can run
+    short of Missiles and spend the Supers Mother Brain needs. Each plan clears
+    the four rooms in a worker emulator; the fastest that keeps
+    ``SUPER_RESERVE`` Supers is played. Nothing writes RAM.
+    """
+    from super_metroid.routes.skills.race import race
+
+    require_room(session, ROOM_METROID_1, "metroid_rooms_raced")
+    plan, frames, cleared = race(session, _plan_trial, list(METROID_PLANS), label="metroid_rooms_raced")
+    print(f"[metroid_rooms_raced] {cleared}/{len(METROID_PLANS)} plans keep {SUPER_RESERVE} Supers; "
+          f"missile floor {plan.missile_floor}, spend when full {plan.spend_full} -> {frames}f", flush=True)
+    return play_metroid_rooms_all(session, plan)
 
 
 def play_metroid_rooms_v8_entry(session: ControllerSession) -> SuperMetroidState:
@@ -728,17 +785,11 @@ def play_metroid_rooms_v8_entry(session: ControllerSession) -> SuperMetroidState
     return play_metroid_rooms_all(session)
 
 
-def play_big_boy_room(session: ControllerSession) -> SuperMetroidState:
-    """Big Boy Room (0xDCB1 -> 0xDCFF, rows 322–323) restore-free Skill.
+def drain_by_big_boy(session: ControllerSession, label: str = "big_boy_room") -> bool:
+    """Run west into the Baby Metroid and wait out the drain until it flies off.
 
-    Works from ANY entry energy (unlike the fixed-length human tape whose
-    drain duration shifts with entry HP) and cuts ~50s of wandering/idle.
-    Enters on the right at (984, 142), flies left to trigger the Baby Metroid
-    cutscene, waits until the Baby flies off-screen left (enemy0_x > 60000),
-    then flies over the x=309 pillar and x=101 step into Seaweed Room (0xDCFF).
+    Returns False if Samus reached the Seaweed Room before the drain ended.
     """
-    label = "big_boy_room"
-    require_room(session, ROOM_BIG_BOY, label)
     env = session.env
     _fast_select(session, 0, label)
 
@@ -747,7 +798,7 @@ def play_big_boy_room(session: ControllerSession) -> SuperMetroidState:
     for f in range(4800):
         s = session.state
         if s.room_id == ROOM_SEAWEED:
-            return wait_ordinary_room(session, ROOM_SEAWEED, settle_frames=320, label=label)
+            return False
         if s.game_state != 8:
             hold(session, 1, reason=f"{label}_wait_gs8")
             continue
@@ -755,49 +806,7 @@ def play_big_boy_room(session: ControllerSession) -> SuperMetroidState:
         baby_x = read_wram_u16(env, 0x0F7A)
         # Baby Metroid flies off-screen left (wraps to ~65454) when cutscene ends!
         if s.health <= 1 and baby_x > 60000 and s.pose != 233:
-            # First cross past the mid-room pillar (x=309) onto the left floor (x <= 150).
-            if s.samus_x > 165:
-                if 290 <= s.samus_x <= 355 and s.samus_y > 140:
-                    hold(session, 10, "RIGHT", "B", reason=f"{label}_clear_pillar")
-                    # A running spin-jump clears the pillar from its lower ledge.
-                    hold(session, 14, "LEFT", "B", "A", reason=f"{label}_takeoff")
-                _fly_to(session, [(250, 125), (150, 155)], max_frames=400, label=f"{label}_to_left")
-            # Break the shot blocks guarding the left exit staircase (x=101,y=187 -> x=85,y=171 -> x=57,y=139 -> door at x=16,y=108)!
-            for ef in range(400):
-                s2 = session.state
-                if s2.room_id == ROOM_SEAWEED:
-                    return wait_ordinary_room(session, ROOM_SEAWEED, settle_frames=320, label=label)
-                if s2.samus_x <= 72 and s2.samus_y <= 148:
-                    # On the upper door ledge (y<=145): shoot LEFT to open, jump LEFT+A up into (20,108)!
-                    if ef % 20 == 2:
-                        hold(session, 1, "LEFT", "X", reason=f"{label}_door_shoot")
-                    elif ef % 20 == 5:
-                        hold(session, 1, "DOWN", "X", reason=f"{label}_door_crouch_shoot")
-                    elif ef % 20 < 17:
-                        hold(session, 1, "LEFT", "A", reason=f"{label}_door_jump")
-                    else:
-                        hold(session, 1, "LEFT", reason=f"{label}_door_enter")
-                elif s2.samus_x > 94:
-                    # Approach (101, 187), shoot LEFT+R to clear the first shot block, then hop to (85, 171)!
-                    if s2.samus_x > 106:
-                        hold(session, 1, "LEFT", "B", reason=f"{label}_to_step1")
-                    elif ef % 24 < 6:
-                        hold(session, 1, "LEFT", "R", "X", reason=f"{label}_break_blk1")
-                    elif ef % 24 < 18:
-                        hold(session, 1, "LEFT", "A", reason=f"{label}_hop_step1")
-                    else:
-                        hold(session, 1, "LEFT", reason=f"{label}_land_step1")
-                elif s2.samus_y > 148:
-                    # On (85, 171): shoot UP to clear the overhead shot block, then hop left onto (57, 139)!
-                    if ef % 26 < 6:
-                        hold(session, 1, "UP", "X", reason=f"{label}_break_blk2")
-                    elif ef % 26 < 18:
-                        hold(session, 1, "LEFT", "A", reason=f"{label}_hop_step2")
-                    else:
-                        hold(session, 1, "LEFT", reason=f"{label}_land_step2")
-                else:
-                    hold(session, 1, "LEFT", "B", reason=f"{label}_run_door")
-            raise TimeoutError(f"{label}: failed to enter doorway corridor: {session.state}")
+            return True
 
         stuck = stuck + 1 if s.samus_x == prev_x else 0
         prev_x = s.samus_x
@@ -812,7 +821,66 @@ def play_big_boy_room(session: ControllerSession) -> SuperMetroidState:
                 hold(session, 1, "LEFT", "B", reason=f"{label}_hop_air")
         else:
             hold(session, 1, "LEFT", "B", reason=f"{label}_run")
-    raise TimeoutError(f"{label}: failed to reach Seaweed Room 0xDCFF: {session.state}")
+    raise TimeoutError(f"{label}: the Baby never finished with Samus: {session.state}")
+
+
+def play_big_boy_room(session: ControllerSession) -> SuperMetroidState:
+    """Big Boy Room (0xDCB1 -> 0xDCFF, rows 322–323) restore-free Skill.
+
+    Works from ANY entry energy (unlike the fixed-length human tape whose
+    drain duration shifts with entry HP) and cuts ~50s of wandering/idle.
+    Enters on the right at (984, 142), flies left to trigger the Baby Metroid
+    cutscene, waits until the Baby flies off-screen left (enemy0_x > 60000),
+    then flies over the x=309 pillar and x=101 step into Seaweed Room (0xDCFF).
+    """
+    label = "big_boy_room"
+    require_room(session, ROOM_BIG_BOY, label)
+    if not drain_by_big_boy(session, label):
+        return wait_ordinary_room(session, ROOM_SEAWEED, settle_frames=320, label=label)
+    # First cross past the mid-room pillar (x=309) onto the left floor (x <= 150).
+    s = session.state
+    if s.samus_x > 165:
+        if 290 <= s.samus_x <= 355 and s.samus_y > 140:
+            hold(session, 10, "RIGHT", "B", reason=f"{label}_clear_pillar")
+            # A running spin-jump clears the pillar from its lower ledge.
+            hold(session, 14, "LEFT", "B", "A", reason=f"{label}_takeoff")
+        _fly_to(session, [(250, 125), (150, 155)], max_frames=400, label=f"{label}_to_left")
+    # Break the shot blocks guarding the left exit staircase (x=101,y=187 -> x=85,y=171 -> x=57,y=139 -> door at x=16,y=108)!
+    for ef in range(400):
+        s2 = session.state
+        if s2.room_id == ROOM_SEAWEED:
+            return wait_ordinary_room(session, ROOM_SEAWEED, settle_frames=320, label=label)
+        if s2.samus_x <= 72 and s2.samus_y <= 148:
+            # On the upper door ledge (y<=145): shoot LEFT to open, jump LEFT+A up into (20,108)!
+            if ef % 20 == 2:
+                hold(session, 1, "LEFT", "X", reason=f"{label}_door_shoot")
+            elif ef % 20 == 5:
+                hold(session, 1, "DOWN", "X", reason=f"{label}_door_crouch_shoot")
+            elif ef % 20 < 17:
+                hold(session, 1, "LEFT", "A", reason=f"{label}_door_jump")
+            else:
+                hold(session, 1, "LEFT", reason=f"{label}_door_enter")
+        elif s2.samus_x > 94:
+            # Approach (101, 187), shoot LEFT+R to clear the first shot block, then hop to (85, 171)!
+            if s2.samus_x > 106:
+                hold(session, 1, "LEFT", "B", reason=f"{label}_to_step1")
+            elif ef % 24 < 6:
+                hold(session, 1, "LEFT", "R", "X", reason=f"{label}_break_blk1")
+            elif ef % 24 < 18:
+                hold(session, 1, "LEFT", "A", reason=f"{label}_hop_step1")
+            else:
+                hold(session, 1, "LEFT", reason=f"{label}_land_step1")
+        elif s2.samus_y > 148:
+            # On (85, 171): shoot UP to clear the overhead shot block, then hop left onto (57, 139)!
+            if ef % 26 < 6:
+                hold(session, 1, "UP", "X", reason=f"{label}_break_blk2")
+            elif ef % 26 < 18:
+                hold(session, 1, "LEFT", "A", reason=f"{label}_hop_step2")
+            else:
+                hold(session, 1, "LEFT", reason=f"{label}_land_step2")
+        else:
+            hold(session, 1, "LEFT", "B", reason=f"{label}_run_door")
+    raise TimeoutError(f"{label}: failed to enter doorway corridor: {session.state}")
 
 
 def play_rinka_shaft_direct(session: ControllerSession) -> SuperMetroidState:
@@ -881,6 +949,59 @@ def play_rinka_shaft_direct(session: ControllerSession) -> SuperMetroidState:
     raise TimeoutError(f"{label}: failed to enter Mother Brain Room 0xDD58: {session.state}")
 
 
+def play_mother_brain_phase12_dodging(session: ControllerSession) -> SuperMetroidState:
+    """Row 331 with the MB2 lookahead dodge: two 80-energy hits there decide the rainbow."""
+    return play_mother_brain_phase12_search(session, dodge_lookahead=True)
+
+
+def play_mother_brain_phase12_search(
+    session: ControllerSession, *, max_delay: int = 24, dodge_lookahead: bool = False,
+) -> SuperMetroidState:
+    """Search a small entry delay (save/restore lookahead) for Mother Brain Phase 1 & 2 -> Rainbow Kneel (r331)."""
+    from super_metroid.combat.mother_brain import play_mother_brain_phase12
+    from super_metroid.ram import parse_state
+    label, env = "mother_brain_phase12_search", session.env
+    require_room(session, ROOM_MOTHER_BRAIN, label)
+
+    class _Probe:
+        def __init__(self) -> None:
+            self.env = env
+            self.frame = 0
+            self.state = parse_state(env.get_ram())
+
+        def step(self, action, reason: str = "") -> SuperMetroidState:
+            env.step(action)
+            self.frame += 1
+            self.state = parse_state(env.get_ram())
+            if self.state.health <= 0:
+                raise RuntimeError("died")
+            return self.state
+
+    saved = env.em.get_state()
+    winning_delay: int | None = None
+    try:
+        for delay in range(max_delay + 1):
+            env.em.set_state(saved)
+            probe = _Probe()
+            try:
+                if delay:
+                    hold(probe, delay, reason=f"{label}_delay")
+                play_mother_brain_phase12(probe, dodge_lookahead=dodge_lookahead)
+            except (RuntimeError, TimeoutError, ValueError):
+                continue
+            if probe.state.room_id == ROOM_MOTHER_BRAIN and probe.state.pose == 233 and probe.state.health > 0:
+                winning_delay = delay
+                break
+    finally:
+        env.em.set_state(saved)
+    if winning_delay is None:
+        raise RuntimeError(f"{label}: no entry delay in 0..{max_delay} reached Rainbow Kneel (pose 233)")
+    if winning_delay:
+        print(f"[{label}] waits {winning_delay}f at entry: no earlier start reached the kneel", flush=True)
+        hold(session, winning_delay, reason=f"{label}_delay")
+    return play_mother_brain_phase12(session, dodge_lookahead=dodge_lookahead)
+
+
 __all__ = [
     "play_big_boy_room",
     "play_metroid_room_1",
@@ -888,6 +1009,9 @@ __all__ = [
     "play_metroid_room_3",
     "play_metroid_room_4",
     "play_metroid_rooms_all",
+    "play_metroid_rooms_raced",
     "play_metroid_rooms_v8_entry",
+    "play_mother_brain_phase12_dodging",
+    "play_mother_brain_phase12_search",
     "play_rinka_shaft_direct",
 ]

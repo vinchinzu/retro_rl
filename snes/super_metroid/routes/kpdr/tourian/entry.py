@@ -384,7 +384,7 @@ def play_landing_site_gunship_refill(session: ControllerSession) -> SuperMetroid
         raise RuntimeError(f"{label}: Space Jump required")
     ensure_beam_ready(session, label=label)
 
-    # 1. Sprint west to x~1340 (east of Gunship hull), climb above roof (y<=1068), then center on hatch (1152).
+    # 1. Sprint west to x~1340 (east of Gunship hull), hop onto roof (y<=1084), then sprint left to hatch (1152).
     for _ in range(220):
         st = check_alive_and_room(session, (ROOM_LANDING_SITE,), label=label)
         if st.samus_x <= 1340:
@@ -392,20 +392,23 @@ def play_landing_site_gunship_refill(session: ControllerSession) -> SuperMetroid
         hold(session, 1, *moonwalk_steer(st, 1152, tol=4, dash=True), reason=f"{label}_approach")
     fly_gates(
         session,
-        [(1260, 1068), (1152, 1068)],
+        [(1260, 1084)],
         label=f"{label}_board_jump",
         fall_speed=1,
-        x_tol=10,
+        x_tol=12,
         allowed_rooms=(ROOM_LANDING_SITE,),
     )
     # 2. Center on Gunship hatch (1152, 1088) and send a clean fresh DOWN press from standing pose.
     entered_ship = False
     down_cd = 0
-    for _ in range(240):
+    for _ in range(260):
         st = check_alive_and_room(session, (ROOM_LANDING_SITE,), label=label)
-        if st.pose == POSE_ELEVATOR and st.samus_y >= 1110:
+        if st.pose == POSE_ELEVATOR:
             entered_ship = True
-            break
+            if st.samus_y >= 1110:
+                break
+            hold(session, 1, reason=f"{label}_ship_wait")
+            continue
         if down_cd > 0:
             down_cd -= 1
             hold(session, 1, reason=f"{label}_ship_wait")
@@ -416,18 +419,19 @@ def play_landing_site_gunship_refill(session: ControllerSession) -> SuperMetroid
             continue
         dx = 1152 - st.samus_x
         if abs(dx) > 3:
-            hold(session, 1, *moonwalk_steer(st, 1152, tol=3, dash=False), reason=f"{label}_ship_align")
+            hold(session, 1, *moonwalk_steer(st, 1152, tol=3, dash=abs(dx) > 16), reason=f"{label}_ship_align")
         elif st.vertical_direction == 0:
             hold(session, 2, "DOWN", reason=f"{label}_ship_down")
-            down_cd = 10
+            down_cd = 8
         else:
             hold(session, 1, reason=f"{label}_ship_land")
     if not entered_ship:
         raise TimeoutError(f"{label}: did not enter Gunship at ({session.state.samus_x},{session.state.samus_y}) p={session.state.pose}")
 
-    # 3. Wait full E/M/S/PB refill, decline Save prompt (RIGHT -> A) immediately, and step off once raised.
+    # 3. Wait full E/M/S/PB refill, decline Save prompt once box opens (+26f -> RIGHT -> A), and step off.
     refilled = False
-    no_phase = 0
+    declined = False
+    after_refill = 0
     for _ in range(1400):
         st = check_alive_and_room(session, (ROOM_LANDING_SITE,), label=label)
         full = (
@@ -444,14 +448,22 @@ def play_landing_site_gunship_refill(session: ControllerSession) -> SuperMetroid
             hold(session, 1, "LEFT", "B", reason=f"{label}_ship_exit")
             continue
         if refilled and st.samus_y >= 1130:
-            mod = no_phase % 14
-            no_phase += 1
-            if mod in (2, 3):
-                hold(session, 1, "RIGHT", reason=f"{label}_save_no_r")
-            elif mod in (8, 9):
-                hold(session, 1, "A", reason=f"{label}_save_no_a")
+            if not declined:
+                after_refill += 1
+                if after_refill < 26:
+                    hold(session, 1, reason=f"{label}_save_open")
+                else:
+                    hold(session, 2, "RIGHT", reason=f"{label}_save_no_r")
+                    hold(session, 2, reason=f"{label}_save_no_w")
+                    hold(session, 2, "A", reason=f"{label}_save_no_a")
+                    declined = True
+                    after_refill = 0
             else:
-                hold(session, 1, reason=f"{label}_save_no_w")
+                after_refill += 1
+                if after_refill >= 180:
+                    declined = False
+                    after_refill = 0
+                hold(session, 1, reason=f"{label}_save_rise")
         else:
             hold(session, 1, reason=f"{label}_refill_wait")
     else:

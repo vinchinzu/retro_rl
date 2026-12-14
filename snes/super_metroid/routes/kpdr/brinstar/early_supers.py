@@ -21,6 +21,7 @@ from typing import Any
 
 import numpy as np
 
+from super_metroid.routes.controller_common import fast_select_weapon
 from super_metroid.routes.kpdr.brinstar.big_pink import _IDLE, _Lab, _act, _u16
 from super_metroid.routes.runtime import ControllerSession
 
@@ -79,12 +80,13 @@ def drops(env: Any) -> list[tuple[str, int, int]]:
 _FAN: dict[str, Any] = {}
 
 
-def _init_fan(inherited_env: Any) -> None:
-    """A fork gets its own emulator; close its inherited copy first."""
+def _init_fan(backend: str, inherited_env: Any | None) -> None:
+    """Create the selected emulator in the worker."""
     from super_metroid.dev.common import make_dev_env
 
-    inherited_env.close()
-    env = make_dev_env()
+    if inherited_env is not None:
+        inherited_env.close()
+    env = make_dev_env(backend=backend)
     env.reset()
     _FAN["lab"] = _Lab(env)
 
@@ -165,12 +167,16 @@ def _snipe(lab: _Lab, aims: list[tuple[str, ...]], waits: range, *,
     trying each on the ROM, a grid row per fork worker.
     """
     import multiprocessing
+    from super_metroid.dev.common import state_backend
 
     base = lab.blob()
+    backend = state_backend(base)
+    context = multiprocessing.get_context("spawn" if backend == "lsnes" else "fork")
+    inherited = None if backend == "lsnes" else lab.env
     alive = len(zeelas(lab.env))
     tasks = [(base, alive, aim, spot, wait, settle, period, shots, limit)
              for spot in spots for aim in aims for wait in waits]
-    with multiprocessing.get_context("fork").Pool(workers, initializer=_init_fan, initargs=(lab.env,)) as pool:
+    with context.Pool(workers, initializer=_init_fan, initargs=(backend, inherited)) as pool:
         results = pool.map(_try_snipe, tasks)
     winners = [(res[0], task, res[1]) for task, res in zip(tasks, results) if res is not None]
     if not winners:
@@ -403,9 +409,8 @@ def _wait_pickup(lab: _Lab) -> None:
             return
 
 
-def _return_with_bridge_missiles(lab: _Lab) -> None:
-    """Bomb down the left chute, pick up the Missile pack, and exit left."""
-    before = lab.state().max_missiles
+def _descend_left_chute(lab: _Lab) -> None:
+    """Dismiss the Super pack message and bomb down to the lower corridor."""
     _wait_pickup(lab)
     _hold(lab, 1, "DOWN")
     _hold(lab, 5)
@@ -428,6 +433,11 @@ def _return_with_bridge_missiles(lab: _Lab) -> None:
     else:
         raise RuntimeError("Early Supers: did not descend the left chute")
 
+
+def _return_with_bridge_missiles(lab: _Lab) -> None:
+    """Bomb down the left chute, pick up the Missile pack, and exit left."""
+    before = lab.state().max_missiles
+    _descend_left_chute(lab)
     for frame in range(450):
         if lab.state().max_missiles == before + 5:
             break
@@ -440,6 +450,10 @@ def _return_with_bridge_missiles(lab: _Lab) -> None:
         if lab.state().samus_x <= 98:
             break
         _hold(lab, 1, "LEFT", *(("X",) if frame % 38 == 0 else ()))
+    _exit_to_main_shaft(lab)
+
+
+def _exit_to_main_shaft(lab: _Lab) -> None:
     # The left hatch is one jump above the bomb-block corridor.
     _hold(lab, 8, "UP")
     for frame in range(420):
@@ -458,11 +472,17 @@ def _return_with_bridge_missiles(lab: _Lab) -> None:
     raise RuntimeError("Early Supers: did not return to Main Shaft")
 
 
-def _enter_dachora(lab: _Lab) -> None:
-    """Steer between the shaft ledges and save Supers by using five Missiles."""
-    starting_missiles = lab.state().missiles
-    if starting_missiles < DOOR_MISSILES:
-        raise RuntimeError("Dachora: need five Missiles after the Early Supers detour")
+def _enter_dachora(lab: _Lab, *, use_super: bool = False) -> None:
+    """Steer between the shaft ledges and open the red cap near the floor."""
+    required = 1 if use_super else DOOR_MISSILES
+
+    def ammo(state: Any) -> int:
+        return state.super_missiles if use_super else state.missiles
+
+    starting_ammo = ammo(lab.state())
+    if starting_ammo < required:
+        raise RuntimeError(f"Dachora: need {'one Super' if use_super else 'five Missiles'}")
+    after_door = starting_ammo - required
 
     for frame in range(700):
         state = lab.state()
@@ -483,10 +503,10 @@ def _enter_dachora(lab: _Lab) -> None:
                 keys = ("RIGHT",) if x < lo else ("LEFT",) if x > hi else ()
             elif y != 1675 or x < 180:
                 keys = ("RIGHT",)
-            elif state.selected_item == 0 and state.missiles > starting_missiles - DOOR_MISSILES:
+            elif state.selected_item == 0 and ammo(state) > after_door:
                 keys = ("SELECT",)
             else:
-                fire = state.missiles > starting_missiles - DOOR_MISSILES and frame % 12 == 0
+                fire = ammo(state) > after_door and frame % 12 == 0
                 keys = ("RIGHT", "X") if fire else ("RIGHT",)
         _hold(lab, 1, *keys)
     raise RuntimeError("Main Shaft: never settled in Dachora Room")
@@ -512,3 +532,37 @@ def play_early_supers_to_dachora(session: ControllerSession) -> SimpleNamespace:
     for action in lab.actions:
         session.step(action, "early_supers_to_dachora")
     return SimpleNamespace(fight=SimpleNamespace(rollout_restores=lab.restores + 1))
+
+
+def play_supers_only_to_main_shaft(session: ControllerSession) -> SimpleNamespace:
+    """Collect the Super pack, then return directly from the bomb-block chute."""
+    if session.state.room_id != ROOM_EARLY_SUPERS:
+        raise ValueError("Early Supers requires the west door entry")
+    lab = _Lab(session.env)
+    entry = lab.blob()
+    try:
+        _mockball(lab)
+        _collect_supers(lab)
+        _descend_left_chute(lab)
+        _exit_to_main_shaft(lab)
+    finally:
+        lab.restore(entry)
+    for action in lab.actions:
+        session.step(action, "early_supers_only")
+    return SimpleNamespace(fight=SimpleNamespace(rollout_restores=lab.restores))
+
+
+def play_main_shaft_to_dachora_with_super(session: ControllerSession) -> SimpleNamespace:
+    """Drop to the Dachora door and open it with one Super Missile."""
+    if session.state.room_id != ROOM_MAIN_SHAFT:
+        raise ValueError("Dachora requires the Main Shaft entry")
+    fast_select_weapon(session, 2, label="dachora")
+    lab = _Lab(session.env)
+    entry = lab.blob()
+    try:
+        _enter_dachora(lab, use_super=True)
+    finally:
+        lab.restore(entry)
+    for action in lab.actions:
+        session.step(action, "dachora_with_super")
+    return SimpleNamespace(fight=SimpleNamespace(rollout_restores=lab.restores))

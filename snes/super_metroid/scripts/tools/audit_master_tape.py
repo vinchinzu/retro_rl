@@ -1,7 +1,7 @@
 """Independent audit of the Clean master tape: raw buttons from power-on.
 
 Deliberately imports nothing from ``super_metroid.splice``, ``assist``,
-``combat`` or ``routes``. It builds a stable-retro env with no start state,
+``combat`` or ``routes``. It boots the tape's recorded emulator from power-on,
 feeds each 12-button row of ``master_tape_clean.npz`` to ``env.step`` once, and
 never calls set_state/set_ram/assign. It then compares the end state with the
 build-time report. If the tape reaches the recorded state this way, no state
@@ -33,7 +33,8 @@ import sys
 from pathlib import Path
 
 import numpy as np
-import retro
+
+from super_metroid.dev.common import BACKENDS, BACKEND_ENV, endpoint_digest, make_dev_env, tape_backend
 
 GAME = "SuperMetroid-Snes"
 GAME_DIR = Path(__file__).resolve().parents[2]
@@ -48,6 +49,7 @@ def word(ram: np.ndarray, addr: int) -> int:
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--stem", default="master_tape_clean")
+    ap.add_argument("--backend", choices=BACKENDS)
     ap.add_argument("--headed", action="store_true")
     ap.add_argument("--from-frame", type=int, default=0)
     ap.add_argument("--max-frames", type=int, default=0)
@@ -55,25 +57,34 @@ def main() -> int:
     ap.add_argument("--video-layout", choices=("native", "youtube"), default="native")
     args = ap.parse_args()
 
-    report = json.loads((REC / f"{args.stem}.json").read_text())
-    tape = np.load(REC / f"{args.stem}.npz")["actions"]
+    from os import environ
+
+    if args.backend:
+        environ[BACKEND_ENV] = args.backend
+    stem = Path(args.stem)
+    if not stem.with_suffix(".json").is_file():
+        stem = REC / stem
+    report = json.loads(stem.with_suffix(".json").read_text())
+    tape = np.load(stem.with_suffix(".npz"))["actions"]
     assert tape.ndim == 2 and tape.shape[1] == 12 and np.isin(tape, [0, 1]).all()
     assert hashlib.sha256(tape.tobytes()).hexdigest() == report["tape_sha256"], "tape digest"
 
-    integ = GAME_DIR / "custom_integrations"
-    retro.data.Integrations.add_custom_path(str(integ))
-    rom = (integ / GAME / "rom.sfc").resolve()
+    backend = tape_backend(report)
+    if backend == "lsnes" and (args.headed or args.video):
+        ap.error("lsnes tape audit supports headless WRAM verification; video requires snes9x")
+    rom = (GAME_DIR / "custom_integrations" / GAME / "rom.sfc").resolve()
     sha1 = hashlib.sha1(rom.read_bytes()).hexdigest()
     print(f"rom {rom} sha1 {sha1} vanilla={sha1 == VANILLA_SHA1}")
 
-    env = retro.make(
-        GAME,
-        state=retro.State.NONE,  # true power-on, no save state
-        inttype=retro.data.Integrations.CUSTOM,
-        use_restricted_actions=retro.Actions.ALL,
-        render_mode="rgb_array",
-    )
-    env.reset()
+    env = make_dev_env(backend=backend)
+    try:
+        env.reset()
+        return audit(env, args, report, tape, sha1)
+    finally:
+        env.close()
+
+
+def audit(env, args, report: dict, tape: np.ndarray, sha1: str) -> int:
     frames = len(tape) if not args.max_frames else min(args.max_frames, len(tape))
     tail_frames = int(report.get("credits_tail_frames", 0))
     row_end = len(tape) - tail_frames
@@ -131,7 +142,7 @@ def main() -> int:
     if deaths:
         print(f"FAIL: observed {deaths} death-state samples")
     if frames == len(tape):
-        endpoint = hashlib.sha256(env.em.get_state()).hexdigest()
+        endpoint = endpoint_digest(env)
         same = endpoint == report["endpoint_sha256"]
         print(f"emulator snapshot sha256 matches build report: {same}")
         print(f"  audit {endpoint}\n  report {report['endpoint_sha256']}")
@@ -170,10 +181,8 @@ def main() -> int:
         ok &= got["energy"] > 0
     if frames != len(tape):
         print(f"frames {frames}  PARTIAL RUN: nothing compared (full tape is {len(tape)} frames)")
-        env.close()
         return 0
     print(f"frames {frames}  RESULT {'PASS' if ok else 'MISMATCH'}")
-    env.close()
     return 0 if ok else 1
 
 

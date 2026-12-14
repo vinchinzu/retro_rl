@@ -1,6 +1,15 @@
-"""Restore-free wall jumps and Full Halfie shinespark for early Maridia."""
+"""Restore-free wall jumps and Full Halfie shinespark for early Maridia.
+
+:func:`play_etank_halfie_chain` takes the Botwoon Energy Tank on the way: a
+searched mid-air morph into the item tunnel, a searched return west and a raced
+short charge that runs through the speed blocks into Halfie Climb.
+"""
 
 from __future__ import annotations
+
+from dataclasses import replace
+
+import numpy as np
 
 from super_metroid.combat.enemies import list_enemies
 from super_metroid.ram import SuperMetroidState, read_wram_u16
@@ -12,7 +21,10 @@ from super_metroid.routes.controller_common import (
     wait_ordinary_room,
     wait_until,
 )
+from super_metroid.routes.kpdr.wave.searched import wait_message
 from super_metroid.routes.runtime import ControllerSession
+from super_metroid.routes.skills.beam import BeamHit, BeamSpec, beam_search, play_beam
+from super_metroid.routes.skills.race import race
 from super_metroid.routes.skills.shinespark import SPARK_POSES
 from super_metroid.routes.skills.shinespark_plans import short_charge_plan
 
@@ -171,6 +183,157 @@ def play_precious_room_direct(session: ControllerSession) -> SuperMetroidState:
     raise TimeoutError(f"{label}: failed to enter Draygon's Room 0xDA60: {session.state}")
 
 
+# ------------------------------------------------------- Botwoon Energy Tank
+# The item ends a one-block tunnel (row 5) that starts at x=704: only a ball
+# morphed in mid-air gets in. Damage costs nothing before a tank that refills.
+ETANK_PICKUP = BeamSpec(
+    room=ROOM_BOTWOON_ETANK,
+    guide=((43, 139), (110, 154), (480, 155), (590, 150), (650, 110), (704, 88),
+           (760, 88), (810, 88)),
+    chords=("-", "R", "R+B", "R+A", "R+B+A", "A", "D", "D+A", "D+R", "D+R+A", "L", "L+A",
+            "R+X", "R+B+X"),
+    goal="energy", goal_x=(0, 1791), goal_y=(0, 255),
+    chunk=3, width=300, per_cell=60, tube=64.0, max_frames=600, energy_weight=1.0,
+    smooth=True,
+)
+# Out of the tunnel and west to a standing seat on the flat floor; east of
+# about x=500 the boost cannot build before the sand. The search guide is added
+# per seat window (:func:`_back_spec`).
+ETANK_BACK = BeamSpec(
+    room=ROOM_BOTWOON_ETANK,
+    guide=((798, 89), (704, 89), (640, 140), (500, 155)),
+    chords=("-", "L", "L+B", "A", "L+A", "L+B+A", "U", "D", "R"),
+    goal_x=(456, 500), goal_y=(150, 157), goal_grounded=True,
+    chunk=3, width=300, per_cell=60, tube=70.0, max_frames=600, extra_frames=45,
+    energy_weight=2.0,
+)
+# Four Puyos hop between x=240 and 640 and any hit before the boost is on ends
+# the run. The eastern windows are quickest but rarely clear; from the western
+# one the boost is on before Samus reaches them (about a third of its run-ups
+# clear, some 110f slower). All are raced and the fastest clear one is played.
+_SEAT_WINDOWS = ((456, 500), (380, 440), (60, 140))
+_SEAT_PX = 8
+_POSES_PER_SEAT = 2
+_TURN_TAPS = (1, 2, 4)
+_PLANT_FRAMES = tuple(range(0, 15, 2))
+# One shot from here: the blue door has to finish opening before a full-speed
+# Samus arrives, and a shot from past about x=1220 is too late.
+_DOOR_SHOT_X = 1160
+_SAND_X = 740  # the boost must be on before Samus is this far onto the sand
+_SAND_SUNK_Y = 200
+
+
+def _run_up(session: ControllerSession, job: tuple[np.ndarray, int, int, bool]) -> None:
+    """Walk to the seat, turn east, short charge and run boosted into Halfie."""
+    back, tap, plant, stutter = job
+    label = "full_halfie_run_up"
+    for action in back:
+        session.step(action, label)
+    hold(session, tap, "RIGHT", reason=f"{label}_turn")
+    if plant:
+        hold(session, plant, reason=f"{label}_phase")
+    for names in short_charge_plan(stutter=stutter):
+        hold(session, 1, *names, reason=f"{label}_charge")
+    boosted = fired = False
+    for _ in range(600):
+        state = session.state
+        if state.game_state == 8 and not state.door_transition:
+            if state.room_id == ROOM_HALFIE_CLIMB:
+                if not state.speed_boosting:
+                    raise RuntimeError(f"{label}: entered Halfie without full boost")
+                return
+            boosted = boosted or state.speed_boosting
+            lost = boosted and not state.speed_boosting
+            late = not boosted and state.samus_x > _SAND_X
+            if lost or late or state.samus_y > _SAND_SUNK_Y:
+                raise RuntimeError(f"{label}: lost the run: {state}")
+        fire = not fired and state.samus_x >= _DOOR_SHOT_X
+        fired = fired or fire
+        hold(session, 1, "RIGHT", "B", *(("X",) if fire else ()), reason=label)
+    raise TimeoutError(f"{label}: failed to enter Halfie Climb: {session.state}")
+
+
+def _seats(hits: list[BeamHit]) -> list[BeamHit]:
+    """Walks back to seats spread over the whole seat window (``hits`` fastest first).
+
+    The quickest seats all sit at its east end, where a Puyo over the sand can
+    reach Samus before her boost is on; the west ones boost sooner.
+    """
+    spots: dict[int, dict[int, BeamHit]] = {}
+    for hit in hits:
+        poses = spots.setdefault(int(hit.features["x"]) // _SEAT_PX, {})
+        if len(poses) < _POSES_PER_SEAT:
+            poses.setdefault(hit.features["pose"], hit)
+    return [hit for _spot, poses in sorted(spots.items()) for hit in poses.values()]
+
+
+def _back_spec(window: tuple[int, int]) -> BeamSpec:
+    return replace(ETANK_BACK, goal_x=window, guide=ETANK_BACK.guide + ((window[0] - 36, 155),))
+
+
+def play_botwoon_etank_to_halfie(session: ControllerSession) -> SuperMetroidState:
+    """Take the Energy Tank from the left door, leave boosted into Halfie Climb.
+
+    Requires Gravity, Morph, Speed Booster and Wave Beam, and the tank not yet
+    taken. The item message box is the one forced wait.
+    """
+    label = "full_halfie_etank"
+    require_room(session, ROOM_BOTWOON_ETANK, label)
+    env = getattr(session, "env", None)
+    if env is None:
+        raise RuntimeError(f"{label}: needs a session with an emulator (.env)")
+    if session.state.selected_item:
+        hold(session, 1, "Y", reason=f"{label}_beam")
+    capacity = session.state.max_health + 100
+    play_beam(session, replace(ETANK_PICKUP, goal_items=capacity), label=f"{label}_pickup")
+    wait_message(session, label=label, held=("LEFT",))
+    start = env.em.get_state()
+    seats = [
+        seat
+        for window in _SEAT_WINDOWS
+        for seat in _seats(beam_search(start, _back_spec(window), keep=6000))
+    ]
+    if not seats:
+        raise TimeoutError(f"{label}: no way back to the run-up: {session.state}")
+    jobs = [
+        (seat.actions, tap, plant, stutter)
+        for seat in seats
+        for tap in _TURN_TAPS
+        for plant in _PLANT_FRAMES
+        for stutter in (False, True)
+    ]
+    job, frames, clears = race(session, _run_up, jobs, label=label)
+    back, tap, plant, stutter = job
+    print(
+        f"[{label}] {clears}/{len(jobs)} run-ups reach Halfie boosted; walk back {len(back)}f, "
+        f"turn {tap}f, phase wait {plant}f, {'stutter' if stutter else 'plain'} charge, {frames}f",
+        flush=True,
+    )
+    _run_up(session, job)
+    return session.state
+
+
+def play_etank_halfie_chain(session: ControllerSession) -> SuperMetroidState:
+    """:func:`play_full_halfie_chain` with the Botwoon Energy Tank on the way (r206–208)."""
+    play_botwoon_etank_to_halfie(session)
+    play_halfie_charge_to_colosseum(session)
+    return play_colosseum_spark_to_precious(session)
+
+
+def play_halfie_charge_to_colosseum(session: ControllerSession) -> SuperMetroidState:
+    """Store the carried boost and wall-jump to Colosseum with the charge active."""
+    label = "full_halfie_climb"
+    require_room(session, ROOM_HALFIE_CLIMB, label)
+    store_x, frames, clears = race(session, _carry_charge_into_colosseum, list(_STORE_XS), label=label)
+    print(
+        f"[{label}] {clears}/{len(_STORE_XS)} crouch spots reach the Colosseum; "
+        f"x={store_x}, {frames}f",
+        flush=True,
+    )
+    _carry_charge_into_colosseum(session, store_x)
+    return session.state
+
+
 def play_full_halfie_chain(session: ControllerSession) -> SuperMetroidState:
     """Carry Speed Booster through Halfie, then spark across Colosseum (r206–208).
 
@@ -180,7 +343,13 @@ def play_full_halfie_chain(session: ControllerSession) -> SuperMetroidState:
     require_room(session, ROOM_BOTWOON_ETANK, "full_halfie")
     _carry_speed_into_halfie(session)
     _carry_charge_into_colosseum(session)
-    return _spark_across_colosseum(session)
+    return play_colosseum_spark_to_precious(session)
+
+
+# Where the old slow entry crouches. A faster entry slides further after the
+# crouch, so :func:`play_etank_halfie_chain` races this from the live entry.
+_STORE_X = 145
+_STORE_XS = tuple(range(100, 150, 2))
 
 
 def _carry_speed_into_halfie(session: ControllerSession) -> None:
@@ -189,10 +358,12 @@ def _carry_speed_into_halfie(session: ControllerSession) -> None:
         hold(session, 1, "Y", reason=f"{label}_beam")
     # Turn back from the door and settle on the last ledge, leaving enough
     # runway to get four boost ticks before crossing the open door.
-    for _ in range(300):
+    for frame in range(300):
         if session.state.samus_x >= 1740:
             break
-        hold(session, 1, "RIGHT", "B", reason=f"{label}_cross")
+        # Clear any patrolling enemy on the early runway so it cannot break Speed Booster before the sand.
+        shoot = 20 <= frame <= 65 and frame % 12 == 0 and not (session.state.equipped_beams & 0x0004)
+        hold(session, 1, "RIGHT", "B", *(("X",) if shoot else ()), reason=f"{label}_cross")
     for _ in range(90):
         if session.state.samus_x <= 1632:
             break
@@ -201,7 +372,8 @@ def _carry_speed_into_halfie(session: ControllerSession) -> None:
     hold(session, 1, "RIGHT", "X", reason=f"{label}_face")
     hold(session, 6, reason=f"{label}_settle")
     for frame, names in enumerate(short_charge_plan(stutter=True)):
-        if frame == 55:
+        # Fire early enough that Wave+Ice (no Spazer) opens the blue hatch before f=84.
+        if frame == 45:
             names += ("X",)
         hold(session, 1, *names, reason=f"{label}_short_charge")
     for _ in range(274):
@@ -214,10 +386,11 @@ def _carry_speed_into_halfie(session: ControllerSession) -> None:
     raise TimeoutError(f"{label}: failed to enter Halfie Climb: {session.state}")
 
 
-def _carry_charge_into_colosseum(session: ControllerSession) -> None:
+def _carry_charge_into_colosseum(session: ControllerSession, store_x: int = _STORE_X) -> None:
+    """Crouch-store the carried boost at ``store_x`` and wall-kick up to the Colosseum."""
     label = "full_halfie_r207"
     for _ in range(40):
-        if session.state.samus_x >= 145:
+        if session.state.samus_x >= store_x:
             break
         hold(session, 1, "RIGHT", "B", reason=f"{label}_approach")
     state = hold(session, 1, "DOWN", reason=f"{label}_store")
@@ -265,8 +438,10 @@ def _carry_charge_into_colosseum(session: ControllerSession) -> None:
     raise TimeoutError(f"{label}: failed to reach Colosseum: {session.state}")
 
 
-def _spark_across_colosseum(session: ControllerSession) -> SuperMetroidState:
+def play_colosseum_spark_to_precious(session: ControllerSession) -> SuperMetroidState:
+    """Spend the carried charge across Colosseum and one Super at the east hatch."""
     label = "full_halfie_r208"
+    require_room(session, ROOM_COLOSSEUM, label)
     # A full spark costs 127 energy and cuts out at 29. The corridor is at
     # y=102–109, between the ceiling overhangs and the tops of the pillars.
     if session.state.health < 157 or session.state.super_missiles < 1:
@@ -339,7 +514,11 @@ def _spark_across_colosseum(session: ControllerSession) -> SuperMetroidState:
 
 
 __all__ = [
+    "play_botwoon_etank_to_halfie",
+    "play_colosseum_spark_to_precious",
+    "play_etank_halfie_chain",
     "play_full_halfie_chain",
+    "play_halfie_charge_to_colosseum",
     "play_halfie_climb_walljump",
     "play_precious_room_direct",
 ]

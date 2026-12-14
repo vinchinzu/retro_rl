@@ -1,6 +1,10 @@
 """Crateria Kihunter → Moat shinespark → West Ocean (K6).
 
-Natural source: ``scratch/speed_with_spazer_human_end.state`` (or promoted
+V11 rows 134-136 use :func:`play_kihunter_spark_to_ws` (end of file): one
+spark from the Kihunter corridor into the Wrecked Ship. The phases below are
+the earlier Moat-only spark that V10 runs.
+
+Natural source:``scratch/speed_with_spazer_human_end.state`` (or promoted
 ``scratch/post_kihunter_pre_moat_spark.state``) — Speed + HJ + Varia + PBs,
 beams Charge+Wave+Ice+Spazer, standing in Crateria Kihunter ``0x948C``.
 
@@ -34,14 +38,26 @@ A/B: ``scripts/probe/kpdr.py pure`` the Moat hop (pure residual purged after gre
 
 from __future__ import annotations
 
-from super_metroid.ram import SuperMetroidState
-from super_metroid.routes.controller_common import hold, require_room, select_weapon
+from typing import Any
+
+import numpy as np
+
+from super_metroid.ram import ADDR_SHINESPARK_TIMER, SuperMetroidState
+from super_metroid.routes.controller_common import (
+    beam_door_exit,
+    hold,
+    is_morph,
+    place_power_bomb,
+    require_room,
+    select_weapon,
+)
 from super_metroid.routes.runtime import ControllerSession
+from super_metroid.routes.skills.basic_moves import dismiss_item_box
 from super_metroid.routes.skills.door_exit import beam_open_door
 from super_metroid.routes.skills.knockback import escape_knockback_spin, is_knockback
+from super_metroid.routes.skills.race import RolloutSession, race
 from super_metroid.routes.skills import shinespark as spark
-from super_metroid.routes.kpdr.room_ids import ROOM_WS_ENTRANCE
-from super_metroid.routes.kpdr.wrecked_ship.west_ocean import play_west_ocean_to_ws
+from super_metroid.routes.kpdr.wrecked_ship.west_ocean import finish_ocean_spark
 from super_metroid.routes.skills.shinespark import ChargeMode
 
 ROOM_KIHUNTER = 0x948C
@@ -59,7 +75,7 @@ _MAX_ENEMIES = 8
 _KIHUNTER_HP_MAX = 120
 
 _CLEAR_BUDGET = 2400
-_RUNWAY_BUDGET = 700
+_PIN_BUDGET = 700
 _LEAVE_MOAT_BUDGET = 1500
 _OPEN_MOAT_DOOR_SHOTS = 24
 _CHARGE_BUDGET = 500
@@ -71,7 +87,6 @@ _HOP_FRAMES = 14
 _UNSPIN_FRAMES = 3
 _SPARK_ACTIVATE = 16
 _SPARK_TRAVEL = 700
-_TOTAL_OK_ROOMS = frozenset({ROOM_KIHUNTER, ROOM_MOAT, ROOM_WEST_OCEAN})
 _SPARK_POSES = frozenset({199, 200, 201, 202})
 # Product pre-spark pin ~(39,139). Must start charge left enough that sc≥4
 # store lands ~x530 — not on the x555 trap (store-at-555 kills the hop).
@@ -125,7 +140,6 @@ def _session_env(session: ControllerSession):
 # Human left-door entry ~x≤22; never hold LEFT inside the lip band.
 _LEFT_DOOR_LIP_X = 80  # hard: steer RIGHT if x under this
 _WALK_STOP_X = 180  # stop walking left; plant-fire from here
-_RUNWAY_X = (140, 200)  # charge start band (stay off both doors)
 _RIGHT_DOOR_LIP_X = 720  # Moat door — only enter on purpose during spark
 _FACING_LEFT = 8
 
@@ -266,7 +280,7 @@ def play_kihunter_pre_spark_pin(session: ControllerSession) -> SuperMetroidState
     require_room(session, ROOM_KIHUNTER, "kihunter_pre_spark_pin")
     label = "kihunter_pre_spark_pin"
     lo, hi = _PRE_SPARK_PIN_X
-    for _ in range(_RUNWAY_BUDGET):
+    for _ in range(_PIN_BUDGET):
         st = session.state
         if st.room_id != ROOM_KIHUNTER:
             raise TimeoutError(f"{label}: left room: {st}")
@@ -382,41 +396,6 @@ def play_clear_kihunter_room(session: ControllerSession) -> SuperMetroidState:
         f"{label}: air enemies still alive after left-walk clear: "
         f"{list_air_enemies(env)} state={session.state}"
     )
-
-
-def play_kihunter_left_runway(session: ControllerSession) -> SuperMetroidState:
-    """Walk to left floor runway for speed charge — stay off Tube door."""
-    require_room(session, ROOM_KIHUNTER, "kihunter_runway")
-    label = "kihunter_runway"
-    lo, hi = _RUNWAY_X
-    for _ in range(_RUNWAY_BUDGET):
-        st = session.state
-        if avoid_kihunter_doors(session, label=label, allow_right=False):
-            continue
-        if is_knockback(st):
-            escape_knockback_spin(
-                session,
-                prefer_dir="RIGHT" if st.samus_x < lo else "LEFT",
-                run_frames=4,
-                spin_frames=14,
-                label=label,
-            )
-            continue
-        if (
-            lo <= st.samus_x <= hi
-            and st.samus_y <= 180
-            and st.velocity_y == 0
-            and not is_knockback(st)
-        ):
-            hold(session, 6, reason=f"{label}_settle")
-            hold(session, 4, "RIGHT", reason=f"{label}_face")
-            hold(session, 4, reason=f"{label}_face_settle")
-            return session.state
-        if st.samus_x < lo:
-            hold(session, 1, "RIGHT", reason=f"{label}_too_left")
-        else:
-            hold(session, 1, "LEFT", "B", reason=f"{label}_left")
-    raise TimeoutError(f"{label}: never reached left runway: {session.state}")
 
 
 def play_kihunter_charge_store(
@@ -661,36 +640,349 @@ def play_moat_to_west_ocean(
     return play_moat_shinespark(session, charge_mode=charge_mode)
 
 
-def play_moat_to_ws(
-    session: ControllerSession,
-    *,
-    moat_charge_mode: ChargeMode = "full",
-    wo_charge_mode: ChargeMode = "stutter",
-    label: str = "moat_to_ws",
-) -> SuperMetroidState:
-    """Compose Kihunter/Moat → West Ocean → WS ``0xCA08``."""
-    st = session.state
-    if st.room_id == ROOM_WS_ENTRANCE:
-        if st.door_transition == 0 and st.game_state == 8:
-            return st
-        hold(session, 12, reason=f"{label}_ws_settle")
-        return session.state
+# ---------------------------------------------------------------------------
+# One spark from the Kihunter corridor to the Wrecked Ship (V11 rows 134-136)
+# ---------------------------------------------------------------------------
+# Climb the shaft, bomb the yellow Moat door, charge in the corridor while the
+# fuse burns, carry the stored spark into the Moat, open its far door with a
+# Missile and fly over the Missile tank and across West Ocean to the green door.
 
-    if st.room_id in (ROOM_KIHUNTER, ROOM_MOAT):
-        play_moat_to_west_ocean(session, charge_mode=moat_charge_mode)
-        st = session.state
 
-    if st.room_id == ROOM_WEST_OCEAN:
-        return play_west_ocean_to_ws(
-            session,
-            charge_mode=wo_charge_mode,
-            label=f"{label}_wo",
-        )
+def _block(row: int, col: int, width: int) -> int:
+    """``$7F`` level-data word of one block, as the beam search reads it."""
+    return 0x10002 + 2 * (row * width + col)
 
-    raise TimeoutError(
-        f"{label}: expected Kihunter/Moat/West Ocean/WS entrance, "
-        f"got 0x{st.room_id:04X} xy=({st.samus_x},{st.samus_y})"
+
+# Shot blocks in the floor hole between the shaft and the corridor (48 wide).
+_KIHUNTER_FLOOR_SHOTS = (_block(12, 23, 48), _block(13, 23, 48))
+_CLIMB_GUIDE = (
+    (378, 697), (385, 619), (395, 590), (390, 523), (400, 460), (385, 391),
+    (362, 340), (370, 299), (386, 270), (386, 215), (400, 180), (450, 170),
+)
+_CLIMB_CHORDS = (
+    "-", "L", "R", "A", "L+A", "R+A", "L+B", "R+B", "L+B+A", "R+B+A",
+    "U+X", "U+A+X", "U+R+X", "U+L+X", "X",
+)
+# The Moat door opens only within about 245 px of the bomb (x >= 491).
+_BOMB_LAY_X = 505
+_BACK_GUIDE = (
+    (527, 190), (480, 171), (440, 165), (400, 140), (360, 180), (300, 175),
+    (240, 187), (170, 171), (140, 171),
+)
+_BACK_CHORDS = ("-", "L", "L+B", "L+A", "L+B+A", "A", "L+X", "L+B+X", "X", "U")
+_KIHUNTER_BODY_ID = 0xEABF
+_CARRY_GUIDE = (
+    (348, 190), (384, 150), (440, 175), (520, 180), (560, 150), (600, 135),
+    (660, 120), (750, 125), (800, 125),
+)
+_CARRY_CHORDS = ("-", "R", "R+B", "R+B+A", "R+A")
+# Idle frames after the Missile before the spark fires: sooner and the door is
+# still shut on arrival, later and the Missile leaves the screen and dies. Only
+# 21 has ever cleared, and only from about one door entry in ten (sub-pixel), so
+# the search is wide in entries and narrow in delays.
+_MOAT_DELAYS = (20, 21, 22)
+_MOAT_FLIGHT_BUDGET = 150
+_TURN_TAPS = (1, 2, 3, 4, 6)
+_PLANT_FRAMES = tuple(range(17))
+
+
+def play_kihunter_climb(session: ControllerSession) -> SuperMetroidState:
+    """Searched shaft climb from the bottom door onto the corridor floor."""
+    from super_metroid.routes.skills.beam import BeamSpec, play_beam
+
+    require_room(session, ROOM_KIHUNTER, "kihunter_climb")
+    return play_beam(
+        session,
+        BeamSpec(
+            room=ROOM_KIHUNTER, guide=_CLIMB_GUIDE, chords=_CLIMB_CHORDS, goal="region",
+            goal_x=(428, 530), goal_y=(120, 196), goal_grounded=True, chunk=3, width=360,
+            per_cell=36, tube=80.0, speed_weight=6.0, max_frames=600, extra_frames=12,
+            no_damage=True, smooth=True, max_drop=40, miss_cost=60.0, footing_quota=0.25,
+            watch=tuple((word, 0x1000) for word in _KIHUNTER_FLOOR_SHOTS),
+            reward=tuple((word, 0x1000, 0, 60.0) for word in _KIHUNTER_FLOOR_SHOTS),
+        ),
+        label="kihunter_climb",
     )
+
+
+def lay_kihunter_door_bomb(session: ControllerSession) -> SuperMetroidState:
+    """Run into range of the yellow Moat door, lay one Power Bomb and stand up."""
+    label = "kihunter_door_bomb"
+    require_room(session, ROOM_KIHUNTER, label)
+    for _ in range(90):
+        if session.state.samus_x >= _BOMB_LAY_X:
+            break
+        hold(session, 1, "RIGHT", "B", reason=f"{label}_run")
+    place_power_bomb(session, label=label, cancel_beam=False)
+    for _ in range(24):
+        if not is_morph(session.state.pose):
+            break
+        hold(session, 1, "UP", reason=f"{label}_unmorph")
+    hold(session, 2, reason=f"{label}_stand")
+    return session.state
+
+
+def play_kihunter_walk_back(session: ControllerSession) -> SuperMetroidState:
+    """Searched damage-free dash west to the runway, shooting the Kihunter there."""
+    from super_metroid.routes.skills.beam import BeamSpec, play_beam
+
+    label = "kihunter_walk_back"
+    require_room(session, ROOM_KIHUNTER, label)
+    ram = session.env.get_ram()
+    # Ice+Wave kills a Kihunter in one hit; the one over the runway would
+    # otherwise meet Samus as she turns around.
+    reward = tuple(
+        (_ENEMY_BASE + i * _ENEMY_STRIDE + _ENEMY_HP_OFF, 1, 0, 90.0)
+        for i in range(_MAX_ENEMIES)
+        if _u16(ram, _ENEMY_BASE + i * _ENEMY_STRIDE) == _KIHUNTER_BODY_ID
+        and _u16(ram, _ENEMY_BASE + i * _ENEMY_STRIDE + _ENEMY_X_OFF) < 300
+    )
+    return play_beam(
+        session,
+        BeamSpec(
+            room=ROOM_KIHUNTER, guide=_BACK_GUIDE, chords=_BACK_CHORDS, goal="region",
+            goal_x=(130, 150), goal_y=(150, 196), goal_grounded=True, chunk=3, width=240,
+            per_cell=30, tube=70.0, speed_weight=8.0, max_frames=420, extra_frames=9,
+            no_damage=True, smooth=True, watch=tuple((word, 1) for word, *_ in reward),
+            reward=reward,
+        ),
+        label=label,
+    )
+
+
+def _turn_and_store(session: ControllerSession, job: tuple[int, int]) -> None:
+    """Turn east for ``tap`` frames, stand ``plant`` more, short charge, crouch-store."""
+    tap, plant = job
+    label = "kihunter_short_store"
+    energy = session.state.health
+    hold(session, tap, "RIGHT", reason=f"{label}_turn")
+    for _ in range(40):
+        state = session.state
+        if state.pose == 1 and not (state.velocity_x or state.momentum_x):
+            break
+        hold(session, 1, reason=f"{label}_plant")
+    if plant:
+        hold(session, plant, reason=f"{label}_phase")
+    charge = spark.short_charge_until_boost(session, "RIGHT", label=label)
+    if not charge.get("ok"):
+        raise TimeoutError(f"{label}: no boost: {charge.get('error')} state={session.state}")
+    store = spark.crouch_store(session, label=label)
+    if not store.get("ok"):
+        raise TimeoutError(f"{label}: store failed: {store.get('error')}")
+    if session.state.health < energy:
+        raise RuntimeError(f"{label}: took damage charging: {session.state}")
+
+
+def play_kihunter_turn_and_store(session: ControllerSession) -> SuperMetroidState:
+    """Turn east and short charge (about 210 px) into a crouch-stored spark.
+
+    The boost counter only ticks when the run starts on the right phase of the
+    standing animation, so the turn and plant lengths are raced from the live
+    snapshot and the fastest damage-free store is played.
+    """
+    require_room(session, ROOM_KIHUNTER, "kihunter_short_store")
+    jobs = [(tap, plant) for tap in _TURN_TAPS for plant in _PLANT_FRAMES]
+    job, frames, clears = race(session, _turn_and_store, jobs, label="kihunter_short_store")
+    print(
+        f"[kihunter_short_store] {clears}/{len(jobs)} trials stored; turn {job[0]}f, "
+        f"phase wait {job[1]}f, {frames}f",
+        flush=True,
+    )
+    _turn_and_store(session, job)
+    return session.state
+
+
+def _through_door(session: ControllerSession, room: int, label: str) -> None:
+    for frame in range(320):
+        if frame < 4:
+            hold(session, 1, "RIGHT", reason=f"{label}_door")
+        else:
+            hold(session, 1, reason=f"{label}_door")
+        state = session.state
+        if state.room_id == room and state.game_state == 8:
+            return
+    raise TimeoutError(f"{label}: no settle in 0x{room:04X}: {session.state}")
+
+
+def _carry_and_fire(session: ControllerSession, carry: np.ndarray, delay: int) -> None:
+    """Carry the stored spark through the Moat door, fire the door Missile, spark out."""
+    label = "kihunter_spark_moat"
+    for action in carry:
+        session.step(action, label)
+    _through_door(session, ROOM_MOAT, label)
+    hold(session, 2, "R", "X", reason=f"{label}_missile")  # aim-up press also arms
+    hold(session, delay, reason=f"{label}_windup")
+    for _ in range(_MOAT_FLIGHT_BUDGET):
+        if session.state.room_id == ROOM_WEST_OCEAN:
+            break
+        hold(session, 1, "RIGHT", "A", reason=f"{label}_fly")
+    else:
+        raise TimeoutError(f"{label}: spark never left the Moat: {session.state}")
+    for _ in range(320):
+        if session.state.game_state == 8:
+            return
+        hold(session, 1, "RIGHT", reason=f"{label}_ocean_door")
+    raise TimeoutError(f"{label}: no settle in West Ocean: {session.state}")
+
+
+def _carry_job(session: ControllerSession, job: tuple[np.ndarray, int]) -> None:
+    _carry_and_fire(session, *job)
+
+
+def play_kihunter_spark_through_moat(session: ControllerSession) -> SuperMetroidState:
+    """From the fresh crouch-store: search the carry and the Moat shot, then fly out.
+
+    The carry search offers several airborne door entries; worker emulators try
+    every entry against every firing delay and the fastest one that reaches West
+    Ocean still sparking is played.
+    """
+    from super_metroid.routes.skills.beam import BeamSpec, beam_search
+
+    label = "kihunter_spark_carry"
+    require_room(session, ROOM_KIHUNTER, label)
+    if session.state.missiles < 1:
+        raise RuntimeError(f"{label}: the Moat door needs one Missile")
+    # Stand and pick Missiles while crouched; neither moves Samus.
+    for buttons in (("UP", "Y"), ("UP",), ("UP", "SELECT"), ("UP",)):
+        hold(session, 1, *buttons, reason=label)
+    if session.state.selected_item != 1:
+        raise RuntimeError(f"{label}: Missiles not selected: {session.state}")
+    hold(session, 3, "RIGHT", "B", reason=label)
+    start = session.env.em.get_state()
+    hits = beam_search(
+        start,
+        BeamSpec(
+            room=ROOM_KIHUNTER, guide=_CARRY_GUIDE, chords=_CARRY_CHORDS, goal="door",
+            goal_x=(720, 768), goal_y=(80, 124), chunk=3, width=500, per_cell=50,
+            tube=90.0, speed_weight=8.0, no_damage=True, max_frames=178, extra_frames=45,
+            watch=((ADDR_SHINESPARK_TIMER, 12),),
+        ),
+        keep=1500,
+        log=lambda line: print(f"[{label}]{line}", flush=True),
+    )
+    if not hits:
+        raise TimeoutError(f"{label}: stored spark never reached the Moat door: {session.state}")
+    entries: dict[tuple[float, float, int, int], Any] = {}
+    for hit in hits:  # fastest first, so each door entry keeps its quickest carry
+        f = hit.features
+        entries.setdefault((f["x"], f["y"], f["vdir"], f["pose"]), hit)
+    jobs = [(hit.actions, delay) for hit in entries.values() for delay in _MOAT_DELAYS]
+    (carry, delay), frames, clears = race(session, _carry_job, jobs, label=label)
+    print(
+        f"[{label}] {clears}/{len(jobs)} trials through; carry {len(carry)}f, "
+        f"door wait {delay}f, {frames}f to West Ocean",
+        flush=True,
+    )
+    _carry_and_fire(session, carry, delay)
+    return session.state
+
+
+def play_kihunter_spark_to_ws(session: ControllerSession) -> SuperMetroidState:
+    """Crateria Kihunter bottom door to the Wrecked Ship Entrance on one shinespark.
+
+    Needs one Power Bomb (Moat door), one Missile (West Ocean door) and one
+    Super (Wrecked Ship door).
+    """
+    label = "kihunter_spark_to_ws"
+    require_room(session, ROOM_KIHUNTER, label)
+    state = session.state
+    if min(state.power_bombs, state.missiles, state.super_missiles) < 1:
+        raise RuntimeError(f"{label}: needs a Power Bomb, a Missile and a Super: {state}")
+    marks = [session.frame]
+    for play in (
+        play_kihunter_climb,
+        lay_kihunter_door_bomb,
+        play_kihunter_walk_back,
+        play_kihunter_turn_and_store,
+        play_kihunter_spark_through_moat,
+        finish_ocean_spark,
+    ):
+        play(session)
+        marks.append(session.frame)
+    climb, bomb, back, store, moat, ocean = (b - a for a, b in zip(marks, marks[1:]))
+    print(
+        f"[{label}] climb {climb}f, bomb {bomb}f, walk back {back}f, charge {store}f, "
+        f"moat {moat}f, ocean {ocean}f",
+        flush=True,
+    )
+    return session.state
+
+
+def _prkd_moat_missile(session: ControllerSession, run: int) -> bool:
+    label = "prkd_moat_missile"
+    capacity = session.state.max_missiles
+    launch = hold(session, run, "RIGHT", "B", reason=f"{label}_run")
+    if launch.samus_x > 68 or launch.vertical_direction != 0:
+        return False
+    for _ in range(90):
+        state = hold(session, 1, "RIGHT", "B", "A", reason=f"{label}_jump")
+        if state.max_missiles == capacity + 5:
+            return True
+        if state.samus_y >= 190 or state.samus_x >= 250:
+            break
+    return False
+
+
+def _prkd_moat_cwj(session: ControllerSession, coast: int) -> bool:
+    """Test a fresh Jump press while the pedestal is in wall-jump range."""
+    label = "prkd_moat_cwj"
+    hold(session, coast, "RIGHT", reason=f"{label}_coast")
+    state = hold(session, 1, "RIGHT", "A", reason=f"{label}_kick")
+    if state.pose != 0x83:  # facing-right wall-jump animation
+        return False
+    for _ in range(90):
+        if state.samus_x >= 415:
+            return state.samus_y <= 139
+        if state.samus_y >= 190:
+            break
+        state = hold(session, 1, "RIGHT", "A", reason=f"{label}_flight")
+    return False
+
+
+def _find_prkd_moat_jumps(session: ControllerSession) -> tuple[int, int]:
+    env = session.env
+    entry = env.em.get_state()
+    try:
+        for run in range(18):
+            env.em.set_state(entry)
+            env.data.update_ram()
+            trial = RolloutSession(env)
+            if not _prkd_moat_missile(trial, run):
+                continue
+            # The Missile box freezes the approach pose and speed. Resume the
+            # same spin to pass the pedestal, then press Jump without turning.
+            dismiss_item_box(trial, buttons=("Y",), label="prkd_moat_trial")
+            pickup = env.em.get_state()
+            for coast in range(9):
+                env.em.set_state(pickup)
+                env.data.update_ram()
+                if _prkd_moat_cwj(RolloutSession(env), coast):
+                    return run, coast
+    finally:
+        env.em.set_state(entry)
+        env.data.update_ram()
+    raise TimeoutError(f"prkd_moat: no Missile-to-wall-jump line from {session.state}")
+
+
+def play_prkd_moat_to_west_ocean(session: ControllerSession) -> SuperMetroidState:
+    """Carry door speed to the Moat Missile, then continuous wall-jump east."""
+    label = "prkd_moat"
+    require_room(session, ROOM_MOAT, label)
+    energy = session.state.health
+    run, coast = _find_prkd_moat_jumps(session)
+    if not _prkd_moat_missile(session, run):
+        raise RuntimeError(f"{label}: live jump missed the Missile: {session.state}")
+    dismiss_item_box(session, buttons=("Y",), label=label)
+    if not _prkd_moat_cwj(session, coast):
+        raise RuntimeError(f"{label}: live wall jump missed the east bank: {session.state}")
+    print(f"[{label}] run-up {run}f, post-pickup coast {coast}f", flush=True)
+    leave = beam_door_exit(
+        session, ROOM_WEST_OCEAN, "RIGHT", label=label,
+        shoot_y=(112, 150), allowed_rooms=(ROOM_MOAT,),
+    )
+    if leave.health < energy or leave.game_state != 8 or leave.door_transition:
+        raise RuntimeError(f"{label}: damaged or unsettled West Ocean arrival: {leave}")
+    return leave
 
 
 __all__ = [
@@ -703,13 +995,18 @@ __all__ = [
     "near_left_door",
     "near_right_door",
     "play_clear_kihunter_room",
+    "lay_kihunter_door_bomb",
     "play_kihunter_charge_store",
-    "play_kihunter_left_runway",
+    "play_kihunter_climb",
+    "play_kihunter_spark_through_moat",
+    "play_kihunter_spark_to_ws",
+    "play_kihunter_turn_and_store",
+    "play_kihunter_walk_back",
     "play_kihunter_pre_spark_pin",
     "play_leave_moat_to_kihunter",
     "play_moat_cross",
     "play_moat_shinespark",
     "play_moat_to_west_ocean",
-    "play_moat_to_ws",
     "play_open_kihunter_moat_door",
+    "play_prkd_moat_to_west_ocean",
 ]

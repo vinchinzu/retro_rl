@@ -39,6 +39,7 @@ class Frame:
     door: int | None = None
     vertical_direction: int | None = None
     pad: int | None = None
+    pad_input_lag: int = 0
 
     @property
     def settled(self) -> bool:
@@ -99,10 +100,12 @@ def read_trace(path: Path) -> list[Frame]:
         for line in stream:
             row = json.loads(line)
             result.append(Frame(
-                *(row[key] for key in ("frame", "room_id", "gs", "x", "y", "pose")),
+                row["frame"], row["room_id"], row["gs"] if "gs" in row else row["game_state"],
+                row["x"], row["y"], row["pose"],
                 door_transition=row.get("door_transition", 0),
                 door=row.get("door"),
                 vertical_direction=row.get("vertical_direction"), pad=row.get("pad"),
+                pad_input_lag=row.get("pad_input_lag", 0),
             ))
     return result
 
@@ -131,11 +134,12 @@ def extract(movie: Path, series: Path, edge: Sequence[int], occurrence: int, off
     if any(resets[start:stop]):
         raise ValueError("TAS window contains a reset")
     poses = trace[visit.start.frame - trace[0].frame : visit.end.frame - trace[0].frame + 1]
-    pad_samples = [
-        (point.pad & 0xFFF0, sum(button << (15 - i) for i, button in enumerate(action)))
-        for point, action in zip(poses[1:], frames[start:stop])
-        if point.settled and point.pad is not None
-    ]
+    pad_samples = []
+    for frame_index, point in enumerate(poses[1:], start=start):
+        pad_index = frame_index - point.pad_input_lag
+        if point.settled and point.pad is not None and 0 <= pad_index < len(frames):
+            expected_pad = sum(button << (15 - i) for i, button in enumerate(frames[pad_index]))
+            pad_samples.append((point.pad & 0xFFF0, expected_pad))
     name = "-".join(f"{r:04x}" for r in edge)
     return frames_to_snes12_rle_payload(
         frames[start:stop], route_id=f"{movie.stem}-{name}-{occurrence}", source=movie.name,
@@ -237,10 +241,11 @@ def verify(
     replace_through: int | None = None, settle_tail: int = 0, alignment_frames: int = 120,
 ) -> tuple[dict, np.ndarray | None]:
     """Replay the baseline and replacement independently from power-on."""
-    from super_metroid.dev.common import make_dev_env
+    from super_metroid.dev.common import endpoint_digest, make_dev_env, tape_backend
     from super_metroid.paths import INTEGRATION_DIR, VANILLA_ROM_SHA1
 
     report, actions = load_tape(stem)
+    backend = tape_backend(report)
     rom_sha1 = hashlib.sha1((INTEGRATION_DIR / "rom.sfc").read_bytes()).hexdigest()
     if rom_sha1 != VANILLA_ROM_SHA1 or report.get("rom_sha1", rom_sha1) != rom_sha1:
         raise ValueError("expected the master tape's vanilla ROM")
@@ -268,13 +273,13 @@ def verify(
     if preceding is None:
         raise ValueError("the measured row needs a predecessor")
     trace_start = min(preceding, cut_start)
-    env = make_dev_env()
+    env = make_dev_env(backend=backend)
     try:
         env.reset()
         for action in actions[:trace_start]:
             env.step(action)
         baseline = replay(env, actions[trace_start:cut_start], observe(env.get_ram(), trace_start))
-        prefix_digest = hashlib.sha256(env.em.get_state()).hexdigest()
+        prefix_digest = endpoint_digest(env)
         baseline.extend(replay(env, actions[cut_start:last], baseline[-1])[1:])
         base_end = baseline[-1]
         entries = crossings(baseline[preceding - trace_start:])
@@ -293,7 +298,7 @@ def verify(
         base_frontier_stock = resources(env)
         digest_match = None
         if frontier_end == len(actions):
-            digest_match = hashlib.sha256(env.em.get_state()).hexdigest() == report["endpoint_sha256"]
+            digest_match = endpoint_digest(env) == report["endpoint_sha256"]
             if not digest_match:
                 raise ValueError("power-on baseline endpoint digest mismatch")
         result = {
@@ -328,13 +333,13 @@ def verify(
     if not 0 <= lead < cut_end - origin or not 0 <= skip < len(source_body):
         raise ValueError("lead or skip leaves the input window")
     body = np.concatenate((actions[cut_start:origin + lead], source_body[skip:]))
-    env = make_dev_env()
+    env = make_dev_env(backend=backend)
     try:
         env.reset()
         for action in actions[:cut_start]:
             env.step(action)
         entry = observe(env.get_ram(), cut_start)
-        if hashlib.sha256(env.em.get_state()).hexdigest() != prefix_digest:
+        if endpoint_digest(env) != prefix_digest:
             raise ValueError("candidate did not reproduce the baseline splice state")
         candidate_stock = None
 

@@ -29,6 +29,7 @@ from super_metroid.routes.skills.runway import (
     seat_max_left_fire,
 )
 from super_metroid.routes.runtime import ControllerSession
+from super_metroid.routes.skills.beam import BeamSpec, play_climb
 
 MidStart = Literal["launch", "climb"]
 
@@ -633,14 +634,12 @@ def play_bubble_to_bat_hijump_clean(session: ControllerSession) -> SuperMetroidS
     """
     from super_metroid.routes.controller_common import (
         ensure_beam_ready,
-        fast_select_weapon,
         morph_pose_confirmed,
         require_room,
         stand_fully,
         unmorph,
-        wait_ordinary_room,
     )
-    from super_metroid.routes.kpdr.rooms import ROOM_BAT_CAVE, ROOM_BUBBLE
+    from super_metroid.routes.kpdr.rooms import ROOM_BUBBLE
 
     label = "bubble_to_bat_hj_clean"
     env = session.env
@@ -775,6 +774,64 @@ def play_bubble_to_bat_hijump_clean(session: ControllerSession) -> SuperMetroidS
     _cross_gap(308, 405, 385)
 
     # 5. Hop onto Bat Cave door sill, open green door with 1 Super, and settle 0xB07A.
+    return _open_bat_door(session, label)
+
+
+# V11's searched climb: guides traced from the human tape's wall-kick route.
+_CLIMB_CHORDS = ("-", "L", "R", "A", "L+A", "R+A", "L+B", "R+B", "L+A+B", "R+A+B", "X")
+
+
+def _climb_leg(guide, goal_x, goal_y, **kw) -> BeamSpec:
+    spec = dict(
+        room=0xACB3, guide=guide, chords=_CLIMB_CHORDS, goal_x=goal_x, goal_y=goal_y,
+        goal_grounded=True, chunk=3, width=300, per_cell=30, tube=80.0, max_frames=1500,
+        extra_frames=15, smooth=True, max_drop=64, miss_cost=60.0, footing_quota=0.25,
+    )
+    return BeamSpec(**(spec | kw))
+
+
+BUBBLE_CLIMB_LEGS = (
+    # Entry to the far left of the door shelf: the next jump needs the run-up.
+    _climb_leg(
+        ((39, 651), (70, 640), (80, 575), (120, 600), (125, 540), (110, 500), (80, 430), (55, 395), (24, 395)),
+        (18, 30), (370, 402),
+    ),
+    # Across to the right wall, kick up its face and land on the pillar.
+    _climb_leg(
+        ((24, 395), (46, 395), (73, 384), (113, 304), (153, 253), (193, 229), (233, 234), (253, 247),
+         (267, 266), (258, 238), (236, 235), (255, 271), (263, 286), (252, 246), (241, 213), (231, 187),
+         (240, 168), (244, 155), (243, 119), (261, 79), (276, 99), (287, 120), (297, 150)),
+        (254, 322), (120, 162), max_drop=120, tube=40.0, speed_weight=4.0,
+    ),
+    # Over the second gap to the Bat Cave ledge.
+    _climb_leg(
+        ((297, 155), (319, 155), (330, 127), (343, 92), (369, 106), (395, 149), (405, 155),
+         (413, 144), (427, 155), (441, 139), (475, 139)),
+        (436, 500), (120, 162),
+    ),
+)
+
+
+def play_bubble_to_bat_climb(session: ControllerSession) -> SuperMetroidState:
+    """Bubble Mountain (0xACB3 -> 0xB07A) on searched wall-kick legs: no bomb jump."""
+    from super_metroid.routes.controller_common import ensure_beam_ready, require_room, unmorph
+    from super_metroid.routes.kpdr.rooms import ROOM_BUBBLE
+
+    label = "bubble_to_bat_climb"
+    require_room(session, ROOM_BUBBLE, label)
+    if session.state.super_missiles < 1:
+        raise RuntimeError(f"{label}: need >=1 Super for the Bat Cave door")
+    unmorph(session)
+    ensure_beam_ready(session, label=label)
+    play_climb(session, BUBBLE_CLIMB_LEGS, label=label)
+    return _open_bat_door(session, label)
+
+
+def _open_bat_door(session: ControllerSession, label: str) -> SuperMetroidState:
+    """From the top-right ledge: one Super in the green door, then into Bat Cave."""
+    from super_metroid.routes.controller_common import fast_select_weapon, wait_ordinary_room
+    from super_metroid.routes.kpdr.rooms import ROOM_BAT_CAVE
+
     for _ in range(90):
         st = session.state
         if st.samus_x >= 450 and st.samus_y <= 142 and st.velocity_y == 0 and st.vertical_direction == 0:

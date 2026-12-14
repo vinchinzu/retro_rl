@@ -359,4 +359,43 @@ def play_ice_snake_to_tutorial(session: ControllerSession) -> SuperMetroidState:
     return state
 
 
-__all__ = ["play_ice_snake_to_tutorial"]
+_SNAKE_TO_TUTORIAL_GUIDE = (
+    (472, 392), (325, 427), (324, 358), (206, 377), (196, 647),
+    (110, 647), (80, 587), (110, 523), (80, 459), (110, 395),
+    (80, 331), (110, 267), (80, 203), (80, 139), (215, 139),
+)
+_SNAKE_TO_TUTORIAL_CHORDS = (
+    "L+B", "L+B+A", "L+A", "L", "R+B", "R+B+A", "R+A", "R",
+    "D", "L+D", "U", "A", "-",
+)
+
+
+def play_ice_snake_to_tutorial_search(session: ControllerSession) -> SuperMetroidState:
+    """Ice Snake mid-right -> top-right Tutorial door via live beam search + door opener."""
+    from super_metroid.routes.skills.beam import BeamSpec, play_beam
+
+    label = "ice_snake_to_tutorial_search"
+    require_room(session, ROOM_ICE_SNAKE, label)
+    if not on_snake_top(session.state):
+        play_beam(
+            session,
+            BeamSpec(
+                room=ROOM_ICE_SNAKE,
+                guide=_SNAKE_TO_TUTORIAL_GUIDE,
+                chords=_SNAKE_TO_TUTORIAL_CHORDS,
+                goal="region",
+                goal_x=(160, 230),
+                goal_y=(120, 155),
+                goal_grounded=True,
+                chunk=4,
+                width=120,
+                per_cell=16,
+                tube=44.0,
+                max_frames=1350,
+            ),
+            label=label,
+        )
+    return _snake_top_to_tutorial(session, label)
+
+
+__all__ = ["play_ice_snake_to_tutorial", "play_ice_snake_to_tutorial_search"]

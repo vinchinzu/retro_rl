@@ -37,6 +37,7 @@ from super_metroid.routes.kpdr.rooms import (
     ROOM_ZEELA,
 )
 from super_metroid.routes.runtime import ControllerSession
+from super_metroid.routes.skills.beam import BeamSpec, play_beam
 
 from super_metroid.routes.kpdr.kraid.collect_hijump import play_warehouse_to_hijump
 from super_metroid.routes.kpdr.kraid.return_hijump import play_hijump_to_warehouse
@@ -823,18 +824,48 @@ def play_zeela_to_kihunter_clean(session: ControllerSession) -> SuperMetroidStat
     raise TimeoutError(f"{label}: Kihunter door missed: {session.state}")
 
 
+# Crossing from the left door to the shooting ledge, between the ceiling and floor
+# spikes. The guide only ranks nodes; the ROM times every jump around the Zeb.
+_EYE_CROSSING = BeamSpec(
+    room=ROOM_KRAID_EYE,
+    guide=((39, 395), (97, 335), (160, 400), (190, 345), (236, 400), (276, 360),
+           (330, 358), (360, 400), (396, 345), (433, 400), (452, 395)),
+    chords=("R+B", "R+B+A", "R", "R+A", "A", "-", "L", "L+A", "R+B+X"),
+    goal_x=(442, 462),
+    goal_y=(370, 400),
+    goal_grounded=True,
+    # Wide and loose: the default beam ran 6-33f slower across six entry frames.
+    width=400,
+    per_cell=40,
+    tube=80.0,
+    energy_weight=40.0,
+    watch=((0x0F7E, 12),),  # Zeb height: same spot, different pipe-bug phase
+)
+
+
+def play_eye_to_kraid_searched(session: ControllerSession) -> SuperMetroidState:
+    """Eye Door Room (0xA56B -> 0xA59F) from any entry frame: no entry delay."""
+    from super_metroid.routes.controller_common import ensure_beam_ready
+
+    label = "eye_to_kraid_searched"
+    require_room(session, ROOM_KRAID_EYE, label)
+    if session.state.super_missiles < 1:
+        raise RuntimeError(f"{label}: need >=1 Super for eye door")
+    ensure_beam_ready(session, label=label)
+    unmorph(session)
+    play_beam(session, _EYE_CROSSING, label=label)
+    return _open_eye_and_enter(session, label)
+
+
 def play_eye_to_kraid_reactive(session: ControllerSession) -> SuperMetroidState:
     """State-driven Kraid Eye Door Room (0xA56B -> 0xA59F) without Hi-Jump or Spazer."""
-    from super_metroid.ram import read_wram_u16
     from super_metroid.routes.controller_common import (
         check_alive_and_room,
         ensure_beam_ready,
-        fast_select_weapon,
         moonwalk_steer,
     )
 
     label = "eye_to_kraid_reactive"
-    env = session.env
     require_room(session, ROOM_KRAID_EYE, label)
     if session.state.super_missiles < 1:
         raise RuntimeError(f"{label}: need >=1 Super for eye door")
@@ -878,7 +909,15 @@ def play_eye_to_kraid_reactive(session: ControllerSession) -> SuperMetroidState:
         jump_held = jump
     else:
         raise TimeoutError(f"{label}: eye ledge missed: {session.state}")
+    return _open_eye_and_enter(session, label)
 
+
+def _open_eye_and_enter(session: ControllerSession, label: str) -> SuperMetroidState:
+    """From the right ledge: one Super in the open eye, then through the door."""
+    from super_metroid.ram import read_wram_u16
+    from super_metroid.routes.controller_common import fast_select_weapon, moonwalk_steer
+
+    env = session.env
     for _ in range(30):
         st = session.state
         if 442 <= st.samus_x <= 458 and st.samus_y <= 400 and st.vertical_direction == 0:

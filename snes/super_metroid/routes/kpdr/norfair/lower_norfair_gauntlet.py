@@ -149,6 +149,7 @@ def play_worst_room_direct(session: ControllerSession) -> SuperMetroidState:
         ],
         label=f"{label}_climb",
         fall_speed=1,
+        cut_vy=1,
         x_tol=16,
         timeout=950,
         allowed_rooms=(ROOM_WORST_ROOM,),
@@ -194,21 +195,18 @@ def play_red_kihunter_direct(session: ControllerSession) -> SuperMetroidState:
     ensure_beam_ready(session, label=label)
     env = session.env
     if read_room_tile_type(env, 10, 9) != 0 and read_room_tile_type(env, 10, 6) != 0:
-        for f in range(90):
-            st = session.state
-            if st.samus_x >= 146 or st.samus_y >= 170:
-                break
-            hold(session, 1, "RIGHT", "B", *(("X",) if f % 4 == 0 else ()), reason=f"{label}_top_clear")
-        morph_pose_confirmed(session, label=f"{label}_top_m")
-        for f in range(180):
+        for f in range(95):
             st = session.state
             if st.samus_y >= 175:
                 break
-            if abs(st.samus_x - 150) > 4:
-                hold(session, 1, "RIGHT" if st.samus_x < 150 else "LEFT", reason=f"{label}_top_pos")
+            if read_room_tile_type(env, 10, 6) == 0:
+                hold(session, 1, *moonwalk_steer(st, 104, tol=3, dash=True), reason=f"{label}_drop_c6")
+            elif st.samus_x < 94:
+                hold(session, 1, "RIGHT", "B", "L", *(("X",) if f % 4 == 0 else ()), reason=f"{label}_top_run")
+            elif st.vertical_direction == 0:
+                hold(session, 1, *moonwalk_steer(st, 104, tol=3, dash=False), "L", *(("X",) if f % 4 == 0 else ()), reason=f"{label}_top_c6")
             else:
-                hold(session, 1, *(("X",) if f % 38 == 0 else ()), reason=f"{label}_top_bomb")
-        stand_fully(session, label=f"{label}_top_stand")
+                hold(session, 1, "DOWN", *(("X",) if f % 4 == 0 else ()), reason=f"{label}_top_d")
 
     last_y, stall = -1, 0
     for f in range(980):
@@ -258,42 +256,59 @@ def play_red_kihunter_direct(session: ControllerSession) -> SuperMetroidState:
         raise TimeoutError(f"{label}: descent did not reach r71 c6..7: ({session.state.samus_x},{session.state.samus_y})")
 
     morph_pose_confirmed(session, label=f"{label}_bm")
+    if session.state.power_bombs >= 3 and read_room_tile_type(env, 71, 9) != 0:
+        for _ in range(40):
+            if session.state.samus_y >= 1136 and abs(session.state.samus_x - 134) <= 6:
+                break
+            hold(session, 1, "RIGHT" if session.state.samus_x < 134 else "LEFT", reason=f"{label}_pb71_pos")
+        place_power_bomb(session, label=f"{label}_pb71")
+        for _ in range(140):
+            if read_room_tile_type(env, 72, 12) == 0 and session.state.samus_y >= 1156:
+                break
+            hold(session, 1, "RIGHT" if session.state.samus_x < 190 else (), reason=f"{label}_pb71_wait")
     if session.state.selected_item != 0:
         fast_select_weapon(session, 0, label=f"{label}_bbeam")
-    for _ in range(260):
-        st = session.state
-        if read_room_tile_type(env, 71, 9) == 0 and st.samus_x >= 164 and st.samus_y >= 1138:
-            break
-        if st.samus_y < 1136:
-            hold(session, 1, "LEFT" if st.samus_x > 114 else "RIGHT", reason=f"{label}_b71_drop")
-            continue
-        if read_room_tile_type(env, 71, 9) == 0:
-            hold(session, 1, "RIGHT", reason=f"{label}_b71_roll")
-            continue
-        if abs(st.samus_x - 134) > 5:
-            hold(session, 1, "RIGHT" if st.samus_x < 134 else "LEFT", reason=f"{label}_b71_pos")
-        else:
-            hold(session, 2, "X", reason=f"{label}_b71_bomb")
-            for _ in range(44):
-                if read_room_tile_type(env, 71, 9) == 0:
-                    break
-                hold(session, 1, *(("LEFT",) if session.state.samus_x > 114 else ()), reason=f"{label}_b71_dodge")
-    for _ in range(260):
-        st = session.state
-        if st.samus_y >= 1156:
-            break
-        if st.samus_y < 1136:
-            hold(session, 1, "LEFT" if st.samus_x > 114 else "RIGHT", reason=f"{label}_b72a_rec")
-            continue
-        if abs(st.samus_x - 168) > 5:
-            hold(session, 1, "RIGHT" if st.samus_x < 168 else "LEFT", reason=f"{label}_b72a_p")
-        else:
-            hold(session, 2, "X", reason=f"{label}_b72a_b")
-            for _ in range(44):
-                if session.state.samus_y >= 1156:
-                    break
-                hold(session, 1, *(("LEFT",) if session.state.samus_x > 144 else ()), reason=f"{label}_b72a_d")
-    _morph_bomb_through(session, tile_row=72, tile_col=12, approach_x=184, direction="RIGHT", pass_x=548, label=f"{label}_b72b", timeout=420)
+    if read_room_tile_type(env, 71, 9) != 0 or session.state.samus_y < 1156:
+        for _ in range(260):
+            st = session.state
+            if read_room_tile_type(env, 71, 9) == 0 and st.samus_x >= 164 and st.samus_y >= 1138:
+                break
+            if st.samus_y < 1136:
+                hold(session, 1, "LEFT" if st.samus_x > 114 else "RIGHT", reason=f"{label}_b71_drop")
+                continue
+            if read_room_tile_type(env, 71, 9) == 0:
+                hold(session, 1, "RIGHT", reason=f"{label}_b71_roll")
+                continue
+            if abs(st.samus_x - 134) > 5:
+                hold(session, 1, "RIGHT" if st.samus_x < 134 else "LEFT", reason=f"{label}_b71_pos")
+            else:
+                hold(session, 2, "X", reason=f"{label}_b71_bomb")
+                for _ in range(44):
+                    if read_room_tile_type(env, 71, 9) == 0:
+                        break
+                    hold(session, 1, *(("LEFT",) if session.state.samus_x > 114 else ()), reason=f"{label}_b71_dodge")
+        for _ in range(260):
+            st = session.state
+            if st.samus_y >= 1156:
+                break
+            if st.samus_y < 1136:
+                hold(session, 1, "LEFT" if st.samus_x > 114 else "RIGHT", reason=f"{label}_b72a_rec")
+                continue
+            if abs(st.samus_x - 168) > 5:
+                hold(session, 1, "RIGHT" if st.samus_x < 168 else "LEFT", reason=f"{label}_b72a_p")
+            else:
+                hold(session, 2, "X", reason=f"{label}_b72a_b")
+                for _ in range(44):
+                    if session.state.samus_y >= 1156:
+                        break
+                    hold(session, 1, *(("LEFT",) if session.state.samus_x > 144 else ()), reason=f"{label}_b72a_d")
+    if read_room_tile_type(env, 72, 12) != 0:
+        _morph_bomb_through(session, tile_row=72, tile_col=12, approach_x=184, direction="RIGHT", pass_x=548, label=f"{label}_b72b", timeout=420)
+    else:
+        for _ in range(260):
+            if session.state.samus_x >= 548:
+                break
+            hold(session, 1, "RIGHT", reason=f"{label}_roll_r72")
     _morph_bomb_through(session, tile_row=71, tile_col=35, approach_x=548, direction="RIGHT", pass_x=586, label=f"{label}_b35", timeout=220)
 
     for _ in range(90):
@@ -336,6 +351,11 @@ def play_wasteland_direct(session: ControllerSession) -> SuperMetroidState:
     _morph_bomb_through(session, tile_row=9, tile_col=61, approach_x=1008, direction="LEFT", pass_x=940, label=f"{label}_t61", timeout=260)
     stand_fully(session, label=f"{label}_tstand")
     ensure_beam_ready(session, label=label)
+    for _ in range(90):
+        st = session.state
+        if st.samus_x <= 860 or st.samus_y > 165:
+            break
+        hold(session, 1, *moonwalk_steer(st, 384, tol=4, dash=True), reason=f"{label}_west_runup")
     _glide(session, 384, 118, lambda s: s.samus_x <= 400, label=f"{label}_west", hop=10, timeout=680)
     for _ in range(60):
         st = session.state
@@ -548,6 +568,160 @@ def play_ln_farming_to_ridley(session: ControllerSession) -> SuperMetroidState:
     )
 
 
+def _ridley_sj_step(ram: object, direction: str, hold_x: bool, fall_count: int) -> tuple[tuple[str, ...], int]:
+    vd = int(ram[0x0B36])
+    fall_count = fall_count + 1 if vd == 2 else 0
+    btns = [direction]
+    if vd != 2 or 4 <= fall_count <= 16:
+        btns.append("A")
+    if hold_x:
+        btns.append("X")
+    return tuple(btns), fall_count
+
+
+def _ridley_rollout(
+    env: object, kind: str, face: str, horizon: int, *, super_floor: int = 0,
+) -> tuple[list[tuple[str, ...]], int, int, int]:
+    r0 = env.get_ram()
+    e0 = int(r0[0x09C2]) | (int(r0[0x09C3]) << 8)
+    hp0 = int(r0[0x0F8C]) | (int(r0[0x0F8D]) << 8)
+    min_e, max_dmg, last_dmg_i, seq, fall_count = e0, 0, 0, [], 0
+    from retro_harness.actions import snes_action
+    sel_released = True
+    for i in range(horizon):
+        r = env.get_ram()
+        selected = int(r[0x09D2])
+        if kind.startswith("super_"):
+            aim = {"super_h": (face,), "super_up": ("UP",), "super_diag_up": (face, "R")}[kind]
+            if (int(r[0x09CA]) | (int(r[0x09CB]) << 8)) <= super_floor:
+                btns: tuple[str, ...] = ("Y",) if (selected != 0 and i % 2 == 0) else ((face, "X") if selected == 0 else ())
+            elif selected != 2:  # Select cycles beam -> Missiles -> Supers; each press needs a release
+                btns = ("SELECT",) if sel_released else ()
+                sel_released = not sel_released
+            elif i % 2 == 0:
+                btns = (*aim, "X")
+            else:
+                btns = aim
+        elif selected != 0:  # back to the beam before a held X fires a Super
+            btns = ("Y",) if i % 2 == 0 else ()
+        elif kind.startswith("tap_"):
+            aim = {"tap_h": (face,), "tap_up": ("UP",), "tap_diag_up": (face, "R")}[kind]
+            btns = (*aim, "X") if (i % 8 < 2) else aim
+        elif kind == "fire_h": btns = (face,) if i < 2 else (face, "X")
+        elif kind == "fire_up": btns = ("UP",) if i < 2 else ("UP", "X")
+        elif kind == "fire_diag_up": btns = (face, "R") if i < 2 else (face, "R", "X")
+        elif kind == "fire_diag_down": btns = (face, "L") if i < 2 else (face, "L", "X")
+        elif kind == "jump_fire_up": btns = ("UP", "A") if i < 2 else ("UP", "X")
+        elif kind == "sj_left": btns, fall_count = _ridley_sj_step(r, "LEFT", True, fall_count)
+        elif kind == "sj_right": btns, fall_count = _ridley_sj_step(r, "RIGHT", True, fall_count)
+        elif kind == "jump_left": btns = ("LEFT", "A", "X") if i < 14 else ("LEFT", "X")
+        elif kind == "jump_right": btns = ("RIGHT", "A", "X") if i < 14 else ("RIGHT", "X")
+        elif kind == "run_left": btns = ("LEFT", "B", "X")
+        elif kind == "run_right": btns = ("RIGHT", "B", "X")
+        elif kind == "aim_up_hold": btns = ("UP", "X")
+        else: btns = (face, "X")
+        env.step(snes_action(*btns))
+        seq.append(btns)
+        r = env.get_ram()
+        ei = int(r[0x09C2]) | (int(r[0x09C3]) << 8)
+        if ei < min_e: min_e = ei
+        dmg = hp0 - (int(r[0x0F8C]) | (int(r[0x0F8D]) << 8))
+        if dmg > max_dmg:
+            max_dmg, last_dmg_i = dmg, i + 1
+    return seq, min_e, max_dmg, last_dmg_i
+
+
+def play_ridley_lookahead_supers(session: ControllerSession) -> SuperMetroidState:
+    """Ridley with Supers + Plasma lookahead (spends Supers down to 5; drops + Gunship refill)."""
+    return play_ridley_lookahead(session, super_floor=5)
+
+
+def play_ridley_lookahead(session: ControllerSession, *, super_floor: int | None = None) -> SuperMetroidState:
+    """Defeat Ridley (0xB32E -> 0xB698) via 36f lookahead Supers/Plasma + drop sweep + exit (r271)."""
+    from super_metroid.combat.ridley import PLANS, ResourceTargets, RidleyAutopilot
+    label, env = "ridley_lookahead", session.env
+    require_room(session, ROOM_RIDLEY, label)
+    if int(session.state.selected_item) != 0:
+        hold(session, 1, "Y", reason=f"{label}_beam")
+    for _ in range(220):
+        sx = int(session.state.samus_x)
+        if sx < 165: hold(session, 1, "RIGHT", "B", "X", reason=f"{label}_intro")
+        elif sx > 180: hold(session, 1, "LEFT", "B", "X", reason=f"{label}_intro")
+        else: hold(session, 1, "LEFT", "X", reason=f"{label}_intro")
+    _u16 = lambda r, a: int(r[a]) | (int(r[a + 1]) << 8)
+    horizon, sf_roll = 36, (super_floor if super_floor is not None else 99)
+    start_f = session.frame
+    while session.frame - start_f < 11000:
+        r = env.get_ram()
+        e0, hp0, sx0, rx0, chg = _u16(r, 0x09C2), _u16(r, 0x0F8C), _u16(r, 0x0AF6), _u16(r, 0x0F7A), _u16(r, 0x0CD0)
+        if hp0 == 0:
+            break
+        if e0 == 0:
+            raise RuntimeError(f"{label}: Samus died (Ridley HP={hp0})")
+        face = "RIGHT" if rx0 >= sx0 else "LEFT"
+        cands = ["sj_left", "sj_right", "jump_left", "jump_right", "run_left", "run_right", "fall_face", "aim_up_hold"]
+        if chg >= 60:
+            cands = ["fire_h", "fire_up", "fire_diag_up", "fire_diag_down", "jump_fire_up"] + cands
+        else:
+            cands = ["tap_h", "tap_up", "tap_diag_up"] + cands
+        if super_floor is not None and _u16(r, 0x09CA) > super_floor:
+            cands = ["super_h", "super_up", "super_diag_up"] + cands
+        ew = 1000.0
+        saved = env.em.get_state()
+        best_score, best_seq, best_commit = -1e18, [], 12
+        for kind in cands:
+            env.em.set_state(saved)
+            seq, min_e, max_dmg, last_dmg_i = _ridley_rollout(env, kind, face, horizon, super_floor=sf_roll)
+            r1 = env.get_ram()
+            sx1, sy1, rx1, ry1, chg1, pose1 = _u16(r1, 0x0AF6), _u16(r1, 0x0AFA), _u16(r1, 0x0F7A), _u16(r1, 0x0F7E), _u16(r1, 0x0CD0), _u16(r1, 0x0A1C)
+            e_loss = e0 - min_e
+            score = (-1_000_000.0 if min_e < 60 else 0.0) - e_loss * ew + max_dmg * 18.0
+            if pose1 == 0xA4: score -= 25_000.0
+            if sy1 > 412: score -= (sy1 - 412) * 35.0
+            if sx1 < 74 or sx1 > 190: score -= 70.0
+            dist = abs(rx1 - sx1) + abs(ry1 - sy1)
+            score += -(90 - dist) * 5.0 if dist < 90 else (40.0 if dist <= 240 else 0.0)
+            if max_dmg == 0: score += min(chg1, 60) * 1.5
+            if score > best_score:
+                commit = max(12, min(horizon, last_dmg_i + 4)) if max_dmg and not e_loss else (max(12, min(24, last_dmg_i + 2)) if max_dmg else 12)
+                best_score, best_seq, best_commit = score, seq, commit
+        env.em.set_state(saved)
+        for btns in best_seq[:best_commit]:
+            hold(session, 1, *btns, reason=f"{label}_fight")
+            if _u16(env.get_ram(), 0x0F8C) == 0:
+                break
+    if _u16(env.get_ram(), 0x0F8C) != 0:
+        raise TimeoutError(f"{label}: Ridley HP still {_u16(env.get_ram(), 0x0F8C)}")
+    from super_metroid.ram import parse_state as _ps
+    kill_snap, best_d, fallback_d = env.em.get_state(), None, 0
+    class _P:
+        def __init__(self): self.env, self.frame, self.state = env, 0, _ps(env.get_ram())
+        def step(self, act, r=""): env.step(act); self.frame += 1; self.state = _ps(env.get_ram()); return self.state
+    try:
+        for d in (0, 6, 12, 18, 24, 30, 40, 50, 65):
+            env.em.set_state(kill_snap); p = _P()
+            try:
+                for _ in range(d):
+                    hold(p, 1, "LEFT" if p.state.samus_x > 130 else "RIGHT", reason=f"{label}_kd")
+                ap0 = RidleyAutopilot(p, allow_fast_path=False, targets=ResourceTargets(power_bombs=3, power_bombs_bonus=4, supers=0))
+                ap0.set_plan(PLANS["safe"], "post_kill")
+                ap0.death_and_drops()
+                st_out = ap0.exit_left()
+                if st_out.health > 0 and st_out.power_bombs >= 2:
+                    if fallback_d == 0 and d > 0: fallback_d = d
+                    if st_out.power_bombs >= 3:
+                        best_d = d; break
+            except (RuntimeError, TimeoutError): pass
+    finally:
+        env.em.set_state(kill_snap)
+    for _ in range(best_d if best_d is not None else fallback_d):
+        hold(session, 1, "LEFT" if session.state.samus_x > 130 else "RIGHT", reason=f"{label}_kd")
+    ap = RidleyAutopilot(session, allow_fast_path=False, targets=ResourceTargets(power_bombs=3, power_bombs_bonus=4, supers=0))
+    ap.set_plan(PLANS["safe"], "post_kill")
+    ap.death_and_drops()
+    return ap.exit_left()
+
+
 __all__ = [
     "ROOM_AMPHITHEATRE",
     "ROOM_FAST_PILLARS",
@@ -568,6 +742,8 @@ __all__ = [
     "play_pillar_room_direct",
     "play_plowerhouse_west",
     "play_red_kihunter_direct",
+    "play_ridley_lookahead",
+    "play_ridley_lookahead_supers",
     "play_wasteland_direct",
     "play_worst_room_direct",
 ]

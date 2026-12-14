@@ -10,6 +10,8 @@ from __future__ import annotations
 
 from dataclasses import asdict, dataclass
 
+import numpy as np
+
 from super_metroid.ram import GameplayPhase, SuperMetroidState
 from super_metroid.routes.controller_common import (
     MORPH_POSES,
@@ -22,6 +24,7 @@ from super_metroid.routes.skills.basic_moves import (
     ledge_grab_action,
     ledge_grab_buttons,
 )
+from super_metroid.routes.skills.beam import BeamSpec, beam_search, play_beam, smooth_actions
 from super_metroid.routes.skills.door_exit import (
     HorizontalDoorExitConfig,
     dash_exit_horizontal,
@@ -515,6 +518,10 @@ def play_parlor_walljump_to_terminator(session: ControllerSession) -> SuperMetro
     _corridor_to_tunnel_mouth(session)
     _bomb_through_tunnel(session)
     _unmorph_in_place(session)
+    return _dash_to_terminator(session, "parlor_walljump_to_terminator")
+
+
+def _dash_to_terminator(session: ControllerSession, label: str) -> SuperMetroidState:
     return dash_exit_horizontal(
         session,
         ROOM_TERMINATOR,
@@ -527,8 +534,94 @@ def play_parlor_walljump_to_terminator(session: ControllerSession) -> SuperMetro
             timeout=500,
             allowed_rooms=(ROOM_PARLOR, ROOM_TERMINATOR),
         ),
-        label="parlor_walljump_to_terminator",
+        label=label,
     )
+
+
+# Beam legs for the same crossing. Guides trace the chute, the hole at its
+# top, and the upper corridor; the ROM decides every jump, kick and bomb.
+_CHIMNEY_GUIDE = (
+    (984, 657), (920, 645), (860, 600), (815, 550), (815, 520), (850, 480),
+    (845, 455), (805, 420), (795, 390), (830, 340), (850, 275), (845, 240),
+)
+_CHIMNEY_CHORDS = ("-", "L", "R", "A", "L+A", "R+A", "L+B", "R+B", "L+A+B", "R+A+B", "U")
+_HOLE_GUIDE = ((850, 300), (850, 270), (840, 225), (836, 190), (800, 185), (740, 185))
+_HOLE_CHORDS = ("-", "L", "R", "A", "L+A", "R+A", "D", "D+A", "D+L")
+_CORRIDOR_GUIDE = (
+    (760, 185), (700, 190), (660, 200), (630, 175), (580, 170), (520, 140),
+    (450, 150), (400, 130), (340, 125), (300, 140), (277, 150), (230, 150),
+    (180, 140), (100, 140), (20, 139),
+)
+_CORRIDOR_CHORDS = ("-", "L", "L+B", "L+A", "L+A+B", "U", "D", "X", "L+X", "L+B+X")
+# Bomb count and the first two bomb timers: a bomb laid early is a new node.
+_BOMB_WATCH = ((0x0CD2, 1), (0x0C86, 6), (0x0C88, 6))
+_HOLE_LEAVES = 6
+_HOLE_SPEC = BeamSpec(
+    room=ROOM_PARLOR, guide=_HOLE_GUIDE, chords=_HOLE_CHORDS,
+    goal_x=(600, ROLLOUT_MAX_X), goal_y=(100, ROLLOUT_MAX_Y), chunk=2,
+    width=120, per_cell=20, tube=60.0, max_frames=120, extra_frames=6,
+)
+
+
+def _beam_chute(session: ControllerSession) -> None:
+    """Wall-jump to the top of the chute and morph into the hole.
+
+    Several chimney leaves reach the top; only some of them can still make the
+    morph, so the second search runs from each distinct leaf and the fastest
+    combined path is played.
+    """
+    env = session.env
+    start = env.em.get_state()
+    leaves = beam_search(start, BeamSpec(
+        room=ROOM_PARLOR, guide=_CHIMNEY_GUIDE, chords=_CHIMNEY_CHORDS,
+        goal_x=(780, 880), goal_y=(100, 300), width=200, per_cell=20,
+        tube=72.0, max_frames=480, extra_frames=30,
+    ), keep=40)
+    best = None
+    seen: set[tuple[int, ...]] = set()
+    try:
+        for leaf in leaves:
+            feat = leaf.features
+            key = (leaf.frames // 3, int(feat["x"]) // 6, int(feat["y"]) // 6, feat["pose"])
+            if key in seen:
+                continue
+            if len(seen) >= _HOLE_LEAVES:
+                break
+            seen.add(key)
+            env.em.set_state(start)
+            for action in leaf.actions:
+                env.step(action)
+            rolls = beam_search(env.em.get_state(), _HOLE_SPEC, keep=1)
+            if rolls and (best is None or leaf.frames + rolls[0].frames < len(best)):
+                best = np.concatenate((leaf.actions, rolls[0].actions))
+    finally:
+        env.em.set_state(start)
+    if best is None:
+        raise TimeoutError(f"Alcatraz chute search found no way into the hole: {session.state}")
+    for action in smooth_actions(env, start, _HOLE_SPEC, best):
+        session.step(action, "alcatraz_beam_chute")
+
+
+def play_parlor_alcatraz_beam(session: ControllerSession) -> SuperMetroidState:
+    """Post-Bombs Parlor to Terminator on beam legs, from any seat below the chute."""
+    state = session.state
+    if not (
+        state.room_id == ROOM_PARLOR
+        and state.game_state == 8
+        and state.door_transition == 0
+        and state.bombs
+        and state.samus_y > 400
+        and getattr(session, "env", None) is not None
+    ):
+        raise RuntimeError(f"Alcatraz beam entry needs the lower Parlor with Bombs: {state}")
+    _beam_chute(session)
+    play_beam(session, BeamSpec(
+        room=ROOM_PARLOR, guide=_CORRIDOR_GUIDE, chords=_CORRIDOR_CHORDS,
+        goal_x=(0, 150), goal_y=(80, 200), width=360, per_cell=160, tube=64.0,
+        max_frames=480, extra_frames=6, watch=_BOMB_WATCH, smooth=True,
+    ), label="alcatraz_beam_bomb_wall")
+    _unmorph_in_place(session)
+    return _dash_to_terminator(session, "parlor_alcatraz_beam")
 
 
 __all__ = [
@@ -543,6 +636,7 @@ __all__ = [
     "at_shaft_lip",
     "over_mid_ledge",
     "play_alcatraz_escape",
+    "play_parlor_alcatraz_beam",
     "play_parlor_mid_ledge_grab",
     "play_parlor_walljump_to_terminator",
 ]

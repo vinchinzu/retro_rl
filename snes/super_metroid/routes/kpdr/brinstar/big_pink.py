@@ -238,12 +238,13 @@ _BRANCHES = {
 _FAN: dict[str, Any] = {}
 
 
-def _init_climb(inherited_env: Any, human: np.ndarray, where: np.ndarray) -> None:
-    """A fork gets its own emulator; close its inherited copy first."""
+def _init_climb(backend: str, inherited_env: Any | None, human: np.ndarray, where: np.ndarray) -> None:
+    """Create the selected emulator in the worker."""
     from super_metroid.dev.common import make_dev_env
 
-    inherited_env.close()
-    env = make_dev_env()
+    if inherited_env is not None:
+        inherited_env.close()
+    env = make_dev_env(backend=backend)
     env.reset()
     _FAN.update(lab=_Lab(env), human=human, where=where)
 
@@ -282,14 +283,18 @@ def _follow_human(lab: _Lab, human: np.ndarray, where: np.ndarray, *, width: int
     its parent's exact frame.
     """
     import multiprocessing
+    from super_metroid.dev.common import state_backend
 
     chunk = 4
     origin = lab.blob()
+    backend = state_backend(origin)
+    context = multiprocessing.get_context("spawn" if backend == "lsnes" else "fork")
+    inherited = None if backend == "lsnes" else lab.env
     spent_from = lab.state().missiles
     beam = [(0.0, origin, LEDGE_FRAME, [])]
     try:
-        with multiprocessing.get_context("fork").Pool(
-            workers, initializer=_init_climb, initargs=(lab.env, human, where)
+        with context.Pool(
+            workers, initializer=_init_climb, initargs=(backend, inherited, human, where)
         ) as pool:
             for _ in range(600):
                 rows = pool.map(_fan_node, [(blob, j, spent_from, chunk) for _, blob, j, _ in beam])

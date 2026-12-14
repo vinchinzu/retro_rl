@@ -60,7 +60,7 @@ def names(pad: int) -> list[str]:
 
 
 def room_frame(row: dict) -> Frame:
-    return Frame(**{key: row[key] for key in Frame.__dataclass_fields__})
+    return Frame(**{key: row[key] for key in Frame.__dataclass_fields__ if key in row})
 
 
 def settled(row: dict) -> bool:

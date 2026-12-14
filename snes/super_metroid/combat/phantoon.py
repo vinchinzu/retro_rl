@@ -1056,10 +1056,10 @@ def select_phantoon_beam(
 _SEARCH_WORKER: dict[str, Any] = {}
 
 
-def _search_init(length: int) -> None:
+def _search_init(length: int, backend: str) -> None:
     from super_metroid.dev.common import make_dev_env
 
-    env = make_dev_env()
+    env = make_dev_env(backend=backend)
     env.reset()
     _SEARCH_WORKER.update(env=env, macros=phantoon_search_macros(length))
 
@@ -1105,13 +1105,16 @@ def search_phantoon_fight(
     Every plan returned ends on the first search layer with a kill, best score
     first. Deterministic for a given snapshot and config.
     """
+    from super_metroid.dev.common import state_backend
+
+    backend = state_backend(start)
     cfg = config or PhantoonSearchConfig()
     macros = phantoon_search_macros(cfg.macro_frames)
-    jobs = cfg.jobs or max(1, (os.cpu_count() or 4) - 2)
+    jobs = cfg.jobs or (2 if backend == "lsnes" else max(1, (os.cpu_count() or 4) - 2))
     beam: list[tuple[bytes, Any]] = [(start, None)]  # (snapshot, linked macro path)
     restores = best = 0
     context = multiprocessing.get_context("spawn")
-    with context.Pool(jobs, initializer=_search_init, initargs=(cfg.macro_frames,)) as pool:
+    with context.Pool(jobs, initializer=_search_init, initargs=(cfg.macro_frames, backend)) as pool:
         for layer in range(cfg.max_frames // cfg.macro_frames):
             expanded = pool.map(_search_expand, [(i, n[0]) for i, n in enumerate(beam)])
             restores += len(beam) * len(macros)

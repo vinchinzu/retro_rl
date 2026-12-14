@@ -265,4 +265,61 @@ def play_ice_tutorial_to_gate(session: ControllerSession) -> SuperMetroidState:
     )
 
 
-__all__ = ["play_ice_tutorial_to_gate"]
+_TUTORIAL_TO_GATE_GUIDE = (
+    (39, 139), (110, 139), (155, 165), (210, 139), (245, 121),
+    (295, 139), (350, 100), (410, 139), (470, 139),
+)
+_TUTORIAL_TO_GATE_CHORDS = (
+    "R+B", "R+B+A", "R+A", "R", "L+B", "L+A", "A", "D", "R+D", "D+A", "U", "R+X", "-",
+)
+
+
+def play_ice_tutorial_to_gate_search(session: ControllerSession) -> SuperMetroidState:
+    """Ice Tutorial left entry -> right blue door to Ice Gate via live beam search."""
+    from super_metroid.routes.skills.beam import BeamSpec, play_beam
+
+    label = "ice_tutorial_to_gate_search"
+    require_room(session, ROOM_ICE_TUTORIAL, label)
+    if int(session.state.selected_item) != 0:
+        select_weapon(session, 0)
+    play_beam(
+        session,
+        BeamSpec(
+            room=ROOM_ICE_TUTORIAL,
+            guide=_TUTORIAL_TO_GATE_GUIDE,
+            chords=_TUTORIAL_TO_GATE_CHORDS,
+            goal="region",
+            goal_x=(430, 488),
+            goal_y=(120, 155),
+            goal_grounded=True,
+            chunk=4,
+            width=140,
+            per_cell=18,
+            tube=64.0,
+            max_frames=800,
+        ),
+        label=label,
+    )
+    unmorph(session)
+    for frame in range(240):
+        st = session.state
+        if int(st.room_id) == ROOM_ICE_GATE:
+            break
+        phase = frame % 16
+        if phase < 4:
+            hold(session, 1, "RIGHT", "X", reason=f"{label}_door_shot")
+        elif phase < 12:
+            hold(session, 1, "RIGHT", "B", reason=f"{label}_door_push")
+        else:
+            hold(session, 1, "RIGHT", "B", "A", reason=f"{label}_door_spin")
+    else:
+        raise TimeoutError(f"{label}: Gate door missed: {session.state}")
+    return wait_ordinary_room(
+        session,
+        ROOM_ICE_GATE,
+        settle_frames=GATE_RETURN_SETTLE,
+        label=label,
+    )
+
+
+__all__ = ["play_ice_tutorial_to_gate", "play_ice_tutorial_to_gate_search"]

@@ -11,7 +11,7 @@ from collections.abc import Callable
 from typing import TYPE_CHECKING
 
 from super_metroid.ram import SuperMetroidState
-from super_metroid.routes.controller_common import ensure_morph, hold
+from super_metroid.routes.controller_common import ensure_morph, hold, is_morph
 
 if TYPE_CHECKING:
     from super_metroid.routes.runtime import ControllerSession
@@ -203,8 +203,55 @@ def morph_roll_to_window(
     raise TimeoutError(f"{label}: x-window approach timed out: {session.state}")
 
 
+def bomb_block_and_roll(
+    session: ControllerSession,
+    *,
+    direction: str,
+    tile_addr: int,
+    exit_x: int,
+    label: str = "bomb_block",
+    max_frames: int = 240,
+) -> SuperMetroidState:
+    """Lay a single morph bomb against a bomb block, wait for it to break, and roll past ``exit_x``.
+
+    Reads level-data word ``tile_addr`` (``0x10002 + 2 * (row * width + col)``)
+    in ``bank $7E`` memory so we roll through on the exact frame the block clears
+    instead of spamming bombs on a fixed period.
+    """
+    env = getattr(session, "env", None)
+    if env is None:
+        raise RuntimeError(f"{label}: bomb_block_and_roll needs a session with an emulator (.env)")
+    if not is_morph(session.state.pose):
+        ensure_morph(session)
+
+    def _tile_open() -> bool:
+        ram = env.data.memory.blocks[0x7E0000]
+        word = int(ram[tile_addr]) | (int(ram[tile_addr + 1]) << 8)
+        return (word >> 12) == 0
+
+    # Roll up against the block and drop one bomb when stationary or close.
+    bomb_laid_at: int | None = None
+    for frame in range(max_frames):
+        st = session.state
+        past = (st.samus_x >= exit_x) if direction == "RIGHT" else (st.samus_x <= exit_x)
+        if past:
+            return st
+        if _tile_open():
+            hold(session, 1, direction, reason=f"{label}_roll")
+            continue
+        # Lay a bomb immediately on frame 0 and re-lay only if the prior bomb didn't break it.
+        if bomb_laid_at is None or frame - bomb_laid_at >= 68:
+            hold(session, 1, direction, "X", reason=f"{label}_lay")
+            bomb_laid_at = frame
+        else:
+            # Stay tucked close to the block without bouncing far away when it detonates.
+            hold(session, 1, direction, reason=f"{label}_wait")
+    raise TimeoutError(f"{label}: bomb block at 0x{tile_addr:05X} did not clear past x={exit_x}: {session.state}")
+
+
 __all__ = [
     "align_x",
+    "bomb_block_and_roll",
     "morph_bomb_hole_climb",
     "morph_upper_plant",
     "morph_roll_to_window",

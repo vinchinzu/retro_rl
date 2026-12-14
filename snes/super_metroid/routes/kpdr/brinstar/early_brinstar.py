@@ -427,6 +427,78 @@ def play_dachora_to_big_pink(session: ControllerSession) -> SuperMetroidState:
     raise TimeoutError(f"{label}: Big Pink door missed at ({st.samus_x},{st.samus_y})")
 
 
+def play_dachora_to_big_pink_fast(session: ControllerSession) -> SuperMetroidState:
+    """Dachora Room (``0x9CB3 -> 0x9D19``): beam sprint, rhythmic bomb wall, beam door leg.
+
+    Replaces the slow scripted bomb-bounce clear (1,270f) with:
+    1. No-damage beam sprint past the floor Zeelas to the bomb wall (~215f).
+    2. Rhythmic 5-bomb wall clear (back off ~26px per fuse so blasts never lift Samus, ~335f).
+    3. No-damage beam door leg across the crumble bridge into Big Pink (~385f settled).
+    """
+    from super_metroid.routes.kpdr.wave.searched import block_addr, cap_open
+    from super_metroid.routes.skills.beam import BeamSpec, play_beam, play_door_leg
+
+    label = "dachora_fast"
+    require_room(session, ROOM_DACHORA, label)
+    _require_early_gear(session.state, label=label, need_morph_bombs=True)
+    env = session.env
+    if session.state.selected_item:
+        hold(session, 1, "RIGHT", "B", "Y", reason=f"{label}_beam")
+
+    s1_spec = BeamSpec(
+        room=ROOM_DACHORA,
+        guide=((39, 139), (120, 171), (360, 171), (560, 171), (600, 139), (740, 139), (780, 171), (930, 171)),
+        chords=("R+B", "R+B+l", "R+B+r", "R+B+A", "R+B+X", "R+A", "R", "R+D", "D"),
+        goal_x=(920, 938), goal_y=(166, 190), goal_grounded=True,
+        chunk=3, width=180, per_cell=16, tube=96.0, max_frames=260, no_damage=True,
+    )
+    play_beam(session, s1_spec, label=f"{label}_s1")
+
+    for keys in (("DOWN",), (), ("DOWN",)):
+        if is_morph(session.state.pose):
+            break
+        hold(session, 1, *keys, reason=f"{label}_morph_step")
+    if not is_morph(session.state.pose):
+        morph_pose_confirmed(session, label=f"{label}_morph")
+
+    for _ in range(8):
+        if read_room_tile_type(env, 11, 63) != 0xF:
+            break
+        for _ in range(80):
+            st = check_alive_and_room(session, (ROOM_DACHORA,), label=label)
+            if read_room_tile_type(env, 11, min(111, (st.samus_x + 9) // 16)) == 0xF:
+                break
+            hold(session, 1, "RIGHT", reason=f"{label}_push")
+        bx = session.state.samus_x
+        target_col = min(111, (bx + 9) // 16)
+        hold(session, 1, "LEFT", "X", reason=f"{label}_bomb")
+        for t in range(1, 75):
+            if read_room_tile_type(env, 11, target_col) != 0xF:
+                break
+            if t < 44:
+                hold(session, 1, *(("LEFT",) if session.state.samus_x > bx - 26 else ()), reason=f"{label}_fuse")
+            else:
+                hold(session, 1, "RIGHT", reason=f"{label}_approach")
+    for _ in range(40):
+        if session.state.samus_x >= 1020:
+            break
+        hold(session, 1, "RIGHT", reason=f"{label}_clear")
+    for _ in range(15):
+        if not is_morph(session.state.pose):
+            break
+        hold(session, 1, "UP", "RIGHT", "B", reason=f"{label}_unmorph")
+
+    s3_spec = BeamSpec(
+        room=ROOM_DACHORA,
+        guide=((1020, 171), (1250, 171), (1500, 171), (1650, 171), (1695, 139), (1775, 139)),
+        chords=("R+B", "R+B+l", "R+B+r", "R+B+A", "R+B+X", "R+B+X+r", "R+A", "R", "U+R+B"),
+        goal="door", goal_x=(1745, 1790), goal_y=(120, 155),
+        chunk=3, width=180, per_cell=16, tube=96.0, max_frames=240, no_damage=True,
+        **cap_open(block_addr(1760, 128, 112)),
+    )
+    return play_door_leg(session, (s3_spec,), ROOM_BIG_PINK, label=f"{label}_s3", keep=6, settle_frames=320)
+
+
 # ---------------------------------------------------------------------------
 # Block 2: Post-Charge Brinstar -> Warehouse Entrance (rows 48..60, 0x9E52 -> 0xA6A1)
 # ---------------------------------------------------------------------------
@@ -792,6 +864,7 @@ def play_below_spazer_to_west_clean(
     session: ControllerSession,
     *,
     collect_spazer: bool = True,
+    search_pits: bool = False,
 ) -> SuperMetroidState:
     """Below Spazer (0xA408 -> 0xCF54): optional Spazer Beam pickup (reuses mainline detour) or floor skip."""
     label = "below_spazer_to_west_clean" if collect_spazer else "below_spazer_skip_spazer"
@@ -816,11 +889,14 @@ def play_below_spazer_to_west_clean(
         return play_spazer_detour(session)
 
     from super_metroid.routes.kpdr.red_tower.below_spazer_west import (
+        play_below_spazer_east_search,
         play_below_spazer_floor_to_west,
         play_below_spazer_pits_to_west,
     )
 
     if not collect_spazer:
+        if search_pits:
+            return play_below_spazer_east_search(session)
         return play_below_spazer_pits_to_west(session)
     return play_below_spazer_floor_to_west(session)
 
@@ -854,6 +930,7 @@ def play_post_charge_to_warehouse(
     collect_spazer: bool = True,
     allow_sloaters_refill: bool = True,
     refill_below_hp: int = 90,
+    search_pits: bool = False,
 ) -> SuperMetroidState:
     """Grouped skill (rows 48..60): GHZ -> Noob -> Red Tower -> Skree -> Below Spazer -> Warehouse.
 
@@ -869,7 +946,7 @@ def play_post_charge_to_warehouse(
         refill_below_hp=refill_below_hp,
     )
     play_skree_to_below_spazer_clean(session)
-    play_below_spazer_to_west_clean(session, collect_spazer=collect_spazer)
+    play_below_spazer_to_west_clean(session, collect_spazer=collect_spazer, search_pits=search_pits)
     return play_west_tunnels_to_warehouse(session)
 
 
@@ -878,11 +955,21 @@ def play_post_charge_to_warehouse_no_spazer(session: ControllerSession) -> Super
     return play_post_charge_to_warehouse(session, collect_spazer=False)
 
 
+def play_post_charge_to_warehouse_searched_pits(session: ControllerSession) -> SuperMetroidState:
+    """No-Spazer crossing with the flooded floor searched from the live leave.
+
+    The fixed pit hops depend on where the enemies are on that frame, so any
+    upstream gain can knock Samus off; the beam leg replans around them.
+    """
+    return play_post_charge_to_warehouse(session, collect_spazer=False, search_pits=True)
+
+
 __all__ = [
     "ROOM_DACHORA",
     "ROOM_MAIN_SHAFT",
     "play_below_spazer_to_west_clean",
     "play_dachora_to_big_pink",
+    "play_dachora_to_big_pink_fast",
     "play_ghz_to_noob_clean",
     "play_green_elevator_to_main_shaft",
     "play_green_pirates_to_main_shaft",
@@ -891,6 +978,7 @@ __all__ = [
     "play_noob_to_red_tower_clean",
     "play_post_charge_to_warehouse",
     "play_post_charge_to_warehouse_no_spazer",
+    "play_post_charge_to_warehouse_searched_pits",
     "play_red_tower_to_skree_clean",
     "play_skree_to_below_spazer_clean",
     "play_west_tunnels_to_warehouse",

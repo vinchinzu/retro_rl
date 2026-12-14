@@ -26,6 +26,8 @@ from super_metroid.routes.kpdr.wave.geometry import (
     BSC_TOP_Y_MAX,
 )
 from super_metroid.routes.skills.knockback import escape_kb, is_knockback
+from super_metroid.routes.kpdr.wave.searched import MOVE, SHOOT_RIGHT, block_addr, cap_open
+from super_metroid.routes.skills.beam import BeamSpec, play_beam
 from super_metroid.routes.runtime import ControllerSession
 
 
@@ -232,4 +234,25 @@ def play_bubble_to_single_chamber(session: ControllerSession) -> SuperMetroidSta
     )
 
 
-__all__ = ["play_bubble_to_single_chamber"]
+# V11 searched drop: down the right shaft and straight into the blue door.
+_DOOR = BeamSpec(
+    room=ROOM_BUBBLE,
+    guide=((472, 139), (440, 140), (408, 150), (392, 190), (390, 240), (390, 300), (395, 340), (420, 365), (450, 385),
+           (500, 392)),
+    chords=MOVE + SHOOT_RIGHT, goal="door", goal_x=(478, 530), goal_y=(355, 420),
+    chunk=3, width=300, per_cell=30, tube=72.0, speed_weight=5.0, max_frames=450, extra_frames=15, smooth=True,
+    **cap_open(block_addr(480, 352, 32)),
+)
+
+
+def play_bubble_to_single_chamber_searched(session: ControllerSession) -> SuperMetroidState:
+    """Bubble Mountain top-right → Single Chamber on one searched leg."""
+    label = "bubble_to_single_chamber_searched"
+    require_room(session, ROOM_BUBBLE, label)
+    if session.state.selected_item:
+        hold(session, 1, "LEFT", "B", "Y", reason=f"{label}_beam")
+    play_beam(session, _DOOR, label=label)
+    return wait_ordinary_room(session, ROOM_SINGLE_CHAMBER, settle_frames=BSC_SINGLE_SETTLE, label=label)
+
+
+__all__ = ["play_bubble_to_single_chamber", "play_bubble_to_single_chamber_searched"]

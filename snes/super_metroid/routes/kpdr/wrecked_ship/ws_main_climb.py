@@ -23,6 +23,7 @@ from super_metroid.plm import near_samus, session_ram, shot_block_spawns, snapsh
 from super_metroid.ram import FACING_LEFT, FACING_RIGHT, SuperMetroidState
 from super_metroid.routes.controller_common import (
     WallJumpTiming,
+    ensure_morph,
     hold,
     is_morph,
     require_room,
@@ -30,6 +31,7 @@ from super_metroid.routes.controller_common import (
     unmorph,
     walljump_once,
 )
+from super_metroid.routes.skills.beam import BeamSpec, play_beam
 from super_metroid.routes.kpdr.room_ids import (
     ROOM_WS_ATTIC,
     ROOM_WS_BASEMENT,
@@ -903,6 +905,101 @@ def play_ws_main_to_attic(
         raise
 
 
+_WS_S1_GUIDE = ((1173, 1979), (1154, 1869), (1222, 1861), (1189, 1771))
+_WS_S2_GUIDE = (
+    (1093, 1739), (1065, 1667), (1183, 1547), (1237, 1457), (1173, 1409),
+    (1046, 1327), (1178, 1185), (1059, 1083), (1163, 960), (1222, 825),
+)
+_WS_S3A_GUIDE = (
+    (1222, 825), (1146, 790), (1061, 728), (1083, 590), (1160, 587), (1223, 587),
+    (1223, 499), (1150, 523), (1081, 523),
+)
+_WS_S3B_GUIDE = (
+    (1081, 523), (1135, 443), (1199, 364), (1243, 287),
+    (1195, 176), (1111, 177), (1061, 148), (1061, 83), (1153, 91),
+)
+_WS_CHORDS = (
+    "L+B", "L+B+A", "L+A", "L", "R+B", "R+B+A", "R+A", "R", "A", "U+A", "U+X", "R+X", "-",
+)
+
+
+def play_ws_main_to_attic_search(session: ControllerSession) -> SuperMetroidState:
+    """Climb powered Wrecked Ship Main Shaft to Attic via staged beam search (r142)."""
+    label = "ws_main_to_attic_search"
+    require_room(session, ROOM_WS_MAIN, label)
+    unmorph(session)
+    if int(session.state.selected_item) != 0:
+        select_weapon(session, 0)
+    play_beam(session, BeamSpec(
+        room=ROOM_WS_MAIN, guide=_WS_S1_GUIDE, chords=_WS_CHORDS,
+        goal="region", goal_x=(1180, 1205), goal_y=(1760, 1780), goal_grounded=True,
+        chunk=4, width=100, per_cell=16, tube=44.0, max_frames=320,
+    ), label=f"{label}_s1")
+    ensure_morph(session)
+    for _ in range(3):
+        if int(session.state.samus_x) <= 1094:
+            break
+        if int(session.state.samus_y) >= 1770:
+            for _ in range(20):
+                x = int(session.state.samus_x)
+                if 1184 <= x <= 1194:
+                    break
+                hold(session, 1, "RIGHT" if x < 1184 else "LEFT", reason=f"{label}_align_m")
+            hold(session, 2, "X", reason=f"{label}_bomb")
+            for _ in range(60):
+                if int(session.state.samus_y) <= 1762:
+                    break
+                hold(session, 1, reason=f"{label}_bounce")
+        for _ in range(90):
+            if int(session.state.samus_x) <= 1094:
+                break
+            hold(session, 1, "LEFT", reason=f"{label}_roll")
+        if int(session.state.samus_x) > 1094 and int(session.state.samus_y) < 1770:
+            hold(session, 2, "LEFT", "X", reason=f"{label}_bomb_mid")
+            for _ in range(90):
+                if int(session.state.samus_x) <= 1094:
+                    break
+                hold(session, 1, "LEFT", reason=f"{label}_roll_mid")
+    hold(session, 2, "LEFT", "X", reason=f"{label}_ceil_bomb")
+    hold(session, 60, "UP", reason=f"{label}_ceil_wait")
+    for _ in range(6):
+        if int(session.state.samus_y) <= 1740 and int(session.state.pose) not in (29, 30, 31, 32, 39, 40, 62, 65):
+            break
+        hold(session, 2, "UP", reason=f"{label}_unmorph_up")
+        hold(session, 4, reason=f"{label}_unmorph_wait")
+    unmorph(session)
+    play_beam(session, BeamSpec(
+        room=ROOM_WS_MAIN, guide=_WS_S2_GUIDE, chords=_WS_CHORDS,
+        goal="region", goal_x=(1205, 1240), goal_y=(810, 845), goal_grounded=True,
+        chunk=4, width=120, per_cell=16, tube=44.0, max_frames=900,
+    ), label=f"{label}_s2")
+    play_beam(session, BeamSpec(
+        room=ROOM_WS_MAIN, guide=_WS_S3A_GUIDE, chords=_WS_CHORDS,
+        goal="region", goal_x=(1065, 1110), goal_y=(505, 535), goal_grounded=True,
+        chunk=4, width=120, per_cell=16, tube=44.0, max_frames=550,
+    ), label=f"{label}_s3a")
+    play_beam(session, BeamSpec(
+        room=ROOM_WS_MAIN, guide=_WS_S3B_GUIDE, chords=_WS_CHORDS,
+        goal="region", goal_x=(1140, 1168), goal_y=(75, 112), goal_grounded=True,
+        chunk=4, width=120, per_cell=16, tube=48.0, max_frames=650,
+    ), label=f"{label}_s3b")
+    for frame in range(200):
+        st = session.state
+        if int(st.room_id) == ROOM_WS_ATTIC:
+            break
+        steer = ("RIGHT",) if st.samus_x < 1148 else ("LEFT",) if st.samus_x > 1158 else ()
+        phase = frame % 24
+        if phase < 4:
+            hold(session, 1, *steer, "UP", "X", reason=f"{label}_ceil_shot")
+        elif phase < 18:
+            hold(session, 1, *steer, "UP", "A", reason=f"{label}_ceil_jump")
+        else:
+            hold(session, 1, *steer, "UP", reason=f"{label}_ceil_aim")
+    else:
+        raise TimeoutError(f"{label}: Attic ceiling door missed: {session.state}")
+    return settle_ceiling_dest(session, ROOM_WS_ATTIC, label=label)
+
+
 __all__ = [
     "SAVE_COLUMN_WJ",
     "WEAPON_BEAM",
@@ -913,6 +1010,7 @@ __all__ = [
     "knockback_main_shaft",
     "note_upper_wall",
     "play_ws_main_to_attic",
+    "play_ws_main_to_attic_search",
     "save_alcove_jump",
     "save_column_walljump",
     "three_shot_tunnel",

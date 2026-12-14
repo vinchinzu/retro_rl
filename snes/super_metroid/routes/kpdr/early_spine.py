@@ -63,6 +63,7 @@ __all__ = [
     "play_ship_to_morph",
     "play_landing_to_parlor_fast",
     "play_flyway_to_parlor_fast",
+    "play_construction_return_beam",
     "morph_route_hops",
     "continuous_edges_from_morph_spine",
     "validate_morph_spine",
@@ -374,6 +375,75 @@ def play_blue_brinstar_elevator_fast(session: RouteSession) -> None:
         else:
             hold(session, 1, "L", reason="blue_brinstar_elevator_brake")
     raise TimeoutError(f"Blue Brinstar elevator missed Morph: {session.state}")
+
+
+# Construction Zone return: morph tunnel, shaft, the middle platform, then up
+# the column of shot blocks to the upper-left door. Guides only rank the
+# search; the ROM picks every button.
+def _cz_block(row: int, col: int) -> tuple[int, int]:
+    """Level word of a Construction Zone block (16 wide), read as its type."""
+    return (0x10002 + 2 * (row * 16 + col), 0x1000)
+
+
+# Shot blocks around the column, projectile count and the first two shot heights.
+_CZ_WATCH = tuple(_cz_block(r, c) for r in (8, 10, 12, 16) for c in (6, 7, 8, 9)) + (
+    (0x0CCE, 1), (0x0B78, 24), (0x0B7A, 24),
+)
+_CZ_REWARD = tuple((*_cz_block(r, 8), 0, 40.0) for r in (8, 10, 12))
+_CZ_CHORDS = (
+    "-", "L", "R", "A", "L+A", "R+A", "L+B", "R+B", "L+A+B", "R+A+B",
+    "D", "U", "X", "U+X", "U+A", "U+A+X", "D+A", "D+A+X",
+)
+
+
+def play_construction_return_beam(session: ControllerSession) -> SuperMetroidState:
+    """First Missile door back to the Morph Ball Room on four beam legs."""
+    from super_metroid.routes.skills.beam import BeamSpec, play_beam
+
+    state = session.state
+    if not (
+        state.room_id == ROOM_CONSTRUCTION
+        and state.game_state == 8
+        and not state.door_transition
+        and state.collected_items & MORPH_BALL_MASK
+        and state.samus_x < 100
+        and state.samus_y > 340
+    ):
+        raise RuntimeError(f"Construction return needs the lower-left door seat: {state}")
+    column = dict(watch=_CZ_WATCH, reward=_CZ_REWARD)
+    legs: tuple[tuple[str, dict], ...] = (
+        ("tunnel", dict(
+            guide=((39, 395), (60, 408), (140, 408), (144, 370), (144, 320), (140, 290)),
+            goal_x=(70, 215), goal_y=(200, 310), width=160, tube=64.0,
+            max_frames=300, extra_frames=24,
+        )),
+        ("platform", dict(
+            guide=((144, 370), (150, 320), (185, 300), (180, 250), (150, 230), (136, 235)),
+            goal_x=(100, 170), goal_y=(200, 240), goal_grounded=True, width=240, tube=90.0,
+            max_frames=300, extra_frames=45, **column,
+        )),
+        ("column", dict(
+            guide=((136, 250), (136, 235), (136, 200), (136, 175), (136, 140), (136, 110), (100, 110)),
+            goal_x=(20, 215), goal_y=(60, 142), width=320, tube=70.0,
+            max_frames=360, extra_frames=24, **column,
+        )),
+        ("door", dict(
+            guide=((136, 230), (136, 180), (136, 120), (90, 115), (50, 135), (5, 139)),
+            goal="door", goal_x=(0, 60), goal_y=(90, 180), width=240, tube=90.0,
+            max_frames=300, extra_frames=6,
+            watch=_CZ_WATCH + (_cz_block(6, 1),), reward=_CZ_REWARD,  # plus the door cap
+        )),
+    )
+    for name, leg in legs:
+        play_beam(session, BeamSpec(
+            room=ROOM_CONSTRUCTION, chords=_CZ_CHORDS, per_cell=30, smooth=True, **leg,
+        ), label=f"construction_return_{name}")
+    for _ in range(400):
+        state = session.state
+        if state.room_id == ROOM_MORPH and state.game_state == 8 and not state.door_transition:
+            return state
+        hold(session, 1, "LEFT", "B", reason="construction_return_door")
+    raise TimeoutError(f"Construction return never settled in the Morph Ball Room: {session.state}")
 
 
 def _play_bb_elev_reactive(session: RouteSession) -> None:

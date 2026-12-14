@@ -56,6 +56,37 @@ MB_REQUIRED_BEAMS = 0x100B  # Charge + Plasma + Ice + Wave
 MB_RAINBOW_KNEEL_POSE = 0x00E9  # 233
 MB_MIN_SURVIVAL_HP = 340
 MB_MIN_AMMO_EQ = 38
+# MB2 lookahead dodge: frames rolled ahead, and the macros tried when the default
+# controller would be hit within them (each keeps the beam charging).
+MB2_LOOK_FRAMES = 40
+MB2_DODGE_COMMIT = 4
+MB2_DODGES: tuple[tuple[tuple[str, ...], ...], ...] = (
+    (("LEFT", "B", "A", "X"),) * 10,
+    (("RIGHT", "B", "A", "X"),) * 10,
+    (("A", "X"),) * 10,
+    (("A", "X"),) * 5 + (("X",),) * 3 + (("A", "X"),) * 4,
+    (("DOWN", "X"),) * 10,
+    (("LEFT", "B", "X"),) * 10,
+    (("RIGHT", "B", "X"),) * 10,
+    (("X",),) * 10,
+)
+
+
+class _LookaheadSession:
+    """Bare session over the live emulator for save/restore lookahead (the caller restores)."""
+
+    def __init__(self, env: object) -> None:
+        from super_metroid.ram import parse_state
+
+        self._parse = parse_state
+        self.env, self.frame = env, 0
+        self.state = parse_state(env.get_ram())  # type: ignore[attr-defined]
+
+    def step(self, action: object, reason: str = "") -> SuperMetroidState:
+        self.env.step(action)  # type: ignore[attr-defined]
+        self.frame += 1
+        self.state = self._parse(self.env.get_ram())  # type: ignore[attr-defined]
+        return self.state
 MB_V8_ENTRY_DELAY = 10
 MB_V8_FAST_ENTRY_DELAY = 6
 _RINKA_ENEMY_ID = 0xD23F
@@ -245,7 +276,7 @@ def choose_mb2_action(
     return ("R", "X"), False, "mb2_chg"
 
 
-def play_mother_brain_phase12(session: ControllerSession) -> SuperMetroidState:
+def play_mother_brain_phase12(session: ControllerSession, *, dodge_lookahead: bool = False) -> SuperMetroidState:
     """Mother Brain (0xDD58) restore-free Phase 1 & 2 through Rainbow Kneel (pose 233).
 
     Uses reactive Ice Zebetite Skip (zero pause menu, Screw Attack on), two
@@ -569,31 +600,65 @@ def play_mother_brain_phase12(session: ControllerSession) -> SuperMetroidState:
         steer = ("RIGHT",) if s.samus_x < 232 else ()
         hold(session, 1, *steer, "X", reason=f"{label}_p4_drop")
 
-    jump_held = False
-    laser_chg_f = 0
-    for f in range(4800):
-        s = _check_alive("p4_mb2")
-        if _mb_hp() == 0:
-            break
+    def _mb2_default(s: SuperMetroidState, mem: tuple[bool, int], f: int) -> tuple[tuple[str, ...], int, tuple[bool, int], str]:
         projs = _active_projs()
-        plan = classify_mb2_threats(projs, s.samus_x, laser_chg_f, samus_y=s.samus_y)
-        if plan.has_laser_charge:
-            laser_chg_f += 1
-        elif not plan.has_laser_beam:
-            laser_chg_f = 0
-        btns, jump_held, why = choose_mb2_action(
+        plan = classify_mb2_threats(projs, s.samus_x, mem[1], samus_y=s.samus_y)
+        chg_f = mem[1] + 1 if plan.has_laser_charge else (mem[1] if plan.has_laser_beam else 0)
+        btns, held, why = choose_mb2_action(
             s,
             head_xy=_mb_head(),
             charge=read_wram_u16(env, ADDR_CHARGE_COUNTER),
             plan=plan,
             can_fire=f >= 280,
-            jump_held=jump_held,
+            jump_held=mem[0],
         )
-        hold(session, 2 if why in ("mb2_fire", "mb2_air_fire") else 1, *btns, reason=f"{label}_{why}")
+        return btns, (2 if why in ("mb2_fire", "mb2_air_fire") else 1), (held, chg_f), why
+
+    def _mb2_rollout(first: tuple[tuple[str, ...], ...], mem: tuple[bool, int], f0: int) -> tuple[int, int]:
+        """Energy lost and MB2 damage dealt over the horizon: ``first`` frames, then the default."""
+        probe = _LookaheadSession(env)
+        e0, hp0, k = probe.state.health, _mb_hp(), 0
+        for btns in first:
+            hold(probe, 1, *btns, reason="mb2_look")
+            mem, k = ("A" in btns, mem[1]), k + 1
+        while k < MB2_LOOK_FRAMES and probe.state.health > 0 and _mb_hp() > 0:
+            btns, n, mem, _why = _mb2_default(probe.state, mem, f0 + k)
+            hold(probe, n, *btns, reason="mb2_look")
+            k += n
+        return e0 - max(0, probe.state.health), hp0 - _mb_hp()
+
+    mem: tuple[bool, int] = (False, 0)
+    dodges = 0
+    for f in range(4800):
+        s = _check_alive("p4_mb2")
+        if _mb_hp() == 0:
+            break
+        if dodge_lookahead and _active_projs():
+            snap = env.em.get_state()
+            base_loss, _ = _mb2_rollout((), mem, f)
+            env.em.set_state(snap)
+            if base_loss > 0:
+                best: tuple[tuple[int, int], tuple[tuple[str, ...], ...]] | None = None
+                for macro in MB2_DODGES:
+                    loss, dealt = _mb2_rollout(macro, mem, f)
+                    env.em.set_state(snap)
+                    if best is None or (loss, -dealt) < best[0]:
+                        best = ((loss, -dealt), macro)
+                if best is not None and best[0][0] < base_loss:
+                    dodges += 1
+                    for btns in best[1][:MB2_DODGE_COMMIT]:
+                        hold(session, 1, *btns, reason=f"{label}_mb2_lookahead_dodge")
+                        mem = ("A" in btns, mem[1])
+                    continue
+        btns, n, mem, why = _mb2_default(s, mem, f)
+        hold(session, n, *btns, reason=f"{label}_{why}")
     else:
         s = session.state
         raise TimeoutError(f"{label}[p4_mb2]: timed out with MB2 hp={_mb_hp()}, E={s.health}")
 
+    if dodge_lookahead:
+        print(f"[{label}] MB2 down with E={session.state.health}; {dodges} lookahead dodges", flush=True)
+    laser_chg_f = mem[1]
     # Post-MB2: keep dodging ANY lingering in-flight laser/bomb/ring until clear, then settle for Rainbow Kneel.
     jump_held = False
     for f in range(1800):

@@ -191,6 +191,7 @@ def play_golden_torizo_clean_room(
     target_supers: int = 5,
     max_fight_frames: int = 4000,
     max_exit_frames: int = 900,
+    _probe: bool = True,
 ) -> SuperMetroidState:
     """Defeat Golden Torizo restore-free with Charged Plasma and settle in ``0xB6C1``.
 
@@ -212,6 +213,30 @@ def play_golden_torizo_clean_room(
             f"{label}: requires Charge+Plasma (0x{_REQUIRED_BEAMS_GT:04X}), "
             f"got 0x{equipped_beams:04X}"
         )
+
+    if _probe and stand_x == 335 and not (equipped_beams & 0x0004):
+        from super_metroid.ram import parse_state as _ps
+        saved, best = env.em.get_state(), None
+        class _P:
+            def __init__(self): self.env, self.frame, self.state = env, 0, _ps(env.get_ram())
+            def step(self, act, r=""): env.step(act); self.frame += 1; self.state = _ps(env.get_ram()); return self.state
+        try:
+            for sx, d in ((365, 0), (335, 0), (325, 0), (315, 0), (345, 0), (355, 0), (305, 0), (315, 10), (335, 10)):
+                env.em.set_state(saved); p = _P()
+                try:
+                    if d: hold(p, d, reason=f"{label}_d")
+                    st_out = play_golden_torizo_clean_room(p, stand_x=sx, dist_lo=dist_lo, dist_hi=dist_hi, target_supers=target_supers, max_fight_frames=max_fight_frames, max_exit_frames=max_exit_frames, _probe=False)
+                    if st_out.health >= 45 and st_out.super_missiles >= 3:
+                        cand = (st_out.power_bombs >= 2, -p.frame, st_out.health, sx, d)
+                        if best is None or cand > best: best = cand
+                except (RuntimeError, TimeoutError): pass
+        finally:
+            env.em.set_state(saved)
+        if best is not None:
+            stand_x = best[3]
+            if best[4]: hold(session, best[4], reason=f"{label}_d")
+        else:
+            stand_x = 315
 
     def step(*buttons: str, tag: str = label) -> SuperMetroidState:
         hold(session, 1, *buttons, reason=tag)

@@ -901,7 +901,12 @@ def play_red_elevator_to_crateria(session: ControllerSession) -> SuperMetroidSta
 
 
 def play_red_tower_hellway_to_skree_maridia(
-    session: ControllerSession, *, min_power_bombs: int = 3, min_exit_hp: int = 260, max_geega_frames: int = 9000,
+    session: ControllerSession,
+    *,
+    min_power_bombs: int = 2,
+    min_supers: int = 4,
+    min_exit_hp: int = 210,
+    max_geega_frames: int = 14000,
 ) -> SuperMetroidState:
     """Red Tower Hellway descent (0xA253 -> 0xA3DD): Geega PB/HP farm + Wave floor clear + Sloaters HP fallback."""
     label, env = "red_tower_maridia_descent", session.env
@@ -934,21 +939,64 @@ def play_red_tower_hellway_to_skree_maridia(
         hold(session, 1, *moonwalk_steer(st, tx, tol=4, dash=True), reason=f"{label}_drop")
     else: raise TimeoutError(f"{label}: missed Geega ledge ({session.state.samus_x},{session.state.samus_y})")
 
-    # 2. Farm Geega pipe (200, 1360) with prime-shifted UP+RIGHT+X (plus dry-streak jitter) until PB >= target.
-    prev_pb, dry, kills, prev_e10, wait_f = session.state.power_bombs, 0, 0, 0, 0
-    for f in range(max_geega_frames):
-        st = check_alive_and_room(session, (ROOM_RED_TOWER,), label=label)
-        if st.power_bombs >= min_power_bombs: break
-        prev_pb, dry = (st.power_bombs, 0) if st.power_bombs > prev_pb else (prev_pb, dry + 1)
-        e10 = _u16(env.get_ram(), 0x0F78 + 10 * 0x40)
-        if prev_e10 == 0xF253 and e10 != 0xF253:
-            kills += 1
-            if dry >= 1400: wait_f = (kills * 7) % 19
-        prev_e10 = e10
-        shoot, wait_f = (False if wait_f > 0 else (((f + f // 61) % 7) < 3)), max(0, wait_f - 1)
-        hold(session, 1, "UP", "RIGHT", *(("X",) if shoot else ()), reason=f"{label}_geega")
-    if session.state.power_bombs < min_power_bombs:
-        raise TimeoutError(f"{label}: Geega farm reached PB={session.state.power_bombs}/{min_power_bombs}")
+    # 2. Farm Geega pipe (200, 1360) only to what Maridia spends before Botwoon E-Tank full heal.
+    no_spazer = not (session.state.equipped_beams & 0x0004)
+    want_pb = min_power_bombs
+    if no_spazer:
+        from retro_harness.actions import snes_action
+        from super_metroid.ram import parse_state as _parse_state
+        act_aim, act_fire = snes_action("UP", "RIGHT"), snes_action("UP", "RIGHT", "X")
+        want_s = min_supers
+        for _ in range(90):
+            st = check_alive_and_room(session, (ROOM_RED_TOWER,), label=label)
+            want_e = min(max(min_exit_hp + 10, 220), st.max_health)
+            want_m = min(10, st.max_missiles)
+            if st.power_bombs >= want_pb and st.super_missiles >= want_s and st.health >= want_e and st.missiles >= want_m:
+                break
+            for _ in range(220):
+                ram = env.get_ram()
+                if _u16(ram, 0x0F78 + 10 * 0x40) == 0xF253 and _u16(ram, 0x0F78 + 10 * 0x40 + 6) <= 1368:
+                    break
+                hold(session, 1, "UP", "RIGHT", reason=f"{label}_geega_wait")
+            snap = env.em.get_state()
+            pb0, sup0, hp0, m0 = session.state.power_bombs, session.state.super_missiles, session.state.health, session.state.missiles
+            best = (-1, 0, 12)
+            for d in range(32):
+                env.em.set_state(snap)
+                for _ in range(d): env.step(act_aim)
+                env.step(act_fire)
+                for k in range(52):
+                    env.step(act_aim)
+                    st1 = _parse_state(env.get_ram())
+                    dpb, dsup, dhp, dm = st1.power_bombs - pb0, st1.super_missiles - sup0, st1.health - hp0, st1.missiles - m0
+                    if dpb > 0 or dsup > 0 or dhp > 0 or dm > 0:
+                        sc = (1000 * dpb if pb0 < want_pb else 0) + (300 * dsup if sup0 < want_s else 0) + (dhp if hp0 < want_e else 0) + (15 * dm if m0 < want_m else 0)
+                        if sc > best[0]: best = (sc, d, k + 1)
+                        break
+                if (pb0 < want_pb and best[0] >= 1000) or (pb0 >= want_pb and sup0 < want_s and best[0] >= 300) or (pb0 >= want_pb and sup0 >= want_s and hp0 < want_e and best[0] >= 20) or (pb0 >= want_pb and sup0 >= want_s and hp0 >= want_e and best[0] >= 30):
+                    break
+            env.em.set_state(snap)
+            if best[1]: hold(session, best[1], "UP", "RIGHT", reason=f"{label}_geega_d")
+            hold(session, 1, "UP", "RIGHT", "X", reason=f"{label}_geega")
+            hold(session, max(best[2], 12), "UP", "RIGHT", reason=f"{label}_geega_grab")
+    else:
+        prev_pb, dry, kills, prev_e10, wait_f = session.state.power_bombs, 0, 0, 0, 0
+        for f in range(max_geega_frames):
+            st = check_alive_and_room(session, (ROOM_RED_TOWER,), label=label)
+            if st.power_bombs >= want_pb and st.super_missiles >= min_supers: break
+            prev_pb, dry = (st.power_bombs, 0) if st.power_bombs > prev_pb else (prev_pb, dry + 1)
+            e10 = _u16(env.get_ram(), 0x0F78 + 10 * 0x40)
+            if prev_e10 == 0xF253 and e10 != 0xF253:
+                kills += 1
+                if dry >= 1400: wait_f = (kills * 7) % 19
+            prev_e10 = e10
+            shoot, wait_f = (False if wait_f > 0 else (((f + f // 61) % 7) < 3)), max(0, wait_f - 1)
+            hold(session, 1, "UP", "RIGHT", *(("X",) if shoot else ()), reason=f"{label}_geega")
+    if session.state.power_bombs < want_pb or session.state.super_missiles < min_supers:
+        raise TimeoutError(
+            f"{label}: Geega farm reached PB={session.state.power_bombs}/{want_pb} "
+            f"S={session.state.super_missiles}/{min_supers}"
+        )
 
     # 3. Drop to r102 mid-floor, clear r102..105 shot blocks with Wave+Spazer DOWN+X (0 PB), fall to y=2443.
     for _ in range(300):

@@ -770,13 +770,14 @@ _SPORE_SEARCH_ACTIONS = (
 )
 
 
-def _init_spore_search(inherited_env) -> None:
-    """A fork gets its own emulator; close its inherited copy first."""
+def _init_spore_search(backend: str, inherited_env) -> None:
+    """Create the selected emulator in the worker."""
     global _SPORE_SEARCH_ENV
     from super_metroid.dev.common import make_dev_env
 
-    inherited_env.close()
-    _SPORE_SEARCH_ENV = make_dev_env()
+    if inherited_env is not None:
+        inherited_env.close()
+    _SPORE_SEARCH_ENV = make_dev_env(backend=backend)
     _SPORE_SEARCH_ENV.reset()
 
 
@@ -847,6 +848,7 @@ def play_spore_spawn_rollout(
     import multiprocessing
 
     from retro_harness.actions import buttons
+    from super_metroid.dev.common import state_backend
     from super_metroid.ram import parse_env_state
 
     env = getattr(session, "env", None)
@@ -860,6 +862,9 @@ def play_spore_spawn_rollout(
     if origin.enemy0_hp <= 0 or origin.health <= 0:
         raise ValueError("Spore rollout requires a living, active boss and Samus")
     saved = env.em.get_state()
+    backend = state_backend(saved)
+    context = multiprocessing.get_context("spawn" if backend == "lsnes" else "fork")
+    inherited = None if backend == "lsnes" else env
     # Start from the human ledge shortly before the next opening.
     class Prepare:
         def __init__(self):
@@ -904,8 +909,8 @@ def play_spore_spawn_rollout(
         return prefix + [buttons(*_SPORE_SEARCH_ACTIONS[index])
                          for index, count in node[2] for _ in range(count)]
     try:
-        with multiprocessing.get_context("fork").Pool(
-            workers, initializer=_init_spore_search, initargs=(env,)
+        with context.Pool(
+            workers, initializer=_init_spore_search, initargs=(backend, inherited)
         ) as pool:
             for _ in range(max_frames // 2):
                 if sum(count for _, count in best[2]) >= max_frames:

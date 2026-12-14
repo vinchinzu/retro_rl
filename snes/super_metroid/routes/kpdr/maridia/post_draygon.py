@@ -3,7 +3,7 @@
 from collections.abc import Callable
 from functools import partial
 
-from super_metroid.combat.draygon import play_draygon_clean_fight_and_exit
+from super_metroid.combat.draygon import DraygonCleanConfig, play_draygon_clean_fight_and_exit, race_draygon_plan
 from super_metroid.combat.enemies.scan import list_enemies
 from super_metroid.ram import SuperMetroidState
 from super_metroid.routes.controller_common import (
@@ -194,7 +194,15 @@ def play_draygon_clean_room(session: ControllerSession) -> SuperMetroidState:
     """Defeat Draygon restore-free via reactive shinesparks and settle in Space Jump Room."""
     label = "draygon_clean"
     require_room(session, ROOM_DRAYGON, label)
-    play_draygon_clean_fight_and_exit(session)
+    if session.state.equipped_beams & 0x0004:
+        play_draygon_clean_fight_and_exit(session)
+    else:
+        # Keep the Super: the gate on row 227 takes one, and without it that row
+        # farms Hirus for a drop (2,306f on one entry) against 706f here.
+        # An entry without one cannot keep it: ask only for what Samus brought.
+        keep = min(1, session.state.super_missiles)
+        base = DraygonCleanConfig(break_br_turret=True, low_hp_fallback=60, max_fight_frames=13500, keep_supers=keep)
+        play_draygon_clean_fight_and_exit(session, config=race_draygon_plan(session, base))
     if session.state.room_id != ROOM_SPACE_JUMP or session.state.game_state != 8 or session.state.door_transition:
         raise RuntimeError(f"{label}: expected settled 0xD9AA, got {session.state}")
     return session.state
@@ -343,20 +351,18 @@ def _beam_off_floaters(session: ControllerSession, *, label: str) -> None:
     """Shoot down a drifter that has reached the hatch ledge before using ammo."""
     if session.state.selected_item:
         hold(session, 1, "Y", reason=f"{label}_beam")
-    fire_held = False
-    for _ in range(180):
+    for frame in range(180):
         state = session.state
         near = _ledge_floaters(session)
         if not near:
             return
-        keys: tuple[str, ...] = ()
-        wants_right = near[0].x > state.samus_x + 6
-        right = state.facing == FACING_RIGHT
-        if (near[0].x < state.samus_x - 6 and right) or (wants_right and not right):
-            keys = ("RIGHT",) if wants_right else ("LEFT",)
-        fire = not fire_held
-        hold(session, 1, *keys, *(("X",) if fire else ()), reason=f"{label}_clear_ledge")
-        fire_held = fire
+        dx, dy = near[0].x - state.samus_x, near[0].y - state.samus_y
+        if abs(dx) <= 14 and abs(dy) <= 14:
+            keys: tuple[str, ...] = ("A",) if (state.vertical_direction == 0 and frame % 20 < 8) else (("DOWN",) if state.vertical_direction != 0 else ("LEFT" if state.samus_x > 1746 else "RIGHT",))
+        else:
+            wants_right, right = dx > 6, state.facing == FACING_RIGHT
+            keys = ("RIGHT" if wants_right else "LEFT",) if ((dx < -6 and right) or (wants_right and not right)) else ()
+        hold(session, 1, *keys, *(("X",) if frame % 4 == 0 else ()), reason=f"{label}_clear_ledge")
 
 
 def _open_red_hatch(session: ControllerSession, *, label: str) -> None:
@@ -512,7 +518,12 @@ def _cross_colosseum_west(session: ControllerSession, *, label: str) -> SuperMet
 
 def play_colosseum_recharge(session: ControllerSession) -> SuperMetroidState:
     """Refill at the Maridia Energy Recharge and cross Colosseum west (row 215)."""
-    label = "colosseum_recharge"
+    play_colosseum_recharge_trip(session, label="colosseum_recharge")
+    return _cross_colosseum_west(session, label="colosseum_recharge")
+
+
+def play_colosseum_recharge_trip(session: ControllerSession, *, label: str) -> SuperMetroidState:
+    """Red hatch, Energy Recharge and back through the passage into Colosseum's east end."""
     require_room(session, ROOM_COLOSSEUM, label)
     if not session.state.equipped_items & ITEM_SPACE_JUMP:
         raise RuntimeError(f"{label}: Space Jump is required")
@@ -531,7 +542,7 @@ def play_colosseum_recharge(session: ControllerSession) -> SuperMetroidState:
             takeoff_x=STATION_LIP, hop=STATION_HOP, cap_x=96, floor_y=190)
     through(ROOM_COLOSSEUM, "LEFT", label=f"{label}_from_passage",
             takeoff_x=PASSAGE_WEST_LIP, hop=PASSAGE_HOP, cap_x=108, floor_y=PASSAGE_FLOOR_Y)
-    return _cross_colosseum_west(session, label=label)
+    return session.state
 
 
 def play_halfie_return_drop(session: ControllerSession) -> SuperMetroidState:

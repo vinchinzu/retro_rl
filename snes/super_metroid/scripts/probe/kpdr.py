@@ -41,7 +41,9 @@ from retro_harness.actions import idle_action  # noqa: E402
 from retro_harness.headed import add_headed_flag, attach_headed, idle_headed  # noqa: E402
 from super_metroid.assist import UnlimitedResourcesAssist  # noqa: E402
 from super_metroid.dev.common import (  # noqa: E402
+    BACKENDS,
     boot_from_state,
+    emulator_backend,
     make_dev_env,
     place_samus,
     save_dev_state,
@@ -274,9 +276,15 @@ def _run_pure(
     ring_frames: int = DEFAULT_RING_FRAMES,
     phase_capture: bool = False,
     headed: bool = False,
+    backend: str | None = None,
 ) -> dict[str, object]:
-    env = make_dev_env()
-    assist = UnlimitedResourcesAssist()
+    backend = backend or emulator_backend()
+    native = backend == "lsnes"
+    if native and (headed or place_x is not None):
+        raise ValueError("lsnes probes run headless from the checkpoint's exact entry")
+    env = make_dev_env(backend=backend)
+    assist = UnlimitedResourcesAssist(unlimited_ammo=not native, unlimited_energy=not native)
+    red_diag = red_diag and not native
     session: _ProbeSession | None = None
     pygame_mod = None
     reset_parse_counts()
@@ -308,7 +316,7 @@ def _run_pure(
             "homing-geemer-to-bowling",
             "bowling-to-gravity",
         }
-        boot_settle = 0 if segment in zero_settle_segments else 5
+        boot_settle = 0 if native or segment in zero_settle_segments else 5
         boot_from_state(env, source, settle_frames=boot_settle)
         for _ in range(boot_settle):
             env.step(idle_action())
@@ -369,6 +377,7 @@ def _run_pure(
         pin = probe_pin(st)
         return {
             "success": True,
+            "backend": backend,
             "roomIdHex": f"0x{st.room_id:04X}",
             "samusX": st.samus_x,
             "samusY": st.samus_y,
@@ -473,6 +482,7 @@ def _run_pure(
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--backend", choices=BACKENDS)
     sub = parser.add_subparsers(dest="command", required=True)
 
     sub.add_parser("list", help="List pure hop ids (KPDR_SEGMENTS + CLI aliases)")
@@ -655,6 +665,7 @@ def main() -> None:
             pin_json=args.pin_json,
             red_diag=not args.no_red_diag,
             headed=bool(getattr(args, "headed", False)),
+            backend=args.backend,
         )
         print(json.dumps(report, indent=2))
         sys.exit(0 if report.get("success") else 1)
@@ -712,6 +723,7 @@ def main() -> None:
             red_diag=not args.no_red_diag,
             phase_capture=bool(args.stop_at_phase_c),
             headed=bool(getattr(args, "headed", False)),
+            backend=args.backend,
         )
         print(json.dumps(report, indent=2))
         sys.exit(0 if report.get("success") else 1)

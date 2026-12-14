@@ -27,6 +27,8 @@ from super_metroid.routes.kpdr.wave.geometry import (
     WAVE_LEAVE_FRAMES,
     has_wave,
 )
+from super_metroid.routes.kpdr.wave.searched import MOVE, SHOOT_LEFT, block_addr, cap_open
+from super_metroid.routes.skills.beam import BeamSpec, play_beam
 from super_metroid.routes.runtime import ControllerSession
 from super_metroid.routes.skills.knockback import escape_kb, is_knockback
 
@@ -112,4 +114,25 @@ def play_wave_to_double_chamber(session: ControllerSession) -> SuperMetroidState
     )
 
 
-__all__ = ["play_wave_to_double_chamber"]
+_EXIT = BeamSpec(
+    room=ROOM_WAVE,
+    guide=((172, 125), (150, 118), (127, 115), (104, 128), (86, 147), (64, 139), (39, 139), (5, 139)),
+    chords=MOVE + SHOOT_LEFT + ("U",), goal="door", goal_x=(0, 40), goal_y=(100, 175),
+    chunk=3, width=300, per_cell=30, tube=72.0, speed_weight=5.0, max_frames=300, extra_frames=15, smooth=True,
+    **cap_open(block_addr(16, 96, 16)),
+)
+
+
+def play_wave_to_double_chamber_searched(session: ControllerSession) -> SuperMetroidState:
+    """Wave Beam Room (message closed) → Double Chamber on one searched leg."""
+    label = "wave_to_double_chamber_searched"
+    require_room(session, ROOM_WAVE, label)
+    if not has_wave(session.state):
+        raise RuntimeError(f"{label}: Wave not collected: {session.state}")
+    if session.state.selected_item:
+        hold(session, 1, "LEFT", "B", "Y", reason=f"{label}_beam")
+    play_beam(session, _EXIT, label=label)
+    return wait_ordinary_room(session, ROOM_DOUBLE_CHAMBER, settle_frames=WAVE_DOUBLE_SETTLE, label=label)
+
+
+__all__ = ["play_wave_to_double_chamber", "play_wave_to_double_chamber_searched"]

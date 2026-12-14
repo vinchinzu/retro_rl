@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from super_metroid.ram import SuperMetroidState
 from super_metroid.routes.controller_common import (
+    ensure_beam_ready,
     hold,
     require_room,
     select_weapon,
@@ -20,6 +21,14 @@ from super_metroid.routes.kpdr.wave.geometry import (
     SC_SHOT_X,
     SC_TOP_Y,
 )
+from super_metroid.routes.kpdr.wave.searched import (
+    MOVE,
+    SHOOT_RIGHT,
+    block_addr,
+    one_super_door,
+    select_moving,
+)
+from super_metroid.routes.skills.beam import BeamSpec, play_beam
 from super_metroid.routes.skills.knockback import escape_kb, is_knockback
 from super_metroid.routes.runtime import ControllerSession
 
@@ -285,4 +294,35 @@ def play_single_to_double_chamber(session: ControllerSession) -> SuperMetroidSta
     )
 
 
-__all__ = ["play_single_to_double_chamber"]
+# V11 searched line (TAS #4010M without its carried shinespark): run off the top
+# ledge, run the middle floor left, fall the left gap, one Super on the run.
+_SC_DROP = BeamSpec(
+    room=ROOM_SINGLE_CHAMBER,
+    guide=((39, 139), (88, 139), (141, 139), (170, 160), (165, 215), (140, 262), (100, 267), (64, 267), (50, 295), (54, 325)),
+    chords=tuple(c for c in MOVE if c != "X"), goal="region", goal_x=(33, 75), goal_y=(300, 345),
+    chunk=3, width=300, per_cell=30, tube=56.0, speed_weight=6.0, max_frames=270, extra_frames=18, smooth=True,
+)
+_SC_DOOR = dict(
+    room=ROOM_SINGLE_CHAMBER,
+    guide=((52, 300), (57, 338), (64, 365), (90, 385), (140, 380), (195, 378), (250, 385)),
+    chords=MOVE + SHOOT_RIGHT, goal="door", goal_x=(215, 270), goal_y=(340, 425),
+    chunk=3, width=300, per_cell=30, tube=56.0, speed_weight=6.0, max_frames=220, extra_frames=12, smooth=True,
+)
+_SC_RED_CAP = block_addr(224, 352, 96)
+
+
+def play_single_to_double_searched(session: ControllerSession) -> SuperMetroidState:
+    """Single Chamber top-left → Double Chamber on searched legs: one Super, no stand."""
+    label = "single_to_double_searched"
+    require_room(session, ROOM_SINGLE_CHAMBER, label)
+    if session.state.super_missiles < 1:
+        raise RuntimeError(f"{label}: need a Super for the red door: {session.state}")
+    ensure_beam_ready(session, label=label)
+    play_beam(session, _SC_DROP, label=f"{label}_drop")
+    select_moving(session, 2, ("RIGHT",), label=label)
+    door = BeamSpec(**_SC_DOOR, **one_super_door(_SC_RED_CAP, session.state.super_missiles))
+    play_beam(session, door, label=f"{label}_door")
+    return wait_ordinary_room(session, ROOM_DOUBLE_CHAMBER, settle_frames=SC_DOUBLE_SETTLE, label=label)
+
+
+__all__ = ["play_single_to_double_chamber", "play_single_to_double_searched"]

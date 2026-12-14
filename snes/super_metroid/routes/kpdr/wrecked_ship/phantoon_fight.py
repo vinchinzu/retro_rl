@@ -85,21 +85,29 @@ def play_phantoon_room_fight(session: ControllerSession) -> SuperMetroidState:
 
 
 def play_phantoon_search_fight_and_exit(session: ControllerSession):
-    """Planned Phantoon kill + loot sweep + left-door exit to ``0xCC6F``.
+    """Planned Phantoon kill + searched drop sweep + left-door exit to ``0xCC6F``.
 
     :func:`super_metroid.combat.phantoon.play_phantoon_search_fight` plans the
-    kill from the live snapshot in worker emulators. The returned ``fight``
-    namespace reports those worker restores to the splice recorder; the live
-    session only steps buttons.
+    kill from the live snapshot in worker emulators, then
+    :func:`~super_metroid.routes.skills.beam.sweep_drops` takes every death
+    drop the tanks can hold before the left door. The returned ``fight``
+    namespace reports the fight's worker restores to the splice recorder; the
+    live session only steps buttons.
     """
     from super_metroid.combat.phantoon import play_phantoon_search_fight
     from super_metroid.routes.kpdr.wrecked_ship.phantoon_leave import (
+        DOOR_X_MAX,
         play_phantoon_loot_exit,
     )
+    from super_metroid.routes.skills.beam import sweep_drops
 
     require_room(session, ROOM_PHANTOON, "phantoon_search_fight_and_exit")
     result, restores = play_phantoon_search_fight(session)
-    state = play_phantoon_loot_exit(session)
+    swept = sweep_drops(session, label="phantoon", exit_x=DOOR_X_MAX)
+    st = session.state
+    print(f"[phantoon] drop sweep {swept}f; E={st.health} M={st.missiles} "
+          f"S={st.super_missiles} PB={st.power_bombs}", flush=True)
+    state = play_phantoon_loot_exit(session, collect=not swept)
     return SimpleNamespace(
         state=state, result=result, fight=SimpleNamespace(rollout_restores=restores))
 

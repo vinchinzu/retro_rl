@@ -21,7 +21,7 @@ from __future__ import annotations
 from collections.abc import Callable
 from typing import TYPE_CHECKING, Literal
 
-from super_metroid.ram import SuperMetroidState
+from super_metroid.ram import SuperMetroidState, read_wram_u16
 from super_metroid.routes.controller_common import ensure_morph, hold
 from super_metroid.takeoff import spin_jump
 
@@ -212,10 +212,61 @@ def shoot_up(
     return session.state
 
 
+_GAME_FRAME_COUNTER = 0x05B6
+_STATE_HANDLER = 0x0A42
+_HANDLER_NORMAL = 0xE695
+
+
+def dismiss_item_box(
+    session: ControllerSession,
+    *,
+    buttons: tuple[str, ...] = ("A",),
+    label: str = "item_box",
+    timeout: int = 720,
+) -> int:
+    """Close any item message box on the exact first accepted frame.
+
+    Works for every pickup (Energy Tanks, Missiles, Supers, Power Bombs, Boots,
+    Beams, and Suits). During the message box inner loop, ``$05B6`` (gameplay
+    frame counter) is frozen; holding ``buttons`` (often the next movement
+    direction such as ``("RIGHT", "B")``) dismisses the box on the first
+    accepted frame (~399f) and begins moving immediately. If a suit animation
+    follows (``$0A42 != 0xE695``), waits until normal control returns.
+    """
+    env = getattr(session, "env", None)
+    if env is None:
+        raise RuntimeError(f"{label}: dismiss_item_box needs a session with an emulator (.env)")
+    start_frame = session.frame
+    f0 = read_wram_u16(env, _GAME_FRAME_COUNTER)
+    for _ in range(timeout):
+        hold(session, 1, *buttons, reason=f"{label}_box")
+        if read_wram_u16(env, _GAME_FRAME_COUNTER) != f0:
+            break
+    else:
+        raise TimeoutError(f"{label}: item message box did not close within {timeout}f")
+    box_frames = session.frame - start_frame
+    suit_start = session.frame
+    if read_wram_u16(env, _STATE_HANDLER) != _HANDLER_NORMAL:
+        for _ in range(360):
+            hold(session, 1, reason=f"{label}_suit")
+            if read_wram_u16(env, _STATE_HANDLER) == _HANDLER_NORMAL:
+                break
+        else:
+            raise TimeoutError(f"{label}: suit sequence did not finish: {session.state}")
+        print(
+            f"[{label}] forced item box {box_frames}f + suit {session.frame - suit_start}f",
+            flush=True,
+        )
+    else:
+        print(f"[{label}] forced item box {box_frames}f", flush=True)
+    return session.frame - start_frame
+
+
 __all__ = [
     "WIKI_LEDGE_GRAB",
     "crouch_jump",
     "dash",
+    "dismiss_item_box",
     "down_grab",
     "ledge_grab",
     "ledge_grab_action",

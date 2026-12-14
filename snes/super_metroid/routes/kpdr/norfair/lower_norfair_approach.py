@@ -269,6 +269,7 @@ def play_lava_dive_direct(session: ControllerSession) -> SuperMetroidState:
         [(436, 240), (420, 152), (360, 128), (120, 128)],
         label=f"{label}_climb",
         fall_speed=1,
+        cut_vy=0,
         x_tol=12,
         timeout=520,
         allowed_rooms=(ROOM_LAVA_DIVE,),
@@ -287,13 +288,14 @@ def play_ln_elevator_down(session: ControllerSession) -> SuperMetroidState:
     return board_elevator(session, ROOM_MAIN_HALL, pad_x=128, direction="DOWN", label=label)
 
 
-def play_main_hall_west(session: ControllerSession) -> SuperMetroidState:
-    """r249 (0xB236 -> 0xB1E5): wait LN elevator arrival, glide west across lava to Acid Statue Room."""
-    label = "main_hall_west"
-    require_room(session, ROOM_MAIN_HALL, label)
-    wait_elevator_arrival(session, ROOM_MAIN_HALL, label=f"{label}_arr", timeout=620)
-    hold(session, 3, "LEFT", reason=f"{label}_step_off")
-    ensure_beam_ready(session, label=label)
+def _play_main_hall_west_core(session: ControllerSession, *, runup: int, label: str) -> SuperMetroidState:
+    if runup > 0:
+        for _ in range(runup):
+            if session.state.samus_x <= 990 or session.state.samus_y > 655:
+                break
+            hold(session, 1, "LEFT", "B", reason=f"{label}_runup")
+    else:
+        hold(session, 3, "LEFT", reason=f"{label}_step_off")
     _glide(
         session,
         target_x=56,
@@ -309,6 +311,38 @@ def play_main_hall_west(session: ControllerSession) -> SuperMetroidState:
     )
 
 
+def play_main_hall_west(session: ControllerSession) -> SuperMetroidState:
+    """r249 (0xB236 -> 0xB1E5): wait LN elevator arrival, race run-up length, glide west to Acid Statue."""
+    label = "main_hall_west"
+    require_room(session, ROOM_MAIN_HALL, label)
+    wait_elevator_arrival(session, ROOM_MAIN_HALL, label=f"{label}_arr", timeout=620)
+    ensure_beam_ready(session, label=label)
+    env = getattr(session, "env", None)
+    best_runup = 0
+    if env is not None and hasattr(env, "em"):
+        from super_metroid.ram import parse_state as _ps
+        snap, e0, best_score = env.em.get_state(), session.state.health, (9, 999999)
+        class _P:
+            def __init__(self) -> None:
+                self.env, self.frame, self.state = env, 0, _ps(env.get_ram())
+            def step(self, act, r=""):
+                env.step(act); self.frame += 1; self.state = _ps(env.get_ram()); return self.state
+        for runup in (50, 44, 38, 32, 24, 0):
+            env.em.set_state(snap)
+            p = _P()
+            try:
+                st = _play_main_hall_west_core(p, runup=runup, label=label)
+                dmg_tier = 0 if st.health >= e0 - 30 else 1
+                score = (dmg_tier, p.frame)
+                if score < best_score:
+                    best_score = score
+                    best_runup = runup
+            except (RuntimeError, TimeoutError):
+                pass
+        env.em.set_state(snap)
+    return _play_main_hall_west_core(session, runup=best_runup, label=label)
+
+
 def play_acid_statue_1pb(session: ControllerSession) -> SuperMetroidState:
     """r250 (0xB1E5 -> 0xB283): 1 mandatory PB for Chozo + acid lowering, then normal bombs at r40..41 (saves 1 PB!)."""
     label = "acid_statue_1pb"
@@ -317,7 +351,7 @@ def play_acid_statue_1pb(session: ControllerSession) -> SuperMetroidState:
         raise RuntimeError(f"{label}: need PB>=1 for Chozo PB blocks")
     ensure_beam_ready(session, label=label)
     env = session.env
-    _glide(session, 116, 138, lambda s: s.samus_x <= 136, label=f"{label}_to_chozo", hop=10, timeout=260)
+    _glide(session, 100, 138, lambda s: s.samus_x <= 110, label=f"{label}_to_chozo", hop=10, timeout=360)
     if read_room_tile_type(env, 8, 5) != 0:
         for _ in range(90):
             st = session.state
@@ -347,11 +381,19 @@ def play_acid_statue_1pb(session: ControllerSession) -> SuperMetroidState:
             keys = ("LEFT", "A") if st.samus_x > 76 else (("RIGHT", "A") if st.samus_x < 70 else ("A",))
             hold(session, 1, *keys, reason=f"{label}_hjump")
     morph_pose_confirmed(session, label=f"{label}_hands_m")
-    for _ in range(80):
+    if session.state.samus_y > 145:
+        stand_fully(session, label=f"{label}_hands_rec_s")
+        fly_gates(session, [(168, 108), (76, 108)], label=f"{label}_hands_rec", fall_speed=2, x_tol=8, timeout=280, allowed_rooms=(ROOM_ACID_STATUE,))
+        morph_pose_confirmed(session, label=f"{label}_hands_rec_m")
+    for _ in range(120):
         st = session.state
-        if abs(st.samus_x - 76) <= 5 and st.vertical_direction == 0 and st.samus_y <= 145:
+        if 73 <= st.samus_x <= 78 and st.vertical_direction == 0 and st.samus_y <= 145:
             break
         hold(session, 1, "LEFT" if st.samus_x > 76 else "RIGHT", reason=f"{label}_hands_roll")
+    # Acid Statue Chozo only grabs right-facing Morph Ball (0x1D/0x1E), never left-facing (0x1F/0x41).
+    if session.state.pose in (0x1F, 0x41):
+        hold(session, 1, "RIGHT", reason=f"{label}_hands_face_r")
+    hold(session, 4, reason=f"{label}_hands_settle")
     for _ in range(1100):
         if read_room_tile_type(env, 29, 12) == 0 and read_wram_u16(env, _ADDR_FX_TARGET_Y) >= 700:
             break
@@ -368,19 +410,38 @@ def play_acid_statue_1pb(session: ControllerSession) -> SuperMetroidState:
             break
         gx = 200 if st.samus_y >= 340 else 216
         hold(session, 1, *moonwalk_steer(st, gx, tol=4, dash=True), reason=f"{label}_chute")
-    # 0-PB bottom clear: bomb straight down r40 c7 + r41 c7 at x=118 until y>=660, then bomb r41 c10 -> exit east.
-    morph_pose_confirmed(session, label=f"{label}_b0_m")
-    if session.state.selected_item != 0:
-        fast_select_weapon(session, 0, label=f"{label}_b0_beam")
-    for f in range(360):
-        st = session.state
-        if st.samus_y >= 660:
-            break
-        if abs(st.samus_x - 118) > 5:
-            hold(session, 1, "LEFT" if st.samus_x > 118 else "RIGHT", reason=f"{label}_b0_pos")
-        else:
-            hold(session, 1, *(("X",) if f % 44 == 0 else ()), reason=f"{label}_b0_bomb")
-    _morph_bomb_through(session, tile_row=41, tile_col=10, approach_x=152, direction="RIGHT", pass_x=224, label=f"{label}_b2")
+    # Bottom clear: when PB>=3 (preserving PB>=2 for Red Kihunter + Wasteland),
+    # 1 PB at x=118 clears both r40..41 c7 and r41 c10 at once (-243f); otherwise 0-PB bombs.
+    if session.state.power_bombs >= 3:
+        for _ in range(60):
+            st = session.state
+            if abs(st.samus_x - 118) <= 8 and st.vertical_direction == 0:
+                break
+            hold(session, 1, *moonwalk_steer(st, 118, tol=6, dash=True), reason=f"{label}_b0_pos")
+        place_power_bomb(session, label=f"{label}_pb2")
+        for _ in range(160):
+            st = session.state
+            if st.samus_y >= 660 and read_room_tile_type(env, 41, 10) == 0:
+                break
+            btns = ("LEFT",) if st.samus_x > 122 else (("RIGHT",) if st.samus_x < 114 else ())
+            hold(session, 1, *btns, reason=f"{label}_pb2_wait")
+        for _ in range(120):
+            if session.state.samus_x >= 224:
+                break
+            hold(session, 1, "RIGHT", reason=f"{label}_pb2_roll")
+    else:
+        morph_pose_confirmed(session, label=f"{label}_b0_m")
+        if session.state.selected_item != 0:
+            fast_select_weapon(session, 0, label=f"{label}_b0_beam")
+        for f in range(360):
+            st = session.state
+            if st.samus_y >= 660:
+                break
+            if abs(st.samus_x - 118) > 5:
+                hold(session, 1, "LEFT" if st.samus_x > 118 else "RIGHT", reason=f"{label}_b0_pos")
+            else:
+                hold(session, 1, *(("X",) if f % 44 == 0 else ()), reason=f"{label}_b0_bomb")
+        _morph_bomb_through(session, tile_row=41, tile_col=10, approach_x=152, direction="RIGHT", pass_x=224, label=f"{label}_b2")
     stand_fully(session, label=f"{label}_exit_stand")
     ensure_beam_ready(session, label=label)
     _glide(

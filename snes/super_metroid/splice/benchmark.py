@@ -23,7 +23,7 @@ from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
 from tempfile import NamedTemporaryFile
-from typing import Any, Mapping, Sequence
+from typing import Any, Callable, Mapping, Sequence
 
 from super_metroid.paths import GAME_DIR, SCRATCH_STATE_DIR
 
@@ -132,8 +132,9 @@ def splits_sidecar_path(stem: Path) -> Path:
     return stem.parent / f"{stem.name}_splits.json"
 
 
-def checkpoint_dir_for(tape_sha256: str) -> Path:
-    return DEFAULT_CHECKPOINT_DIR / tape_sha256
+def checkpoint_dir_for(tape_sha256: str, *, backend: str = "snes9x") -> Path:
+    root = DEFAULT_CHECKPOINT_DIR
+    return (root if backend == "snes9x" else root / backend) / tape_sha256
 
 
 def save_checkpoint(path: Path, state: bytes) -> None:
@@ -158,15 +159,19 @@ def scan_master_splits(
     overwrite_checkpoints: bool = False,
     checkpoint_dir: Path | None = None,
     write_sidecar: bool = True,
+    through_row: int | None = None,
+    on_frame: Callable[[int, int, Any, Any], None] | None = None,
 ) -> dict[str, Any]:
     """Replay a Clean master tape from power-on and extract exact RAM splits.
 
     Enforces loadless, write-free replay from ``retro.State.NONE``. Also
     optionally persists ``rowNNN_leave.state`` checkpoints for every row so
     any segment can be A/B benchmarked locally without re-running from boot.
+    ``through_row`` stops after that row (no sidecar); ``on_frame(frame, row,
+    ram, env)`` sees every replayed frame for read-only telemetry.
     """
     import numpy as np
-    from super_metroid.dev.common import make_dev_env
+    from super_metroid.dev.common import make_dev_env, tape_backend
     from super_metroid.ram import (
         ADDR_BOSS_BITS,
         ADDR_COLLECTED_BEAMS,
@@ -187,16 +192,17 @@ def scan_master_splits(
     from super_metroid.splice.assemble import _guard_writes
 
     report = json.loads(stem.with_suffix(".json").read_text())
+    backend = tape_backend(report)
     actions = np.load(stem.with_suffix(".npz"))["actions"]
     tape_sha256 = hashlib.sha256(actions.tobytes()).hexdigest()
     if tape_sha256 != report["tape_sha256"]:
         raise ValueError(f"tape digest mismatch for {stem}")
 
-    ckpt_dir = checkpoint_dir or checkpoint_dir_for(tape_sha256)
+    ckpt_dir = checkpoint_dir or checkpoint_dir_for(tape_sha256, backend=backend)
     if save_checkpoints:
         ckpt_dir.mkdir(parents=True, exist_ok=True)
 
-    env = make_dev_env()
+    env = make_dev_env(backend=backend)
     env.reset()
     restore_writes = _guard_writes(env)
 
@@ -216,6 +222,10 @@ def scan_master_splits(
 
     try:
         frame = 0
+        if through_row is not None:
+            rows = [r for r in rows if int(r["row"]) <= through_row]
+            actions = actions[: sum(int(r["frames"]) for r in rows)]
+            write_sidecar = False
         for r in rows:
             row_num = int(r["row"])
             count = int(r["frames"])
@@ -227,6 +237,8 @@ def scan_master_splits(
                 room_id = _u16(ram, ADDR_ROOM_ID)
                 gs = _u16(ram, ADDR_GAME_STATE)
                 door = _u16(ram, ADDR_DOOR_TRANSITION)
+                if on_frame is not None:
+                    on_frame(frame, row_num, ram, env)
 
                 if ceres_control_frame is None and room_id == 0xDF45 and gs == GS_ORDINARY and door == 0:
                     ceres_control_frame = frame
@@ -309,6 +321,8 @@ def scan_master_splits(
         for action in actions[frame:]:
             env.step(action)
             frame += 1
+            if on_frame is not None:
+                on_frame(frame, rows[-1]["row"] if rows else 0, env.get_ram(), env)
             if "ship" not in splits_abs:
                 gs = _u16(env.get_ram(), ADDR_GAME_STATE)
                 if gs in (38, 39):

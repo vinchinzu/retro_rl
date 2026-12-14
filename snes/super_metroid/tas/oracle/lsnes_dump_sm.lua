@@ -18,6 +18,9 @@ local ADDR_COLLECTED_BEAMS = 0x09A8
 local ADDR_HEALTH = 0x09C2
 local ADDR_MAX_HEALTH = 0x09C4
 local ADDR_MAX_MISSILES = 0x09C8
+local ADDR_MAX_SUPERS = 0x09CC
+local ADDR_MAX_POWER_BOMBS = 0x09D0
+local ADDR_MAX_RESERVE = 0x09D4
 local ADDR_SAMUS_POSE = 0x0A1C
 local ADDR_SAMUS_FACING = 0x0A1E
 local ADDR_MOVEMENT_TYPE = 0x0A1F
@@ -304,6 +307,9 @@ local function snapshot()
     energy = ru16(ADDR_HEALTH),
     max_energy = ru16(ADDR_MAX_HEALTH),
     max_missiles = ru16(ADDR_MAX_MISSILES),
+    max_supers = ru16(ADDR_MAX_SUPERS),
+    max_power_bombs = ru16(ADDR_MAX_POWER_BOMBS),
+    max_reserve = ru16(ADDR_MAX_RESERVE),
     pose = ru16(ADDR_SAMUS_POSE),
     facing = ru8(ADDR_SAMUS_FACING),
     movement_type = ru8(ADDR_MOVEMENT_TYPE),
@@ -548,7 +554,7 @@ local function tick()
   local projectiles = live_projectiles()
   if series_fh and f >= series_start and f % series_stride == 0 then
     series_fh:write(string.format(
-      '{"frame":%d,"room_id":%d,"area":%d,"gs":%d,"pad":%d,"door":%d,"door_transition":%d,"pose":%d,"facing":%d,"movement_type":%d,"x":%d,"x_sub":%d,"y":%d,"y_sub":%d,"velocity_x":%d,"velocity_x_sub":%d,"momentum_x":%d,"momentum_x_sub":%d,"velocity_y":%d,"velocity_y_sub":%d,"vertical_direction":%d,"speed_flag":%d,"speed_counter":%d,"invincibility_timer":%d,"knockback_timer":%d,"timer_type":%d,"timer_frames":%d,"timer_seconds":%d,"timer_minutes":%d,"projectiles":%d,"items":%d,"beams":%d,"energy":%d%s}\n',
+      '{"frame":%d,"room_id":%d,"area":%d,"gs":%d,"pad":%d,"door":%d,"door_transition":%d,"pose":%d,"facing":%d,"movement_type":%d,"x":%d,"x_sub":%d,"y":%d,"y_sub":%d,"velocity_x":%d,"velocity_x_sub":%d,"momentum_x":%d,"momentum_x_sub":%d,"velocity_y":%d,"velocity_y_sub":%d,"vertical_direction":%d,"speed_flag":%d,"speed_counter":%d,"invincibility_timer":%d,"knockback_timer":%d,"timer_type":%d,"timer_frames":%d,"timer_seconds":%d,"timer_minutes":%d,"projectiles":%d,"items":%d,"beams":%d,"energy":%d,"max_energy":%d,"max_missiles":%d,"max_supers":%d,"max_power_bombs":%d,"max_reserve":%d%s}\n',
       f, s.room_id, s.area, s.game_state, ru16(ADDR_CONTROLLER_1), s.door, s.door_transition, s.pose,
       s.facing, s.movement_type,
       s.x, s.x_sub, s.y, s.y_sub, s.velocity_x, s.velocity_x_sub,
@@ -556,6 +562,7 @@ local function tick()
       s.vertical_direction, s.speed_flag, s.speed_counter,
       s.invincibility_timer, s.knockback_timer, s.timer_type, s.timer_frames,
       s.timer_seconds, s.timer_minutes, #projectiles, s.items, s.beams, s.energy,
+      s.max_energy, s.max_missiles, s.max_supers, s.max_power_bombs, s.max_reserve,
       movement_detail(f, s)
     ))
     if s.area == 6 then

@@ -410,7 +410,7 @@ def read_wram_u16(env: Any, address: int) -> int:
 
 def credits_complete(env: Any) -> bool:
     """Recognize the final post-credits screen in the vanilla NTSC ROM."""
-    wram = env.data.memory.blocks[SNES_WRAM_BANK]
+    wram = env.get_ram()
 
     def word(address: int) -> int:
         return int.from_bytes(wram[address : address + 2], "little")

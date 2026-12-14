@@ -497,6 +497,7 @@ def play_business_center_to_warehouse(session: ControllerSession) -> SuperMetroi
         ],
         label=f"{label}_climb",
         fall_speed=1,
+        cut_vy=0,
         x_tol=12,
         timeout=500,
         allowed_rooms=(ROOM_BUSINESS,),

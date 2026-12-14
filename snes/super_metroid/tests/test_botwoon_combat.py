@@ -3,10 +3,12 @@
 from __future__ import annotations
 
 from dataclasses import replace
+from types import SimpleNamespace
 
 import numpy as np
 import pytest
 
+from super_metroid.combat import botwoon
 from super_metroid.combat.botwoon import (
     ADDR_BEAM_CHARGE,
     ADDR_ENEMY0_FUNC,
@@ -360,3 +362,17 @@ def test_botwoon_clean_guards_and_boss_bit() -> None:
         play_botwoon_clean_fight_and_exit(_Session(_state(room_id=0xD617)))
     with pytest.raises(RuntimeError, match="botwoon_clean_room"):
         play_botwoon_clean_room(_Session(_state(room_id=0xD617)))
+
+
+@pytest.mark.parametrize(("missiles", "supers", "want"), [(16, 4, (8, 3)), (5, 1, (5, 1))])
+def test_stocked_botwoon_reserves_never_exceed_what_samus_brought(monkeypatch, missiles, supers, want) -> None:
+    seen = {}
+
+    def fight(session, *, config):
+        seen["reserves"] = (config.missile_reserve, config.super_reserve)
+        return session.state
+
+    monkeypatch.setattr(botwoon, "play_botwoon_clean_fight_and_exit", fight)
+    botwoon.play_botwoon_stocked(SimpleNamespace(state=SimpleNamespace(missiles=missiles, super_missiles=supers)))
+    assert seen["reserves"] == want
+

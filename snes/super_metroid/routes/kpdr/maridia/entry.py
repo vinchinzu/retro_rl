@@ -4,6 +4,7 @@ from super_metroid.ram import ADDR_EVENT_FLAGS, SuperMetroidState, read_wram_u8
 from super_metroid.routes.controller_common import (
     hold,
     hold_until,
+    morph_pose_confirmed,
     read_room_tile_type,
     require_room,
     select_weapon,
@@ -31,72 +32,127 @@ def play_tube_direct(session: ControllerSession) -> SuperMetroidState:
     if session.state.power_bombs < 1:
         raise RuntimeError(f"{label}: need one Power Bomb")
 
-    # Select Power Bombs while running right to the glass ledge (x>=171) so
-    # entry with any HUD selection preserves the momentum needed for x=186.
+    # Select Power Bombs while running right to the glass ledge (x>=166),
+    # then brake and morph cleanly at x in 182..187 regardless of entry speed.
     sel_prev = False
     for _ in range(90):
         st = session.state
-        if st.samus_x >= 171 and st.selected_item == 3:
+        if st.samus_x >= 166 and st.selected_item == 3:
             break
         need_sel = st.selected_item != 3 and not sel_prev
         sel_prev = need_sel
-        btns = ("RIGHT", "B", "SELECT") if need_sel else (("RIGHT", "B") if st.samus_x < 171 else ())
+        btns = ("RIGHT", "B", "SELECT") if need_sel else (("RIGHT", "B") if st.samus_x < 166 else ())
         hold(session, 1, *btns, reason=f"{label}_run")
     else:
         select_weapon(session, 3)
 
-    # Lay the bomb over the right-hand ledge so Samus can land after the
-    # glass breaks. Jump into the glass while the power bomb is active.
-    hold(session, 2, "DOWN", reason=f"{label}_crouch")
-    hold(session, 5, reason=f"{label}_release_down")
-    hold(session, 2, "DOWN", reason=f"{label}_morph")
-    hold(session, 15, reason=f"{label}_settle_morph")
+    # Lay the bomb right after morphing, then use the 100f PB fuse to park
+    # dead-still on the right-hand ledge (x=186) regardless of entry speed.
+    morph_pose_confirmed(session, label=f"{label}_morph")
     hold(session, 1, "X", reason=f"{label}_power_bomb")
-    hold(session, 180, reason=f"{label}_detonate")
-    hold(session, 8, "UP", reason=f"{label}_unmorph")
-    hold(session, 7, reason=f"{label}_settle")
-    hold(session, 1, "A", reason=f"{label}_jump_into_glass")
-    wait_until(
-        session,
-        lambda _: bool(read_wram_u8(session.env, ADDR_EVENT_FLAGS + 1) & _TUBE_BROKEN_MASK),
-        timeout=400,
-        reason=f"{label}_glass_break",
-    )
-    hold(session, 60, reason=f"{label}_land")
-    for _ in range(40):
+    for _ in range(100):
         sx = session.state.samus_x
-        if 184 <= sx <= 188:
+        if sx < 185:
+            hold(session, 1, "RIGHT", reason=f"{label}_detonate")
+        elif sx > 187:
+            hold(session, 1, "LEFT", reason=f"{label}_detonate")
+        else:
+            hold(session, 1, reason=f"{label}_detonate")
+    for _ in range(20):
+        if session.state.pose not in (0x1D, 0x1E, 0x1F, 0x79, 0x7A, 0x27, 0x28):
             break
-        hold(session, 1, "LEFT" if sx > 188 else "RIGHT", reason=f"{label}_align_ledge")
+        hold(session, 1, "UP", reason=f"{label}_unmorph")
+    for k in range(320):
+        if read_wram_u8(session.env, ADDR_EVENT_FLAGS + 1) & _TUBE_BROKEN_MASK:
+            break
+        hold(session, 1, *(("A",) if k % 16 == 0 else ()), reason=f"{label}_glass_break")
+    else:
+        raise TimeoutError(f"{label}_glass_break timed out: {session.state}")
+    for _ in range(60):
+        st = session.state
+        if st.selected_item != 0:
+            hold(session, 1, "Y", reason=f"{label}_beam")
+            continue
+        if st.vertical_direction == 0 and st.samus_y >= 410 and st.pose not in (0x27, 0x28):
+            break
+        hold(session, 1, *(("UP",) if st.pose in (0x27, 0x28) else ()), reason=f"{label}_land")
+    for _ in range(30):
+        sx = session.state.samus_x
+        if 184 <= sx <= 187 and session.state.velocity_x == 0:
+            break
+        if sx > 187:
+            hold(session, 1, "LEFT", reason=f"{label}_align_ledge")
+        elif sx < 184:
+            hold(session, 1, "RIGHT", reason=f"{label}_align_ledge")
+        else:
+            hold(session, 1, reason=f"{label}_align_stop")
+    # Ensure A is released before Jump 1.
+    hold(session, 1, reason=f"{label}_pre_j1")
 
-    # Climb from the right platform through the two left ledges to the
-    # platform directly under the ceiling door.
+    # Climb from the right ledge -> middle ledge (y=291) -> left ledge (y=187) -> top ledge (y=123).
     hold(session, 13, "A", reason=f"{label}_first_jump")
     hold(session, 29, "LEFT", "A", reason=f"{label}_first_jump")
-    hold(session, 24, "LEFT", reason=f"{label}_first_jump")
-    hold(session, 40, reason=f"{label}_land_middle")
-    hold(session, 52, "LEFT", "B", "A", reason=f"{label}_second_jump")
-    hold(session, 35, reason=f"{label}_land_left")
-    hold(session, 1, "Y", reason=f"{label}_beam")
-    hold(session, 38, "RIGHT", "A", reason=f"{label}_third_jump")
-    hold(session, 24, "RIGHT", reason=f"{label}_line_up")
-    hold(session, 9, reason=f"{label}_stop")
-    hold(session, 8, "A", reason=f"{label}_jump_to_shoot")
-    hold(session, 4, "UP", "A", reason=f"{label}_aim_at_ceiling")
-    hold(session, 1, "UP", "A", "X", reason=f"{label}_shoot_door")
-    hold(session, 16, "UP", "A", reason=f"{label}_clear_shot")
-    hold(session, 45, reason=f"{label}_land_top")
-    hold(session, 1, "A", reason=f"{label}_exit_jump")
-    hold(session, 55, "UP", "A", reason=f"{label}_enter_door")
-    return wait_until(
-        session,
-        lambda state: (
-            state.room_id == ROOM_MAIN_STREET and state.game_state == 8
-            and not state.door_transition and state.samus_y == 1979
-        ),
-        timeout=240,
-        reason=f"{label}_land_main_street",
-    )
+    for _ in range(70):
+        st = session.state
+        if st.vertical_direction == 0 and st.samus_y < 360:
+            break
+        hold(session, 1, *(() if st.samus_x <= 126 else ("LEFT",)), reason=f"{label}_land_middle")
+
+    hold(session, 38, "LEFT", "B", "A", reason=f"{label}_second_jump")
+    for _ in range(70):
+        st = session.state
+        if st.vertical_direction == 0 and st.samus_y < 240:
+            break
+        hold(session, 1, *(("LEFT", "B") if st.samus_x > 46 else ()), reason=f"{label}_land_left")
+
+    for _ in range(25):
+        st = session.state
+        if st.samus_x >= 58 and st.facing == 8:
+            break
+        hold(session, 1, "RIGHT", "B", reason=f"{label}_turn_r")
+
+    for k in range(85):
+        st = session.state
+        if k > 12 and st.vertical_direction == 0 and st.samus_y <= 155:
+            break
+        btns: list[str] = []
+        if st.samus_x < 124:
+            btns.extend(["RIGHT", "B"])
+        elif st.samus_x > 134:
+            btns.append("LEFT")
+        if k < 36 and st.vertical_direction != 2:
+            btns.append("A")
+        hold(session, 1, *btns, reason=f"{label}_third_jump")
+
+    # Open the ceiling door, let the shot clear the cap, then jump straight through on jump 1.
+    hold(session, 1, "UP", reason=f"{label}_aim_at_ceiling")
+    hold(session, 1, "UP", "X", reason=f"{label}_shoot_door")
+    hold(session, 10, "UP", reason=f"{label}_door_open")
+    a_prev = False
+    for k in range(140):
+        st = session.state
+        if st.room_id == ROOM_MAIN_STREET or st.door_transition:
+            break
+        if not (118 <= st.samus_x <= 138) and st.vertical_direction == 0:
+            hold(session, 1, "RIGHT" if st.samus_x < 128 else "LEFT", reason=f"{label}_align_door")
+            a_prev = False
+            continue
+        if st.vertical_direction == 0:
+            if a_prev:
+                hold(session, 1, "UP", reason=f"{label}_rel_a")
+                a_prev = False
+            else:
+                hold(session, 1, "UP", "A", *(("X",) if k % 15 == 0 else ()), reason=f"{label}_exit_jump")
+                a_prev = True
+        else:
+            hold(session, 1, "UP", "A", *(("X",) if k % 15 == 4 else ()), reason=f"{label}_enter_door")
+            a_prev = True
+    st = wait_ordinary_room(session, ROOM_MAIN_STREET, settle_frames=260, label=f"{label}_ms")
+    for _ in range(40):
+        if session.state.vertical_direction == 0:
+            break
+        hold(session, 1, reason=f"{label}_land_main_street")
+    return session.state
 
 
 def _vertical_short_spark(session: ControllerSession, label: str) -> SuperMetroidState:
@@ -188,6 +244,11 @@ def play_crab_shaft_direct(session: ControllerSession) -> SuperMetroidState:
     hold(session, 23, "LEFT", reason=f"{label}_second_gap")
     hold(session, 5, reason=f"{label}_fall")
     hold(session, 11, "RIGHT", reason=f"{label}_center_gap")
+    if session.state.samus_y < 880:
+        for _ in range(90):
+            if session.state.samus_y >= 880:
+                break
+            hold(session, 1, "LEFT", reason=f"{label}_second_gap_recover")
     hold_until(session, lambda s: s.samus_x >= 313, "RIGHT", "B", timeout=140, reason=f"{label}_bottom")
     hold(session, 9, "RIGHT", "B", "A", reason=f"{label}_jump_gap")
     hold(session, 7, "RIGHT", "B", reason=f"{label}_jump_gap")

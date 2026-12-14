@@ -26,7 +26,8 @@ import numpy as np
 
 from retro_harness.actions import SNES_ACTION_SIZE
 from retro_harness.controls import SNES_BUTTON_NAMES
-from retro_harness.env import make_env, write_state_bytes
+from retro_harness.env import make_env, state_path as named_state_path, write_state_bytes
+from super_metroid.dev.common import BACKENDS, emulator_backend, load_dev_state, make_dev_env
 from super_metroid.paths import GAME, GAME_DIR, RECORDINGS_DIR
 from super_metroid.ram import SuperMetroidState, parse_env_state, probe_pin
 from super_metroid.room_timer import RoomTimer
@@ -82,6 +83,10 @@ class FrameSample:
     beams: int
     health: int = 0
     door_transition: int = 0
+    door: int = 0
+    vertical_direction: int = 0
+    pad: int | None = None
+    pad_input_lag: int = 0
 
     def to_dict(self) -> dict[str, Any]:
         d = asdict(self)
@@ -93,6 +98,8 @@ class FrameSample:
         cls,
         state: SuperMetroidState,
         buttons: Sequence[str],
+        pad: int | None = None,
+        pad_input_lag: int = 0,
     ) -> FrameSample:
         return cls(
             frame=int(state.frame),
@@ -116,6 +123,10 @@ class FrameSample:
             beams=int(state.collected_beams),
             health=int(state.health),
             door_transition=int(state.door_transition),
+            door=state.door_def_ptr,
+            vertical_direction=state.vertical_direction,
+            pad=pad,
+            pad_input_lag=pad_input_lag,
         )
 
 
@@ -262,6 +273,9 @@ def trace_frames(
     state_name: str | None = None,
     state_path: Path | str | None = None,
     game_dir: Path | None = None,
+    backend: str | None = None,
+    native_movie: Path | None = None,
+    checkpoint_out: Path | None = None,
     max_frames: int | None = None,
     series_stride: int = 0,
     parse_mode: str = "nav",
@@ -311,14 +325,19 @@ def trace_frames(
     if states_dir_p is not None:
         states_dir_p.mkdir(parents=True, exist_ok=True)
 
-    env = make_env(GAME, env_state, game_dir, render_mode="rgb_array")
+    backend = backend or emulator_backend()
+    if backend not in BACKENDS or (native_movie is not None and backend != "lsnes"):
+        raise ValueError(f"unsupported backend or native movie for {backend!r}")
+    if backend == "lsnes":
+        env = make_dev_env(backend=backend, movie=native_movie)
+        if env_state != "NONE":
+            state_path = named_state_path(game_dir, GAME, env_state)
+    else:
+        env = make_env(GAME, env_state, game_dir, render_mode="rgb_array")
     try:
         env.reset()
         if state_path is not None:
-            from retro_harness.env import read_state_bytes
-
-            raw = read_state_bytes(state_path)
-            env.em.set_state(raw)
+            load_dev_state(env, state_path)
 
         annotator = Annotator(stall_frames=stall_frames)
         timer = RoomTimer()
@@ -339,7 +358,10 @@ def trace_frames(
             timer.observe(state)
 
             if keep_series and series_stride > 0 and (frame_i % series_stride == 0):
-                series.append(FrameSample.from_state(state, names))
+                ram = env.get_ram()
+                pad = int(ram[0x8B]) | int(ram[0x8C]) << 8
+                # On lsnes, the game's latched pad reflects the previous input frame.
+                series.append(FrameSample.from_state(state, names, pad, int(backend == "lsnes")))
 
             should_dump = False
             dump_reason = ""
@@ -370,6 +392,8 @@ def trace_frames(
                     on_progress(frame_i, total, state, len(annotator.events))
 
         timer.finalize(frame=len(buttons) if buttons else 0)
+        if checkpoint_out is not None:
+            write_state_bytes(checkpoint_out, env.em.get_state())
         room_report = timer.report(source=source)
         visits = [v.to_dict() for v in timer.visits]
 
@@ -406,6 +430,7 @@ def trace_frames(
                 "dump_states_on": sorted(dump_kinds),
                 "dump_every": dump_every,
                 "game": GAME,
+                "backend": backend,
             },
         )
     finally:

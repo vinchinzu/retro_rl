@@ -14,6 +14,7 @@ from super_metroid.routes.controller_common import (
     unmorph,
     wait_ordinary_room,
     walljump_once,
+    ensure_beam_ready,
 )
 from super_metroid.routes.skills.geometry import STANDING_POSES
 from super_metroid.routes.kpdr.rooms import ROOM_DOUBLE_CHAMBER, ROOM_WAVE
@@ -37,6 +38,17 @@ from super_metroid.routes.kpdr.wave.geometry import (
     dc_on_sill,
     has_wave,
 )
+from super_metroid.routes.kpdr.wave.searched import (
+    MOVE,
+    SHOOT_LEFT,
+    SHOOT_RIGHT,
+    block_addr,
+    collect_orb,
+    five_missile_door,
+    select_moving,
+    wait_message,
+)
+from super_metroid.routes.skills.beam import BeamSpec, play_beam
 from super_metroid.routes.skills.knockback import escape_kb, is_knockback
 from super_metroid.routes.runtime import ControllerSession
 
@@ -396,4 +408,65 @@ def play_double_chamber_to_wave(session: ControllerSession) -> SuperMetroidState
     return state
 
 
-__all__ = ["play_double_chamber_to_wave", "WAVE_BEAM_MASK"]
+# V11 searched line (TAS #4010M): cross the Kamers shooting the gate switch, run
+# through the missile pack so the box keeps the run speed, one jump and wall kick
+# to the door sill, five Missiles. A Super is 38f faster there but would leave the
+# route one Super short of the old tape from here on.
+_GATE_BLOCKS = tuple(block_addr(416, y, 64) for y in (96, 112, 128, 144))
+# A shot in flight at switch height scores until the gate answers it, 30f later.
+_SWITCH_SHOT = ((0x0B78, 16, 5, 70.0), (0x0B64, 64, 4, 20.0), (0x0B64, 64, 5, 40.0), (0x0B64, 64, 6, 60.0))
+_DC_GATE = BeamSpec(
+    room=ROOM_DOUBLE_CHAMBER,
+    guide=((39, 139), (75, 118), (110, 108), (150, 118), (190, 112), (230, 112), (270, 118), (305, 105), (345, 112),
+           (378, 122), (400, 135), (425, 145), (455, 139)),
+    chords=MOVE + ("R+r+X", "R+A+r+X", "R+B+r+X", "U+X", "X+r", "R+X"),
+    goal="region", goal_x=(430, 468), goal_y=(120, 145), goal_grounded=True,
+    chunk=3, width=400, per_cell=36, tube=72.0, speed_weight=4.0, max_frames=500, extra_frames=18, smooth=True,
+    reward=tuple((block, 4096, 0, 90.0) for block in _GATE_BLOCKS) + _SWITCH_SHOT,
+    watch=((0x0CCE, 1), (0x0B78, 8), (_GATE_BLOCKS[3], 4096), (_GATE_BLOCKS[1], 4096)),
+)
+_DC_SILL = BeamSpec(
+    room=ROOM_DOUBLE_CHAMBER,
+    guide=((493, 139), (545, 139), (595, 139), (622, 122), (646, 82), (688, 62), (738, 76), (790, 106), (830, 142),
+           (870, 190), (905, 232), (920, 218), (905, 185), (905, 150), (930, 139), (960, 139)),
+    chords=("-", "L", "R", "A", "L+A", "R+A", "L+B", "R+B", "L+A+B", "R+A+B"),
+    goal="region", goal_x=(912, 975), goal_y=(110, 145), goal_grounded=True,
+    chunk=3, width=360, per_cell=30, tube=96.0, speed_weight=5.0, max_frames=300, extra_frames=15, smooth=True,
+)
+_DC_DOOR = dict(
+    room=ROOM_DOUBLE_CHAMBER, guide=((915, 139), (950, 139), (990, 139), (1012, 139)), chords=MOVE + SHOOT_RIGHT,
+    goal="door", goal_x=(980, 1030), goal_y=(100, 175), chunk=3, width=200, per_cell=30, tube=72.0, speed_weight=5.0,
+    max_frames=210, extra_frames=12, smooth=True,
+)
+_DC_RED_CAP = block_addr(992, 96, 64)
+
+
+def play_double_chamber_to_wave_searched(session: ControllerSession) -> SuperMetroidState:
+    """Double Chamber top-left → Wave Beam collected, message box closed."""
+    label = "double_chamber_to_wave_searched"
+    require_room(session, ROOM_DOUBLE_CHAMBER, label)
+    ensure_beam_ready(session, label=label)
+    capacity = session.state.max_missiles
+    try:
+        play_beam(session, _DC_GATE, label=f"{label}_gate")
+    except TimeoutError:
+        dc_hop_to_gate_zone(session, label)
+        dc_open_blue_gate(session, label)
+    for _ in range(90):
+        if session.state.max_missiles > capacity:
+            break
+        hold(session, 1, "RIGHT", "B", reason=f"{label}_pack")
+    else:
+        raise TimeoutError(f"{label}: ran past the missile pack: {session.state}")
+    wait_message(session, label=f"{label}_pack", held=("RIGHT", "B"))
+    play_beam(session, _DC_SILL, label=f"{label}_sill")
+    select_moving(session, 1, ("RIGHT",), label=label)
+    door = BeamSpec(**_DC_DOOR, **five_missile_door(_DC_RED_CAP, session.state.missiles))
+    play_beam(session, door, label=f"{label}_door")
+    wait_ordinary_room(session, ROOM_WAVE, settle_frames=DC_WAVE_SETTLE, label=label)
+    hold(session, 1, "RIGHT", "B", "Y", reason=f"{label}_beam")  # the orb wants the beam, run kept
+    collect_orb(session, label=f"{label}_orb", beam=WAVE_BEAM_MASK)
+    return wait_message(session, label=f"{label}_wave", held=("LEFT", "B"))
+
+
+__all__ = ["play_double_chamber_to_wave", "play_double_chamber_to_wave_searched", "WAVE_BEAM_MASK"]

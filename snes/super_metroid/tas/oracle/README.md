@@ -2,7 +2,7 @@
 
 Native-core truth path for full-movie reference. **Not** the snes9x Gym harness.
 
-**Preferred 100% path:** lsnes rr2-β23 + `sniq_100_4010M.lsmv` (TASVideos [#4010M](https://tasvideos.org/4010M) authoring core: bsnes v085 Compatibility). The YouTube encode is not evidence. BizHawk `sniq_100p.bk2` is a converter copy; Linux Mono libsnes SEGV still blocks that track. Session plan: [`docs/tasks/LSNES_100_PLAN.md`](../../docs/tasks/LSNES_100_PLAN.md).
+The [native lsnes route workflow](../../docs/routes/ROUTE_SNIQ_100.md#native-lsnes) uses the regular Python splice, replay, and skill tools. The rr2-beta23 Wine oracle below produces the original TAS-specific dump used by the route-plan exporter. Both use `sniq_100_4010M.lsmv` and its bsnes v085 Compatibility core. [TASVideos #4010M](https://tasvideos.org/4010M)
 
 | Doc | Role |
 |-----|------|

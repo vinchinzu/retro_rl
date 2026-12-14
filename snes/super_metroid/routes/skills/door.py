@@ -12,9 +12,10 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Protocol
 
-from super_metroid.ram import SuperMetroidState
+from super_metroid.ram import SuperMetroidState, read_wram_u16
 from super_metroid.routes.controller_common import (
     WallJumpTiming,
+    fast_select_weapon,
     hold,
     is_wall_latch,
     select_weapon,
@@ -318,10 +319,74 @@ def top_super_door(
     )
 
 
+_PROJ_COOLDOWN = 0x0CCC
+
+
+def open_red_door_missiles(
+    session: ControllerSession,
+    *,
+    direction: str,
+    dest_room: int,
+    count: int = 5,
+    cancel_beam: bool = True,
+    jump_enter: bool = False,
+    label: str = "red_door",
+    settle_frames: int = 240,
+) -> SuperMetroidState:
+    """Open a red hatch using Missiles on exact cooldown (conserving Supers) and enter.
+
+    Selects Missiles via :func:`fast_select_weapon`, fires ``count`` Missiles on
+    the first frame ``$0CCC == 0`` while pressing toward ``direction``, cancels
+    to Beam with ``Y`` if requested, and runs (or spin-jumps) through into
+    ``dest_room``. Falls back to 1 Super only if ``missiles < count``.
+    """
+    env = getattr(session, "env", None)
+    use_missiles = session.state.missiles >= count
+    # Face the door cleanly without running nose-first into pose 137 (wall-pin).
+    hold(session, 2, direction, reason=f"{label}_face")
+    if use_missiles:
+        fast_select_weapon(session, 1, label=f"{label}_sel_m")
+        fired = 0
+        prev_m = session.state.missiles
+        for _ in range(180):
+            if session.state.room_id == dest_room:
+                return wait_ordinary_room(session, dest_room, settle_frames=settle_frames, label=label)
+            if fired >= count:
+                break
+            cd = read_wram_u16(env, _PROJ_COOLDOWN) if env is not None else 0
+            if cd == 0:
+                st = hold(session, 1, "X", reason=f"{label}_m_fire")
+            else:
+                st = hold(session, 1, reason=f"{label}_m_cd")
+            if st.missiles < prev_m:
+                fired += prev_m - st.missiles
+                prev_m = st.missiles
+        if fired < count:
+            raise TimeoutError(f"{label}: fired only {fired}/{count} missiles: {session.state}")
+    else:
+        fast_select_weapon(session, 2, label=f"{label}_sel_s")
+        prev_s = session.state.super_missiles
+        for _ in range(40):
+            st = hold(session, 1, "X", reason=f"{label}_s_fire")
+            if st.super_missiles < prev_s:
+                break
+        else:
+            raise TimeoutError(f"{label}: failed to fire Super at red door: {session.state}")
+    if cancel_beam and session.state.selected_item != 0:
+        hold(session, 1, direction, "B", "Y", reason=f"{label}_beam_cancel")
+    enter_btns = (direction, "B", "A") if jump_enter else (direction, "B")
+    for _ in range(260):
+        st = hold(session, 1, *enter_btns, reason=f"{label}_enter")
+        if st.room_id == dest_room:
+            return wait_ordinary_room(session, dest_room, settle_frames=settle_frames, label=label)
+    raise TimeoutError(f"{label}: red door into 0x{dest_room:04X} failed: {session.state}")
+
+
 # Historical name used by product hop / tests.
 bubble_top_super_door = top_super_door
 
 __all__ = [
+    "open_red_door_missiles",
     "super_door_pressure_frame",
     "top_super_door",
     "bubble_top_super_door",

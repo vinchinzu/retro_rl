@@ -869,6 +869,79 @@ def play_botwoon_clean_fight_and_exit(
     return session.state
 
 
+# Ammo the fight stops spending at. With the defaults (4 Missiles, 2 Supers) a
+# slow-drop entry reaches Draygon too short to clear a turret, and the rooms
+# after her farm for a Super.
+STOCKED_MISSILE_RESERVE = 8
+STOCKED_SUPER_RESERVE = 3
+
+
+def play_botwoon_stocked(session: ControllerSession) -> SuperMetroidState:
+    """Botwoon: race reserve/cooldown configs from live state for fastest clear meeting post-Botwoon ammo."""
+    st0 = session.state
+    env = getattr(session, "env", None)
+    base_cfg = BotwoonCleanConfig(
+        missile_reserve=min(STOCKED_MISSILE_RESERVE, st0.missiles),
+        super_reserve=min(STOCKED_SUPER_RESERVE, st0.super_missiles),
+    )
+    if env is None or not hasattr(env, "em"):
+        return play_botwoon_clean_fight_and_exit(session, config=base_cfg)
+
+    from super_metroid.ram import parse_state as _parse_state
+
+    class _Probe:
+        def __init__(self) -> None:
+            self.env = env
+            self.frame = 0
+            self.state = _parse_state(env.get_ram())
+
+        def step(self, action: Any, reason: str = "") -> SuperMetroidState:
+            env.step(action)
+            self.frame += 1
+            self.state = _parse_state(env.get_ram())
+            return self.state
+
+    raw_cands = [
+        BotwoonCleanConfig(super_reserve=min(s, st0.super_missiles), missile_reserve=min(m, st0.missiles),
+                           fire_cd_missile=cdm, fire_cd_super=cds, ammo_max_speed=ams, max_fight_frames=3600)
+        for s, m, cdm, cds, ams in (
+            (0, 4, 6, 12, 5.0),
+            (0, 2, 6, 12, 5.0),
+            (1, 4, 6, 12, 5.0),
+            (2, 2, 6, 12, 5.0),
+            (2, 0, 9, 16, 3.6),
+            (1, 4, 9, 16, 3.6),
+            (0, 0, 6, 12, 5.0),
+        )
+    ] + [base_cfg]
+
+    snap = env.em.get_state()
+    best_cfg = base_cfg
+    best_rank = (9, 999999)
+    for cfg in raw_cands:
+        env.em.set_state(snap)
+        probe = _Probe()
+        res = play_botwoon_clean_fight(probe, config=cfg)
+        if res.outcome != "botwoon_cleared" or not res.boss_bit_set:
+            continue
+        # Tier 0: ideal stock (S>=4, M>=8, PB>=2); Tier 1: strong stock (S>=3, M>=4, PB>=2);
+        # Tier 2: minimal stock (S>=2, M>=3, PB>=2); Tier 3: any clear.
+        if res.super_missiles >= 4 and res.missiles >= 8 and res.power_bombs >= 2:
+            tier = 0
+        elif res.super_missiles >= 3 and res.missiles >= 4 and res.power_bombs >= 2:
+            tier = 1
+        elif res.super_missiles >= 2 and res.missiles >= 3 and res.power_bombs >= 2:
+            tier = 2
+        else:
+            tier = 3
+        eff_frames = res.frames + (0 if tier == 0 else (200 if tier == 1 else (900 if tier == 2 else 4000)))
+        rank = (0 if tier <= 2 else 1, eff_frames)
+        if rank < best_rank:
+            best_rank = rank
+            best_cfg = cfg
+    env.em.set_state(snap)
+    return play_botwoon_clean_fight_and_exit(session, config=best_cfg)
+
 __all__ = [
     "ADDR_BEAM_CHARGE",
     "ADDR_BOTWOON_WALL_TILE",
@@ -907,5 +980,6 @@ __all__ = [
     "play_botwoon_clean_fight",
     "play_botwoon_clean_fight_and_exit",
     "play_botwoon_fight",
+    "play_botwoon_stocked",
     "read_botwoon_ram",
 ]

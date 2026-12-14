@@ -7,6 +7,7 @@ standing, opens the blue door, and spin-pushes left through the transition.
 
 from __future__ import annotations
 
+from super_metroid.combat.kraid import VARIA_MASK
 from super_metroid.policy import StateRequirement
 from super_metroid.ram import SuperMetroidState
 from super_metroid.routes.controller_common import (
@@ -15,6 +16,7 @@ from super_metroid.routes.controller_common import (
     require_state,
     select_weapon,
     unmorph,
+    wait_item_box,
     wait_ordinary_room,
 )
 from super_metroid.routes.kpdr.rooms import (
@@ -24,6 +26,43 @@ from super_metroid.routes.kpdr.rooms import (
     ROOM_VARIA,
 )
 from super_metroid.routes.runtime import ControllerSession
+from super_metroid.routes.skills.beam import BeamSpec, play_beam
+
+# Samus's state handler: it leaves "normal" for the suit sequence and comes back
+# on the first frame the pad is read again.
+_EXIT_CHORDS = ("-", "L", "L+B", "L+A", "L+B+A", "X", "L+X", "L+B+X", "A")
+
+
+def _door_tile(row: int, col: int, width: int) -> int:
+    """Level-data word of a block; its top nibble reads 0 once a door cap is gone."""
+    return 0x10002 + 2 * (row * width + col)
+
+
+def _left_exit(room: int, guide: tuple[tuple[int, int], ...], tile: int, goal_y: tuple[int, int]) -> BeamSpec:
+    """Search the shot that opens a left blue door and the run into it."""
+    return BeamSpec(
+        room=room, guide=guide, chords=_EXIT_CHORDS, goal="door", goal_x=(0, 80), goal_y=goal_y,
+        chunk=3, width=160, per_cell=24, tube=64.0, max_frames=600,
+        watch=((tile, 0x1000),), reward=((tile, 0x1000, 0, 60.0),), smooth=True,
+    )
+
+
+# Shoot the Chozo's orb and touch it. The block under the orb tells shot seats apart.
+_VARIA_PICKUP = BeamSpec(
+    room=ROOM_VARIA, guide=((40, 139), (80, 128), (112, 140)), goal="item", goal_items=VARIA_MASK,
+    chords=("-", "R", "R+B", "X", "R+X", "R+B+X", "A", "R+A", "R+B+A", "L", "L+X"),
+    goal_x=(0, 255), goal_y=(0, 255), chunk=3, width=200, per_cell=30, tube=80.0,
+    max_frames=600, watch=((_door_tile(9, 7, 16), 1),), smooth=True,
+)
+
+_VARIA_EXIT = _left_exit(
+    ROOM_VARIA, ((120, 136), (80, 128), (40, 136), (8, 139)), _door_tile(6, 1, 16), (80, 200),
+)
+_KRAID_EXIT = _left_exit(
+    ROOM_KRAID,
+    ((480, 395), (430, 395), (390, 420), (300, 427), (180, 427), (110, 415), (60, 395), (8, 395)),
+    _door_tile(22, 1, 32), (300, 440),
+)
 
 _STANDING = frozenset({1, 2, 5, 6, 9, 10})
 _BAD_AIR = frozenset({81, 164, 0, 155})
@@ -58,6 +97,47 @@ def _recover_standing(session: ControllerSession, *, timeout: int = 400) -> None
             hold(session, 1, reason="varia_recover_idle")
     raise TimeoutError(
         f"varia_to_kraid: recover standing failed: {session.state}"
+    )
+
+
+def play_varia_collect_prompt(session: ControllerSession) -> SuperMetroidState:
+    """Collect Varia, close its box as soon as the game allows, return with control.
+
+    Both waits are forced: the box ignores buttons while the jingle plays, then the
+    suit sequence holds Samus. Tapping A finds the first accepted frame.
+    """
+    label = "varia_collect_prompt"
+    require_room(session, ROOM_VARIA, label)
+    select_weapon(session, 0)
+    play_beam(session, _VARIA_PICKUP, label=label)
+    picked = session.frame
+    closed = wait_item_box(session, label=label)
+    print(
+        f"[{label}] forced waits: message box {closed - picked}f, suit sequence {session.frame - closed}f",
+        flush=True,
+    )
+    return session.state
+
+
+def play_varia_to_kraid_searched(session: ControllerSession) -> SuperMetroidState:
+    """Varia Suit Room left door by beam search from the live seat: no staging."""
+    require_room(session, ROOM_VARIA, "varia_to_kraid_searched")
+    select_weapon(session, 0)
+    play_beam(session, _VARIA_EXIT, label="varia_to_kraid_searched")
+    return wait_ordinary_room(
+        session, ROOM_KRAID, settle_frames=240, label="varia_to_kraid_searched",
+        x_range=(350, 560), y_range=(300, 450), min_settle_frame=12,
+    )
+
+
+def play_kraid_to_eye_searched(session: ControllerSession) -> SuperMetroidState:
+    """Dead Kraid's room, right door to left door, by beam search: no staging."""
+    require_room(session, ROOM_KRAID, "kraid_to_eye_searched")
+    select_weapon(session, 0)
+    play_beam(session, _KRAID_EXIT, label="kraid_to_eye_searched")
+    return wait_ordinary_room(
+        session, ROOM_KRAID_EYE, settle_frames=340, label="kraid_to_eye_searched",
+        x_range=(300, 560), y_range=(300, 450), min_settle_frame=12,
     )
 
 

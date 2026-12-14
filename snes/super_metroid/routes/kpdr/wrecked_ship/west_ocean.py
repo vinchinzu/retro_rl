@@ -380,6 +380,20 @@ def play_west_ocean_late_spark(
             f"timer={st.shinespark_timer}): {st}"
         )
 
+    return finish_ocean_spark(session, cancel_to_beam=cancel_to_beam, label=label)
+
+
+def finish_ocean_spark(
+    session: ControllerSession,
+    *,
+    cancel_to_beam: bool = True,
+    label: str = "wo_spark",
+) -> SuperMetroidState:
+    """Ride a live eastbound West Ocean spark through the green door into ``0xCA08``.
+
+    Selects Supers in flight, waits out the crash, fires one Super on the first
+    actionable frame, cancels to beam and settles in the Wrecked Ship Entrance.
+    """
     # Fly horizontally across ocean, pre-selecting Supers during flight.
     for i in range(160):
         st = session.state
@@ -559,6 +573,7 @@ __all__ = [
     "ROOM_WEST_OCEAN",
     "ROOM_WS_ENTRANCE",
     "SPIT_PLACE_XY",
+    "finish_ocean_spark",
     "open_green_super_ws",
     "play_west_ocean_edge_spark",
     "play_west_ocean_late_spark",

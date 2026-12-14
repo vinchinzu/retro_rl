@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import sys
 from dataclasses import replace
 from pathlib import Path
@@ -21,7 +22,7 @@ from retro_harness.repo import ensure_import_paths  # noqa: E402
 ensure_import_paths(root=_ROOT)
 
 from super_metroid.human_tape.product_chain import DEFAULT_BOARD, DEFAULT_TASK  # noqa: E402
-from super_metroid.paths import CLEAN_BASELINE_STEM, CLEAN_MAIN_STEM  # noqa: E402
+from super_metroid.paths import CLEAN_BASELINE_STEM, CLEAN_MAIN_STEM, GAME_DIR  # noqa: E402
 from super_metroid.splice.cards import format_cards, generate_cards  # noqa: E402
 from super_metroid.splice.errors import (  # noqa: E402
     AssembleError,
@@ -51,6 +52,8 @@ from super_metroid.splice.schema import INTERVENTION_PROFILES  # noqa: E402
 
 
 def _build_parser() -> argparse.ArgumentParser:
+    from super_metroid.dev.common import BACKENDS
+
     parser = argparse.ArgumentParser(
         prog="python -m super_metroid.splice",
         description=(
@@ -61,6 +64,7 @@ def _build_parser() -> argparse.ArgumentParser:
             "(refuses to boot without a session factory)."
         ),
     )
+    parser.add_argument("--backend", choices=BACKENDS, help="Emulator for Super Metroid ROM operations")
     sub = parser.add_subparsers(dest="cmd", required=True)
     chain = sub.add_parser("chain", help="Search room tapes from their real predecessor, then replay from power-on")
     chain.add_argument("--board", type=Path, default=DEFAULT_BOARD.parents[1] / "recordings" / "chain_board_clean.json")
@@ -223,7 +227,7 @@ def _build_parser() -> argparse.ArgumentParser:
     pol_ab = pol_sub.add_parser("ab", help="Run a local checkpoint A/B comparing one rule vs baseline tape")
     pol_ab.add_argument("policy", help="Policy ID or JSON path")
     pol_ab.add_argument("rule_id", help="Rule ID inside the policy")
-    pol_ab.add_argument("--source-stem", type=Path, default=CLEAN_MAIN_STEM, help="Tape supplying the natural entry and comparison rows (default: Grapple Skip)")
+    pol_ab.add_argument("--source-stem", type=Path, help="Tape supplying the natural entry and comparison rows")
     pol_ab.add_argument("--follow-rows", type=int, help="Override downstream rows verified after the rule")
     pol_ab.add_argument("--max-delay", type=int, default=24)
     pol_ab.add_argument("--save-npz", type=Path, help="Optional path to save candidate actions NPZ")
@@ -242,7 +246,7 @@ def _build_parser() -> argparse.ArgumentParser:
 
     pol_build = pol_sub.add_parser("build", help="Materialize and prove a full power-on run from a route policy")
     pol_build.add_argument("policy", help="Policy ID or JSON path")
-    pol_build.add_argument("--source-stem", type=Path, help="Tape supplying untouched rows (defaults to Grapple Skip with --only, otherwise the original chain)")
+    pol_build.add_argument("--source-stem", type=Path, help="Tape supplying untouched rows (defaults to the profile's pinned tape, Grapple Skip with --only, or the original chain)")
     pol_build.add_argument("--prefix-stem", type=Path, help="Alternate tape through the predecessor of the first active rule")
     pol_build.add_argument("--only", action="append", default=[], metavar="RULE_ID", help="Apply only the named rules to the source tape (repeatable)")
     pol_build.add_argument("--stem", type=Path, required=True, help="New output _clean stem (never overwrites baseline)")
@@ -253,6 +257,8 @@ def _build_parser() -> argparse.ArgumentParser:
     pol_build.add_argument("--through-row", type=int, help="Build and replay a prefix ending at this row")
     pol_build.add_argument("--no-checkpoint-seed", action="store_true", help="Replay untouched prefix from power-on during build instead of seeding from checkpoint")
     pol_build.add_argument("--skip-replay", action="store_true", help="Development only: skip the final loadless power-on replay proof")
+    pol_build.add_argument("--checkpoint-row", type=int, action="append", default=[],
+                           help="Save a development checkpoint at this settled row (repeatable)")
     return parser
 
 
@@ -311,6 +317,9 @@ def _measured_coverage(stem: Path, board: Path, rows: list[dict]) -> dict[str, A
     import numpy as np
     from super_metroid.splice.assemble import _chain_body, _chain_rows
 
+    # Route-local rows are unrelated to the KPDR source board.
+    if any("leg_index" in row for row in rows):
+        return policy_coverage(rows)
     try:
         tape, cache, bodies = np.load(stem.with_suffix(".npz"))["actions"], {}, {}
         for hop in _chain_rows(board):
@@ -483,8 +492,23 @@ def _run_credits(args: argparse.Namespace) -> int:
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = _build_parser()
-    args = parser.parse_args(argv)
+    from super_metroid.dev.common import BACKEND_ENV
+
+    args = _build_parser().parse_args(argv)
+    if not args.backend:
+        return _dispatch(args)
+    previous = os.environ.get(BACKEND_ENV)
+    os.environ[BACKEND_ENV] = args.backend
+    try:
+        return _dispatch(args)
+    finally:
+        if previous is None:
+            os.environ.pop(BACKEND_ENV, None)
+        else:
+            os.environ[BACKEND_ENV] = previous
+
+
+def _dispatch(args: argparse.Namespace) -> int:
     if args.cmd == "chain":
         from super_metroid.splice.assemble import replay_tape_chain, solve_tape_chain
         stem = args.stem or (CLEAN_MAIN_STEM if args.replay else CLEAN_BASELINE_STEM)
@@ -541,7 +565,6 @@ def main(argv: list[str] | None = None) -> int:
         return _run_benchmark(args)
     if args.cmd == "policy":
         return _run_policy(args)
-    parser.print_help()
     return 2
 
 
@@ -627,10 +650,14 @@ def _run_policy(args: argparse.Namespace) -> int:
         return 0
     if args.policy_cmd == "ab":
         pol = load_policy(args.policy)
+        default_source = (
+            GAME_DIR / pol.leg_plan.source_stem
+            if pol.leg_plan and pol.leg_plan.native_movie else CLEAN_MAIN_STEM
+        )
         ab = ab_test_policy_rule(
             pol,
             args.rule_id,
-            source_stem=args.source_stem,
+            source_stem=args.source_stem or default_source,
             follow_rows=args.follow_rows,
             max_delay=args.max_delay,
             save_npz=args.save_npz,
@@ -646,7 +673,10 @@ def _run_policy(args: argparse.Namespace) -> int:
         )
         if args.only:
             pol = replace(pol, rules=tuple(pol.rule_by_id(rule_id) for rule_id in dict.fromkeys(args.only)))
-        source_stem = args.source_stem or (CLEAN_MAIN_STEM if args.only else CLEAN_BASELINE_STEM)
+        default_source = CLEAN_MAIN_STEM if args.only else CLEAN_BASELINE_STEM
+        if pol.leg_plan is not None:
+            default_source = GAME_DIR / pol.leg_plan.source_stem
+        source_stem = args.source_stem or default_source
         report = build_policy_chain(
             pol,
             source_stem=source_stem,
@@ -656,12 +686,15 @@ def _run_policy(args: argparse.Namespace) -> int:
             use_checkpoint_seed=not args.no_checkpoint_seed,
             verify_power_on=not args.skip_replay,
             through_row=args.through_row,
+            checkpoint_rows=args.checkpoint_row,
         )
         proof = report.get("proof") or {}
         accepted = bool(proof.get("success") and (args.through_row is not None or proof.get("credits_complete")))
         print(json.dumps({
             "policy_id": pol.policy_id,
             "stem": str(args.stem),
+            "backend": report["backend"],
+            "checkpoints": report.get("checkpoints", {}),
             "total_frames": report["total_frames"],
             "rooms_cleared": report["rooms_cleared"],
             "accepted": accepted,

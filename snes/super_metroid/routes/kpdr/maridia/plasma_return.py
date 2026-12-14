@@ -1,6 +1,8 @@
 """Restore-free reactive Maridia return controllers (r225-r235): Plasma Tutorial -> Warehouse Entrance.
 
 Provides:
+- Searched Plasma Room clear (``r224``): :class:`Tour` tells ``beam.clear_room`` how far
+  the pirates and the hatch are through the room's open blocks
 - Live WRAM ``0xF345`` enemy-drop scanner (``scan_enemy_drops`` / ``collect_drops``)
 - State-driven Super drop collection across ``r225`` (Plasma Tutorial) and ``r226`` (Kassiuz)
 - Zero-overhead ``r227`` (Plasma Spark) reliable wrapper with en-route Hiru harvest (``s8``, ``s7``)
@@ -12,8 +14,21 @@ Provides:
 
 from __future__ import annotations
 
+import heapq
+import math
+from dataclasses import replace
+from typing import Any
+
+import numpy as np
+
 from super_metroid.combat.enemies.scan import list_enemies
-from super_metroid.ram import SuperMetroidState, read_wram_u16
+from super_metroid.ram import (
+    ADDR_MOVEMENT_TYPE,
+    ADDR_VELOCITY_Y,
+    ADDR_VERTICAL_DIRECTION,
+    SuperMetroidState,
+    read_wram_u16,
+)
 from super_metroid.routes.controller_common import (
     CROUCH_POSES,
     beam_door_exit,
@@ -36,6 +51,7 @@ from super_metroid.routes.kpdr.maridia.post_draygon import (
     ROOM_PLASMA_SPARK,
     ROOM_PLASMA_TUTORIAL,
     ROOM_TOILET_BOWL,
+    ROOM_PLASMA,
     _drop_to_plasma_hatch,
     _fly,
     _glide,
@@ -44,6 +60,7 @@ from super_metroid.routes.kpdr.maridia.post_draygon import (
 )
 from super_metroid.routes.kpdr.room_ids import ROOM_WAREHOUSE
 from super_metroid.routes.runtime import ControllerSession
+from super_metroid.routes.skills.beam import ClearSpec, clear_room
 
 ROOM_OASIS = 0xD48E
 ROOM_WEST_SAND = 0xD461
@@ -143,6 +160,147 @@ def _normalize_entry_if_needed(session: ControllerSession, *, label: str) -> Non
         stand_fully(session, label=f"{label}_stand")
     if session.state.selected_item != 0:
         ensure_beam_ready(session, label=f"{label}_beam")
+
+
+ADDR_CONTROLLER_HELD = 0x008B  # low byte: A is bit 7
+BUTTON_A = 8  # SNES-12 index
+
+# Block types a path may cross: air, slopes and the other see-through kinds.
+_OPEN_TYPES = (0, 1, 2, 3, 4, 6, 7)
+
+
+class Tour:
+    """Pixels still owed to kill every enemy and reach the hatch, through open blocks.
+
+    Distances are shortest paths over the block map, so a floor between Samus and
+    a target counts as the way round it. A target counts as reached ``reach``
+    pixels short, since a shot (Wave passes walls) ends it from there. Used as
+    ``ClearSpec.owed``; the search ranks paths with it and the ROM does the rest.
+    """
+
+    def __init__(
+        self, blocks: list[str], spots: dict[int, tuple[int, int]], door: tuple[int, int], reach: int = 112,
+    ) -> None:
+        self.open = [[cell == "." for cell in row] for row in blocks]
+        # The hatch's own blocks are solid until it opens: the way out runs through them.
+        for column in range(door[0] // 16, len(self.open[0])):
+            if self.open[door[1] // 16][column]:
+                break
+            self.open[door[1] // 16][column] = True
+        self.reach = reach
+        self.door = self._field(door)
+        self.fields = {slot: self._field(spot) for slot, spot in spots.items()}
+        self.legs = {(a, b): self._at(self.fields[a], spots[b]) for a in spots for b in spots if a != b}
+        self.out = {slot: self._at(self.door, spot) for slot, spot in spots.items()}
+        self.memo: dict[tuple[int, frozenset[int]], float] = {}
+
+    def _field(self, goal: tuple[int, int]) -> list[list[float]]:
+        """Path length in pixels from every open block to ``goal`` (8-way Dijkstra)."""
+        rows, cols = len(self.open), len(self.open[0])
+        field = [[math.inf] * cols for _ in range(rows)]
+        start = (goal[1] // 16, goal[0] // 16)
+        field[start[0]][start[1]] = 0.0
+        queue = [(0.0, *start)]
+        while queue:
+            d, r, c = heapq.heappop(queue)
+            if d > field[r][c]:
+                continue
+            for dr, dc in ((1, 0), (-1, 0), (0, 1), (0, -1), (1, 1), (1, -1), (-1, 1), (-1, -1)):
+                nr, nc = r + dr, c + dc
+                if not (0 <= nr < rows and 0 <= nc < cols) or not self.open[nr][nc]:
+                    continue
+                if dr and dc and not (self.open[r][nc] and self.open[nr][c]):
+                    continue  # no squeezing between two corners
+                step = d + 16.0 * math.hypot(dr, dc)
+                if step < field[nr][nc]:
+                    field[nr][nc] = step
+                    heapq.heappush(queue, (step, nr, nc))
+        return field
+
+    def _at(self, field: list[list[float]], point: tuple[int, int]) -> float:
+        """The field at a pixel position, smooth across block edges."""
+        x, y = point
+        best = math.inf
+        for r in range(y // 16 - 1, y // 16 + 2):
+            for c in range(x // 16 - 1, x // 16 + 2):
+                if 0 <= r < len(field) and 0 <= c < len(field[0]):
+                    best = min(best, field[r][c] + math.hypot(x - (c * 16 + 8), y - (r * 16 + 8)))
+        return best
+
+    def _rest(self, at: int, left: frozenset[int]) -> float:
+        """Travel after reaching ``at``: the shortest order through ``left``, then the hatch."""
+        if not left:
+            return max(0.0, self.out[at] - self.reach)
+        key = (at, left)
+        if key not in self.memo:
+            self.memo[key] = min(
+                max(0.0, self.legs[at, nxt] - self.reach) + self._rest(nxt, left - {nxt}) for nxt in left
+            )
+        return self.memo[key]
+
+    def __call__(self, f: dict[str, Any]) -> float:
+        here = (f["x"], f["y"])
+        alive = frozenset(slot for slot, hp, _x, _y in f["foes"] if hp > 0)
+        if f["killed"] >= f["need"] or not alive:
+            owed = self._at(self.door, here)
+        else:
+            owed = math.inf
+            for slot in alive:
+                away = self._at(self.fields[slot], here)
+                # Inside ``reach`` a small slope still draws her toward a shot.
+                near = max(0.0, away - self.reach) + 0.25 * min(away, self.reach)
+                owed = min(owed, near + self._rest(slot, alive - {slot}))
+        return owed if math.isfinite(owed) else 4000.0  # outside the mapped blocks
+
+
+def room_blocks(ram: Any) -> list[str]:
+    """The live room's block map: ``.`` where a path may cross, ``#`` elsewhere."""
+    word = lambda address: int(ram[address]) | int(ram[address + 1]) << 8
+    width, height = word(0x07A5), word(0x07A7)
+    return [
+        "".join("." if word(0x10002 + 2 * (row * width + col)) >> 12 in _OPEN_TYPES else "#" for col in range(width))
+        for row in range(height)
+    ]
+
+
+def space_jump_pilot(ram: Any, held: np.ndarray) -> np.ndarray:
+    """``held`` with A as Space Jump wants it: down while rising, pressed anew on the way down."""
+    spin = ram[ADDR_MOVEMENT_TYPE] == 3
+    direction = ram[ADDR_VERTICAL_DIRECTION]
+    pressed = bool(ram[ADDR_CONTROLLER_HELD] & 0x80)
+    if spin:
+        want = direction == 1 or (direction == FALLING and ram[ADDR_VELOCITY_Y] >= 2 and not pressed)
+    else:
+        want = direction == 0 and not pressed
+    row = held.copy()
+    row[BUTTON_A] = want
+    return row
+
+
+PIRATES = (0xF453, 0xF753)
+PLASMA_HATCH = (8, 136)
+PLASMA_CLEAR = ClearSpec(
+    room=ROOM_PLASMA, targets=PIRATES, exit_x=32, chunk=8, width=200, max_frames=1800,
+    reserve=(99, 99, 99), keep=(99, 99, 99),  # beam only: leave with every round she came in with
+    holds=("l+X", "l+L+X", "l+R+X", "D+X", "L+B+A", "R+B+A"),
+    flights=("L", "R", "L+B", "R+B", "L+X", "R+X"), pilot=space_jump_pilot, walk=2.5,
+)
+
+
+def play_plasma_room_exit_searched(session: ControllerSession) -> SuperMetroidState:
+    """r224 (0xD2AA -> 0xD27E): search the six pirates and the climb out from the live frame."""
+    label = "plasma_room_exit"
+    require_room(session, ROOM_PLASMA, label)
+    if session.state.selected_item:
+        hold(session, 1, "Y", reason=f"{label}_beam")
+    env = getattr(session, "env", None)
+    if env is None:
+        raise RuntimeError(f"{label}: room clear needs a session with an emulator (.env)")
+    env.data.update_ram()
+    spots = {e.slot: (e.x, e.y) for e in list_enemies(session) if e.enemy_id in PIRATES}
+    tour = Tour(room_blocks(env.data.memory.blocks[0x7E0000]), spots, PLASMA_HATCH)
+    clear_room(session, replace(PLASMA_CLEAR, owed=tour), label=label)
+    return wait_ordinary_room(session, ROOM_PLASMA_TUTORIAL, settle_frames=340, label=label)
 
 
 def _shoot_slot_and_grab(
@@ -525,6 +683,28 @@ def play_lonely_crab_direct(session: ControllerSession) -> SuperMetroidState:
     """r231 (0xD252 -> 0xD21C): sprint west, 1-shotting ceiling Sciser if PB < max."""
     label = "lonely_crab_direct"
     require_room(session, ROOM_LONELY_CRAB, label)
+    if not (session.state.equipped_beams & 0x0004) and session.state.power_bombs < 4:
+        from super_metroid.ram import parse_state as _ps
+        env, saved, win_d = session.env, session.env.em.get_state(), 0
+        want_pb = min(4, session.state.power_bombs + 1)
+        class _P:
+            def __init__(self): self.env, self.frame, self.state = env, 0, _ps(env.get_ram())
+            def step(self, act, r=""): env.step(act); self.frame += 1; self.state = _ps(env.get_ram()); return self.state
+        try:
+            for d in range(24):
+                env.em.set_state(saved); p = _P()
+                if d: hold(p, d, reason=f"{label}_d")
+                try:
+                    if _play_lonely_crab_core(p, label).power_bombs >= want_pb:
+                        win_d = d; break
+                except (RuntimeError, TimeoutError): pass
+        finally:
+            env.em.set_state(saved)
+        if win_d: hold(session, win_d, reason=f"{label}_d")
+    return _play_lonely_crab_core(session, label)
+
+
+def _play_lonely_crab_core(session: ControllerSession, label: str) -> SuperMetroidState:
     _normalize_entry_if_needed(session, label=label)
     ensure_beam_ready(session, label=label)
     if session.state.power_bombs < session.state.max_power_bombs:
@@ -601,11 +781,11 @@ def play_crab_hole_direct(session: ControllerSession) -> SuperMetroidState:
 def play_boyon_gate_reliable(
     session: ControllerSession,
     *,
-    min_energy: int = 215,
-    target_energy: int = 255,
+    min_energy: int = 190,
+    target_energy: int = 190,
     max_farm_frames: int = 3600,
 ) -> SuperMetroidState:
-    """r235 (0xCF80 -> 0xA6A1): zero-overhead when S>=1 and E>=min_energy; bounded Zebbo S/HP refill otherwise."""
+    """r235 (0xCF80 -> 0xA6A1): zero-overhead when S>=1 and E>=min_energy; RNG-probed Zebbo S/HP refill otherwise."""
     label = "boyon_gate_reliable"
     require_room(session, ROOM_BOYON_GATE, label)
     _normalize_entry_if_needed(session, label=label)
@@ -615,16 +795,18 @@ def play_boyon_gate_reliable(
     ensure_beam_ready(session, label=f"{label}_beam")
     # Fly onto flat solid perch c40 (x=640..646, y=139), strictly >=34px from s8 pipe x=680 so s8 spawns non-stop!
     fly_gates(session, [(776, 100), (644, 104)], label=f"{label}_to_pipe", fall_speed=2, x_tol=8, timeout=300, allowed_rooms=(ROOM_BOYON_GATE,))
-    for _ in range(45):
-        if session.state.vertical_direction == 0 and 640 <= session.state.samus_x <= 646 and session.state.samus_y <= 146:
+    for _ in range(90):
+        if session.state.vertical_direction == 0 and 638 <= session.state.samus_x <= 648 and 134 <= session.state.samus_y <= 144:
             break
         hold(session, 1, *moonwalk_steer(session.state, 643, tol=3, dash=False), reason=f"{label}_land")
 
     want_e = min(target_energy, session.state.max_health)
     extra_hp_frames = 0
+    env = getattr(session, "env", None)
+    from retro_harness.actions import snes_action
     for f in range(max_farm_frames):
         st = session.state
-        if st.super_missiles >= 1 and (st.health >= want_e or extra_hp_frames >= 220):
+        if st.super_missiles >= 1 and (st.health >= want_e or extra_hp_frames >= 320):
             break
         if st.super_missiles >= 1:
             extra_hp_frames += 1
@@ -670,20 +852,49 @@ def play_boyon_gate_reliable(
         if abs(st.samus_x - 643) > 3:
             hold(session, 1, *moonwalk_steer(st, 643, tol=3, dash=False), reason=f"{label}_zpos")
             continue
-        zebs = [e for e in list_enemies(session) if e.enemy_id == 0xF1D3 and e.y < 185 and 636 <= e.x <= 720]
+        zebs = [e for e in list_enemies(session) if e.enemy_id == 0xF1D3 and 636 <= e.x <= 705 and 120 <= e.y <= 156]
         if zebs:
-            z = min(zebs, key=lambda e: abs(e.x - st.samus_x))
-            dx = z.x - st.samus_x
-            dy = z.y - st.samus_y
-            if abs(dx) <= 22 and dy < -10:
-                hold(session, 1, "UP", *(("X",) if f % 4 == 0 else ()), reason=f"{label}_zup")
-                continue
-            aim_left = dx < 0
+            z = min(zebs, key=lambda e: (0 if e.freeze_timer > 0 else 1, abs(e.x - st.samus_x)))
+            aim_left = z.x < st.samus_x
             if st.vertical_direction == 0 and st.facing_left != aim_left:
                 hold(session, 1, "LEFT" if aim_left else "RIGHT", reason=f"{label}_zface")
                 continue
-            aim: tuple[str, ...] = ("R",) if dy < -14 else (("L",) if dy > 14 else ())
-            hold(session, 1, *aim, *(("X",) if f % 4 == 0 else ()), reason=f"{label}_zshoot")
+            if env is not None and hasattr(env, "em") and st.vertical_direction == 0:
+                ram = env.get_ram()
+                if (int(ram[0x0CCC]) | (int(ram[0x0CCD]) << 8)) > 0:
+                    hold(session, 1, reason=f"{label}_zcd")
+                    continue
+                if z.freeze_timer == 0:
+                    hold(session, 1, "X", reason=f"{label}_zfreeze")
+                    continue
+                _, old_pd = scan_enemy_drops(env)
+                old_slots = {sl for sl, _, _, _ in old_pd}
+                snap = env.em.get_state()
+                act_w, act_f = snes_action(), snes_action("X")
+                best_sc, best_d = -1, 0
+                for d in range(16):
+                    env.em.set_state(snap)
+                    for _ in range(d): env.step(act_w)
+                    env.step(act_f)
+                    for _ in range(36):
+                        env.step(act_w)
+                        _, pd = scan_enemy_drops(env)
+                        hit = [k for sl, px, py, k in pd if sl not in old_slots and 636 <= px <= 712 and 64 <= py <= 192]
+                        if hit:
+                            sc = max((1000 if (k == "S" and st.super_missiles < 1) else (200 if (k == "bE" and st.health < want_e) else (40 if (k == "sE" and st.health < want_e) else 0))) for k in hit)
+                            if sc > best_sc:
+                                best_sc, best_d = sc, d
+                            break
+                    if (st.super_missiles < 1 and best_sc >= 1000) or (st.super_missiles >= 1 and best_sc >= 200):
+                        break
+                env.em.set_state(snap)
+                if best_d:
+                    hold(session, best_d, reason=f"{label}_zd")
+                hold(session, 1, "X", reason=f"{label}_zkill")
+                hold(session, 28, reason=f"{label}_zdrop")
+            else:
+                aim: tuple[str, ...] = ("R",) if z.y - st.samus_y < -14 else (("L",) if z.y - st.samus_y > 14 else ())
+                hold(session, 1, *aim, *(("X",) if f % 4 == 0 else ()), reason=f"{label}_zshoot")
         else:
             hold(session, 1, reason=f"{label}_zwait")
 
@@ -734,10 +945,12 @@ def play_boyon_gate_reliable(
 
 
 __all__ = [
+    "PLASMA_CLEAR",
     "ROOM_CRAB_HOLE",
     "ROOM_LONELY_CRAB",
     "ROOM_OASIS",
     "ROOM_WEST_SAND",
+    "Tour",
     "classify_drop_instr",
     "collect_drops",
     "play_boyon_gate_reliable",
@@ -745,9 +958,11 @@ __all__ = [
     "play_kassiuz_return",
     "play_lonely_crab_direct",
     "play_oasis_to_west_sand",
+    "play_plasma_room_exit_searched",
     "play_plasma_spark_return_reliable",
     "play_plasma_tutorial_return",
     "play_toilet_bowl_drop",
     "play_west_sand_direct",
+    "room_blocks",
     "scan_enemy_drops",
 ]
