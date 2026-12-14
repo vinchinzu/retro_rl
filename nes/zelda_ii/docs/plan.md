@@ -2,23 +2,26 @@
 
 ## Goal
 
-Advance from M1 (boot) toward a verified continuous clear of Zelda II: The Adventure of Link.
+Advance from M3 (isolated segments verified) toward a verified Clean continuous clear of Zelda II: The Adventure of Link.
 
 ## Next milestones
 
-1. **M3 leftover** — from `NorthPalaceExit` (overworld palace tile), walk to
-   Rauru / first encounter and stop on the next `$0736` side-scroll latch.
-2. **M4 natural-entry** — leave North Palace from power-on (not `Level1` warp).
-3. Broader instrumentation only as later stops need it.
+1. **M4 natural-entry** — chain cold power-on (`retro.State.NONE`) → file select →
+   North Palace exit → West Hyrule road → Town of Rauru → Shield spell
+   (`$077B == 1`) with zero state loads and zero RAM writes.
+2. **M5 chained suffix** — exit Rauru Wise Man house & town → cross Parapa Cave
+   (dark side-scroll combat) → enter Parapa Palace (Palace 1).
+3. **Palace 1 (Parapa)** — map enemy/boss HP slots (`$00C2..$00C7`), collect
+   Candle (`$0785`), defeat Horsehead, place Crystal 1 (`$0794: 6 → 5`).
+4. **M6–M8 campaign** — Palaces 2–6, required spells/items, Great Palace
+   (Thunderbird + Dark Link corner crouch-stab), continuous dry run + capture.
 
 ## Bottleneck
 
-first overworld walk / first encounter side-scroll from `NorthPalaceExit`.
-
-Leave-palace (Level1 LEFT → `$0736 == 5`) is an isolated segment; STATUS stays
-M1 until that gate is promoted.
+Natural-entry M4 verification from cold power-on through North Palace exit and Rauru Shield spell, followed by Parapa Cave / Palace 1 side-scroll combat.
 
 ## Notes
 
-- Platform: NES (fceumm via stable-retro custom integration).
+- Platform: NES (fceumm via `stable-retro` custom integration `ZeldaII-Nes`).
 - Shared ROM root: `roms/Nintendo/NES/`.
+- Research dossier & RAM provenance: [dossier.md](dossier.md), [ram_map.md](ram_map.md).
