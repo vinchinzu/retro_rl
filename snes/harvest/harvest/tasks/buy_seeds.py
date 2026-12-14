@@ -129,9 +129,8 @@ SHOP_INTERIOR_SETTLE = 45
 # transition) clears, ~300f after arrival (measured D2). A nav started earlier
 # presses into a dead pad, reads it as pixel-stuck and walks back out the gate.
 TOWN_SETTLE_FRAMES = 480
-# A pulses allowed per bag. Potato closes in a handful; the corn/tomato shelf
-# bags stream a 3-page description first (~17 pulses measured Summer D13).
-BUY_ATTEMPT_LIMIT = 28
+# A pulses allowed per bag. Fast closed-loop dialogue pulses are ~10f each.
+BUY_ATTEMPT_LIMIT = 64
 ENTER_PULSE_LIMIT = 90
 # An inbound town hop that ends back on the path (a villager on the east gate
 # push-faced it out, Summer D27) walks back in this many times before failing.
@@ -313,6 +312,7 @@ class BuyShelfItemTask(Task):
     _buy_queue: deque = field(default_factory=deque, init=False, repr=False)
     _last_reason: str = field(default="start", init=False)
     _path_settle: int = field(default=0, init=False)
+    _farm_settle: int = field(default=0, init=False)
     _align_steps: int = field(default=0, init=False)
     _town_bounces: int = field(default=0, init=False)
     _then: List[Tuple[str, int]] = field(default_factory=list, init=False, repr=False)
@@ -388,6 +388,7 @@ class BuyShelfItemTask(Task):
         self._buy_queue.clear()
         self._last_reason = "start"
         self._path_settle = 0
+        self._farm_settle = 0
         self._town_bounces = 0
         self._arm_nav(world)
 
@@ -721,15 +722,28 @@ class BuyShelfItemTask(Task):
                 )
             )
         else:
-            self._buy_queue.extend(
-                press_a_sequence(
-                    self.face if lock == 1 else None,
-                    face_frames=1 if lock == 1 else 0,
-                    pre_press_settle_frames=20 if lock == 1 else 8,
-                    hold_frames=8,
-                    settle_frames=40 if lock != 2 else 28,
+            from harvest.planner.run_strategy import y3_trim_active
+
+            if y3_trim_active(world.ram):
+                self._buy_queue.extend(
+                    press_a_sequence(
+                        self.face if lock == 1 else None,
+                        face_frames=1 if lock == 1 else 0,
+                        pre_press_settle_frames=4 if lock == 1 else 2,
+                        hold_frames=4 if lock == 1 else (3 if lock == 2 else 2),
+                        settle_frames=10 if lock == 1 else (5 if lock == 2 else 6),
+                    )
                 )
-            )
+            else:
+                self._buy_queue.extend(
+                    press_a_sequence(
+                        self.face if lock == 1 else None,
+                        face_frames=1 if lock == 1 else 0,
+                        pre_press_settle_frames=20 if lock == 1 else 8,
+                        hold_frames=8,
+                        settle_frames=40 if lock != 2 else 28,
+                    )
+                )
         self._buy_attempts += 1
         self._last_reason = f"buy attempt={self._buy_attempts} lock={lock}"
         return TaskResult(
@@ -790,9 +804,16 @@ class BuyShelfItemTask(Task):
             queued = drain_action_queue(self._buy_queue)
             if queued is not None:
                 return queued
-            self._buy_queue.extend(
-                press_a_sequence(None, face_frames=0, pre_press_settle_frames=6, hold_frames=6, settle_frames=18)
-            )
+            from harvest.planner.run_strategy import y3_trim_active
+
+            if y3_trim_active(world.ram):
+                self._buy_queue.extend(
+                    press_a_sequence(None, face_frames=0, pre_press_settle_frames=2, hold_frames=3, settle_frames=5)
+                )
+            else:
+                self._buy_queue.extend(
+                    press_a_sequence(None, face_frames=0, pre_press_settle_frames=6, hold_frames=6, settle_frames=18)
+                )
             self._last_reason = "dismiss shop menu"
             return TaskResult(
                 status=TaskStatus.RUNNING,
@@ -825,6 +846,15 @@ class BuyShelfItemTask(Task):
             and is_farm_tilemap(tilemap)
             and not (self._cur_tool and self._plan)
         ):
+            pos_ret = get_pos_from_ram(world.ram)
+            if (
+                int(read_ram_value(world.ram, "year", raw=True) or 0) >= 2
+                and pos_ret.x >= 200
+                and pos_ret.y < 200
+                and self._farm_settle < 180
+            ):
+                self._farm_settle += 1
+                return TaskResult(status=TaskStatus.RUNNING, action=ActionResult(make_action()), reason="farm return settle")
             return self._success(world.ram)
 
         if self._child_name == "farm_exit_walk":
@@ -861,46 +891,24 @@ class BuyShelfItemTask(Task):
             elif self._bought and self._town_wait > TOWN_SETTLE_FRAMES:
                 # The town fade-in alone runs ~190 frames after the shop door; a 180-frame
                 # cap failed the power-on D2 seed buy and stranded D2_FARM_CLEAR in town.
-                return TaskResult(
-                    status=TaskStatus.FAILURE,
-                    reason="town coords never settled after shop exit",
-                )
+                return TaskResult(status=TaskStatus.FAILURE, reason="town coords never settled after shop exit")
             action = make_action(down=True) if self._bought and self.shop.door_clear_y else make_action()
-            return TaskResult(
-                status=TaskStatus.RUNNING,
-                action=ActionResult(action),
-                reason=self._last_reason,
-            )
+            return TaskResult(status=TaskStatus.RUNNING, action=ActionResult(action), reason=self._last_reason)
 
         if self._child_name == "shop_settle":
             self._interior_wait += 1
             if shop_interior_coords_settled(world.ram) or self._interior_wait >= SHOP_INTERIOR_SETTLE:
                 self._arm_nav(world)
-            return TaskResult(
-                status=TaskStatus.RUNNING,
-                action=ActionResult(make_action()),
-                reason=self._last_reason,
-            )
+            return TaskResult(status=TaskStatus.RUNNING, action=ActionResult(make_action()), reason=self._last_reason)
 
         if self._phase == "enter" and tilemap != self.shop.tilemap:
             self._enter_pulses += 1
             if self._enter_pulses > ENTER_PULSE_LIMIT:
-                return TaskResult(
-                    status=TaskStatus.FAILURE,
-                    reason="shop_door enter failed; MultNav did not reach 0x1C",
-                )
+                return TaskResult(status=TaskStatus.FAILURE, reason="shop_door enter failed; MultNav did not reach 0x1C")
             # Face-up A then walk up. Door is the landmark open face.
             if self._enter_pulses % 20 < 8:
-                return TaskResult(
-                    status=TaskStatus.RUNNING,
-                    action=ActionResult(make_action(a=True)),
-                    reason="shop_door A",
-                )
-            return TaskResult(
-                status=TaskStatus.RUNNING,
-                action=ActionResult(make_action(up=True)),
-                reason="shop_door walk up",
-            )
+                return TaskResult(status=TaskStatus.RUNNING, action=ActionResult(make_action(a=True)), reason="shop_door A")
+            return TaskResult(status=TaskStatus.RUNNING, action=ActionResult(make_action(up=True)), reason="shop_door walk up")
         if self._phase == "enter" and tilemap == self.shop.tilemap:
             self._phase = "nav"
             self._enter_pulses = 0
@@ -932,11 +940,7 @@ class BuyShelfItemTask(Task):
             self._child = None
             self._child_name = "path_settle"
             run = self._path_settle > 24
-            return TaskResult(
-                status=TaskStatus.RUNNING,
-                action=ActionResult(make_action(left=True, b=run)),
-                reason="path coords settle",
-            )
+            return TaskResult(status=TaskStatus.RUNNING, action=ActionResult(make_action(left=True, b=run)), reason="path coords settle")
         if self._path_settle and not (
             is_path_tilemap(tilemap) and path_coords_leaked(pos.x, pos.y)
         ):

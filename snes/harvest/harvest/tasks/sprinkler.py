@@ -18,9 +18,17 @@ from harvest.tasks.nav import Pathfinder, get_pos_from_ram, get_tile_at, make_ac
 
 
 def dry_tiles(ram, bounds):
+    from harvest.planner import run_strategy
+
+    trim = run_strategy.y3_trim_active(ram)
     x0, y0, x1, y1 = bounds
-    return {(x, y) for y in range(y0, y1 + 1) for x in range(x0, x1 + 1)
-            if tile_needs_watering(get_tile_at(ram, x, y))}
+    out = set()
+    for y in range(y0, y1 + 1):
+        for x in range(x0, x1 + 1):
+            tid = get_tile_at(ram, x, y)
+            if tile_needs_watering(tid) and (not trim or run_strategy.crop_tile_uncapped(ram, tid)):
+                out.add((x, y))
+    return out
 
 
 def sprinkler_stand(ram, dry, start, excluded=(), *, min_crops=1):
@@ -113,7 +121,10 @@ class SprinklerWaterTask(Task):
             elif int(selected_tool(ram)) != int(Tool.SPRINKLER):
                 return self._idle("select sprinkler", x=self._wait % 6 == 1)
             else:
-                return self._idle("sprinkler verify", y=6 <= self._wait < 26)
+                from harvest.planner.run_strategy import y3_trim_active
+
+                y_press = (2 <= self._wait < 6) if y3_trim_active(ram) else (6 <= self._wait < 26)
+                return self._idle("sprinkler verify", y=y_press)
         dry = dry_tiles(ram, self.bounds) - self.skip_water_tiles
         if not dry:
             return TaskResult(TaskStatus.SUCCESS, reason=f"sprinkler watered={self._watered} dry_crops=0")

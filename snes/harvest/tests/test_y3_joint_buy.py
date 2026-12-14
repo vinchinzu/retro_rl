@@ -137,7 +137,9 @@ def test_a_follow_on_crop_that_will_not_close_leaves_with_the_first_instead_of_f
     w.ram[0x22] = 0x1C
     task.step(w)
     assert task.stock_field == "tomato_seeds"
-    task._buy_attempts = 28 * 4
+    from harvest.tasks.buy_seeds import BUY_ATTEMPT_LIMIT
+
+    task._buy_attempts = BUY_ATTEMPT_LIMIT * 4
     result = task._queue_buy(w, lock=1)
     assert result.status == TaskStatus.RUNNING and task._bought and not task._then
     assert "corn_seeds" in task._seed_receipts[0]

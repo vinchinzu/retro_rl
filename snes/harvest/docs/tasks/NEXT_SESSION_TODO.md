@@ -1,4 +1,85 @@
-# Next session TODO (updated 2026-12-08)
+# Next session TODO (updated 2026-12-11)
+
+## 20%+ frame-trim overhaul & C-shape layout (`HARVEST_RING_LAYOUT=cshape`)
+
+All code fixes below are in the working tree on top of the committed `3d50608d` baseline (`pdet_20261208` **999/999 Clean**, `11,594,950 f` / `53.68 h`; 20% target = `<= 9,275,960 f` / `42.94 h`) and verified offline + on live SNES ROM pins using `<= 4` cores.
+
+### 1. ROM cow-care & golden-tool verification (HM-Decomp)
+
+- Checked `CowFeedingandStatus` (`HM-Decomp/src/code_banks/bank_83.asm:6722-6950`) and `ToolUsedMilker` (`bank_84.asm:4132-4184`): only unfed nights (or outdoor bad weather / tool hits) reduce happiness or roll sickness; skipping talk/brush on happiness-capped cows (`255`) and skipping milking when cash-funded never reduces happiness or rolls sickness.
+- Checked `ToolUsedHammer` / `ToolUsedGoldHammer` / `ToolUsedGoldAxe` (`bank_82_toolused_subrutines.asm:300-360, 1533-1750`): hammer smashes small stones (`0x04`) and broken fences (`0x06`) in 1 swing in place (no pond hauling), Golden Hammer (`0x13`, owned automatically by Y2 Spring D2) smashes boulders in 1 swing, and intact fence (`0x05`) already counts as a development tile (`is_farm_development_tile`).
+
+### 2. Code fixes applied (working tree above `3d50608d`)
+
+- **Chunk 1 — Stop `CUT_FODDER` runaway & redundant late foraging**:
+  - `harvest/planner/livestock_econ.py` + `harvest/tasks/grass_planter.py` + `harvest/planner/day_phase_registry.py`: capped `hay_cut_target` at ROM max `999`, capped Y3 Summer `cut_floor` to remaining days' target, and fixed `GrassPlantTask` so `hay_goal=0` (and `hay >= 999`) stops immediately instead of looping 14 stamina bars on Y3 Summer D29 (~370k f waste).
+  - `harvest/planner/day_phase_berry.py` + `harvest/planner/day_plan_phases.py`: skipped funded Year-3 `MOUNTAIN_BERRY` (`money >= 50,000G`) and Year-2+ Fall `MUSHROOM_GATHER` (`money >= 30,000G` or `cows >= 6`) in score runs (`HARVEST_LATE_FORAGE=1` overrides).
+- **Chunk 2 — Barn / cow care & shed tool efficiency**:
+  - `harvest/tasks/cow_task.py`: `default_skip_capped()` defaults ON for score runs (`HARVEST_BARN_SKIP_CAPPED=0` overrides), skipping talk+brush on cows at `255` happiness (automatically re-engages if a birth day drops happiness below 255).
+  - `harvest/planner/livestock_econ.py` + `harvest/planner/day_phase_catalog.py` + `harvest/planner/day_phase_registry.py`: added closed-loop `remaining_campaign_gold_needed(ram)` (+35kG cushion above the 99,840G money cap, accounting for remaining cover bags, livestock, tools, house upgrades, dumplings, and 75% of remaining Y3 crop quota) and `milking_needed(ram)`. `cow_day_phases(ram)` skips milking once funded and skips `ENSURE_ANIMAL_TOOLS` entirely on feed-only mornings (or fetches only brush/milker when only one is needed).
+  - `harvest/planner/tasks/inventory_shed.py` + `harvest/maps/map_routes.py` + `harvest/planner/day_phase_cow.py` + `harvest/planner/tasks/shed_slots.py`: single-visit `EnsureAnimalToolsTask`, direct `shed_to_barn` and `west_gate_to_shed` routes (avoiding the `(8,24)` dog alley), `screen_faded_in` + off-stand nav guard in `ShedShelfToolTask`, and trimmed barn/shed settles.
+- **Chunk 3 — Fast shop buying & closed-loop field work**:
+  - `harvest/tasks/buy_seeds.py`: tightened shelf-buy dialogue A pulses (`pre=4/2, hold=4/3/2, settle=10/5/6`, `BUY_ATTEMPT_LIMIT=64`), hitting the ROM's 4-frame/char text floor (~380 f/bag vs ~578 f/bag, **-30% to -34%**).
+  - `harvest/tasks/grass_planter.py`: closed-loop tool swings (`use_tool(4,4)` + wait on `player_action == 0`, skip redundant facing), fixed empty-path idle bug in `_handle_navigate` (immediate replan + barn/coop roof bypass around `x=31`/`x=12` instead of 1,200f timeouts), `stamina_low` exit in `Phase.PLANT`, and pasture-first / nearest-first `CUT_FODDER`.
+  - `harvest/tasks/sprinkler.py`: trimmed pre-spray wait (`6->2f`) and Y hold (`20->4f`).
+- **Chunk 4 — Defer full Day-2 farm clear & Golden Tool upgrades**:
+  - `harvest/core/tile_catalog.py` + `harvest/planner/tasks/shed_slots.py` + `harvest/planner/tasks/inventory_shed.py` + `harvest/tasks/farm_ops.py` + `harvest/tasks/farm_clearer.py`: added `Tool.GOLD_SICKLE..GOLD_AXE` (`0x11..0x14`), `resolve_owned_tool(ram, tool_id)`, and `tool_matches(...)` so every shed fetch and clearer automatically uses Golden Hammer/Axe/Hoe/Sickle whenever owned.
+  - `harvest/planner/d2_work.py`: `HARVEST_D2_DEFER_CLEAR` (default ON for `cshape`) clears only the compact Year-1 working footprint (`nw=(2,25,31,31)`, `ne=(32,17,44,31)`, `sw=(2,32,24,46)`, `se=None`), hammers small stones in place instead of pond-hauling, soaks before `PLANT_PASTURE` when stamina `< 40`, and accepts `planted_grass >= 6` when the 1 free grass bag is spent.
+  - `harvest/planner/field_cover.py` + `harvest/planner/day_phase_stamina.py` + `harvest/planner/day_plan_orchestrator.py`: added `cover_debris_phases(ram)` (`COVER_CLEAR_ROCKS` + `COVER_CLEAR_STUMPS`) to clear deferred outer rocks/stones/stumps in Year 2+ using Power Berries (180–200 stamina) and Golden Hammer (1-hit stones & boulders).
+- **Chunk 5 — C-shape layout, capped-crop watering skip, & movement/reliability**:
+  - `harvest/maps/farm_pond.py` + `harvest/tasks/crop_establish.py` + `harvest/tasks/crop_skills.py`: `HARVEST_RING_LAYOUT=cshape` (notch-8 in Y1 → C-shape 7-crop 1-spray Golden Sprinkler in Y2+, compact east pasture).
+  - `harvest/core/tile_catalog.py` + `harvest/planner/run_strategy.py` + `harvest/planner/day_plan_status.py` + `harvest/tasks/sprinkler.py`: `crop_tile_uncapped` skips watering crop species already at the 496-shipped cap.
+  - `harvest/planner/tasks/home_sleep.py`: enabled B-running (`run=True`) on House L1 (`0x16`) bed legs.
+  - `harvest/maps/map_routes.py` + `harvest/tasks/hot_spring.py` + `harvest/planner/tasks/{multi_nav,nav_corridor}.py`: fastest farm ↔ spa ↔ farm round trip (**-1,330 f / -31.7% per trip**, `4,201 f → 2,871 f` on `Y1_D2_AfterShop_StumpsPartial`, **~200k+ f** across ~150 campaign trips):
+    - Inbound mountain: cleared the 2×2 boulder at `(24..25, 22..23)` via row 21 (`y=344`, eliminating a **~490 f/trip** stall) and straightened into bush/boulder-free `force_run` corridors (`1,786 f → 1,078 f`, within ~5% of the 2 px/f ROM floor + 173 f fade-in; preserves `farm_to_spa[:-4]` for `snow_flower_recipe`).
+    - Return mountain: 2 one-way `0xA7` cliff jumps (`(25, 27-28)` onto row 29 skipping the west ramp, and `(29, 41-42)` onto row 43 with carpenter-detour-safe `y=720` target), cutting mountain return from `918 f → 523–535 f` (**~390 f/trip** saved, 10/10 Fall D1 NPC-jitter offsets + Spring/Summer/Winter verified).
+    - Path `0x0C` & `MultiMapNavTask`: deduplicated `_PATH_PLAZA_FROM_FARM` in `farm_to_spa_waypoints`, added `run_direction` on `0x0C` climbs/descents, and added opt-in `continuous_waypoints=True` (zero 1-frame neutral stops at corners) + `initial_settle_frames=0` when already on loaded farm/mountain.
+    - Closed-loop bath soak (`BathCrossing` / `HotSpringStaminaTask`): `BATH_STILL_FRAMES_LIP=1` at the `0xF7` lip (`x>=616` / `x<=647`), `BATH_SETTLE_FRAMES=0`, dropped redundant 8+8f entry idles and 40f post-soak tail (`524 f → 378 f` on 8 jumps, ~220f saved on Y2/Y3 17-jump soaks; 8/8 offsets 0 swings, 0 misses).
+  - `harvest/planner/day_phase_berry.py`: raised D2 seed-shop cutoff from 13:00 to 14:00 (>2h before close).
+  - Plus the prior reliability fixes (`pending_house_gold`, animal shop `0x24` exits, Y1 late-Summer pasture sizing, carpenter pay 360f bail, house-exit sidestep / camp escape in all years).
+
+### 3. Live ROM & offline verification (bounded `<= 4` cores)
+
+- **Audit & cleanup pass (2026-12-11 evening)**:
+  - Fixed P0/P1 audit findings across the 5 chunks:
+    - `harvest/planner/day_plan_orchestrator.py:619`: pass `str(reason or "")` to `_try_stamina_spa_refresh` on `stamina_low_fail` so multi-soak `COVER_CLEAR_ROCKS`/`COVER_CLEAR_STUMPS` track `cleared=N` progress past 4 soaks.
+    - `harvest/planner/day_plan_phases.py:680-685`: hoisted `from harvest.planner.run_strategy import active` above the `not is_storm() and include_pasture` branch (fixes `UnboundLocalError` on Y2+ Fall storm / `include_pasture=False`).
+    - `harvest/planner/field_cover.py:489-540`: added `small_rocks` (`0x06`) and `weeds` to `cover_debris_phases` quotas so broken fences and weed-walled outer boulders/stumps clear cleanly.
+    - `harvest/core/tile_catalog.py:47,489`: fixed `growing_tile_crop` to include newly-sown tomato `0x1E..0x1F` and fixed `GOLDEN_TOOL_UPGRADES` annotation (`dict`/`tuple`).
+    - `harvest/planner/d2_work.py:43-48,724-734`: tuned `D2_DEFERRED_CHUNK_BOUNDS` to `nw=(3,24,31,31)`, `ne=(32,17,44,31)`, `sw=(2,32,31,48)`, `se=None` (clears `y=24`/`x=31` walkway clutter, skips `(2,17..24)` west-yard perimeter fences, covers all 6 `Y2_BLOCK_PLAN_ROWS`, and opens the `x=27..31` pond corridor whose 5 weeds previously blocked `CLEAR_FENCES` and caused a coop-door clip); gated the `PLANT_PASTURE` spa check on `grass_seeds > 0`.
+    - `harvest/planner/day_phase_stamina.py:173-178` + `harvest/planner/multi_day_planner.py:417-423`: skipped legacy `evening_clear_phases` (`CLEAR_BUSHES`/`CLEAR_FIELD`/`TILL_FIELD`) when `d2_defer_clear_enabled()` is active (preventing ~40.8k f/night of wasted outer-farm clearing every evening in Year 1 while preserving Year 2+ `_cover_phases`).
+    - `harvest/maps/farm_pond.py` + `harvest/tasks/crop_establish.py` + `harvest/tasks/crop_skills.py`: consistently propagated `_has_sprinkler(ram, year)` into `plot_crop_tiles` / `pocket_plant_targets` / `ring_establish_affordable` / `pocket_water_ring_skills`.
+    - `harvest/planner/day_phase_catalog.py:189-203,587-595`: expanded `CUT_FODDER` to `(2,3,62,60)` whenever `PASTURE_BOUNDS` mature tile count `< hay_cut_target - stored_grass` (instead of `any(...)`); removed dead branch in `cow_day_phases` and trimmed file under 1,000 LOC (`947` LOC); trimmed `harvest/tasks/buy_seeds.py` to `984` LOC; removed dead copy-pasted `pay` block in `harvest/planner/tasks/home.py`.
+    - `harvest/tasks/grass_planter.py:927`: guarded `Phase.PLANT` `stamina_low` check with `_verify_wait >= 20` so sows starting at stamina=2 finish their ROM animation.
+  - Reclaimed ~5.6 GB / ~5,800 stale files (`recordings/y23_sweep/ab_*.{json,log}`, `PR_ab_*` pins except `PR_ab_A_r47_s1_Y3_Summer_D3.*`, `AB*_Y3Su1*`, broken `FixRainyDayEnd.state`, stale `tests/__pycache__`).
+- **Offline tests**: targeted overhaul/planner/d2/field_cover/composer suites 100% green under both default (213+ passed) and `HARVEST_RING_LAYOUT=cshape` (123+ passed); `day_plan_orchestrator.py` = 989 LOC, `day_phase_catalog.py` = 947 LOC, `buy_seeds.py` = 984 LOC (all `<= 1,000`).
+- **Live ROM `test_perfect_ending.py -m rom`**: **185 passed, 0 failed** (all 999-score terms verified against ROM calculator).
+- **Live ROM Day-2 full pass (`PR_y1opt_Y1_Spring_D2 --days 1`, `cshape` + deferred clear)**: **PASSED Clean** (`success=True`, 0 bad days, 0 rescues, 8/8 potatoes planted & watered, 9/9 grass planted, 60 wood, Eve bar night `112/108`, all 3 `CLEAR_BUSHES`/`CLEAR_FENCES`/`CLEAR_ROCKS`/`CLEAR_STUMPS` chunks succeeded; Day-2 farm work ~84k f before the now-fixed `EVENING_CLEAR` skip).
+- **Live ROM `PR_e2epdet_20261208_Y3_Summer_D29`** (1 day): **401,527 f → 24,045 f (-94.0%, -377,482 f)**, `bad_day=False`, `rescues=0`, 12/12 cows fed (`0:255..11:255`), barn 22,649 f → 8,524 f (-62.4%), 0 `CUT_FODDER` runaway, 0 `MOUNTAIN_BERRY`.
+- **Live ROM `PR_e2epdet_20261208_Y3_Summer_D11`** (1 day, 105 grass bags + `COVER_FIELD`): **153,284 f → 105,180 f (-31.4%, -48,104 f)**, `bad_day=False`, `rescues=0`, planted **more** grass (`2,803` vs `2,797`):
+  - `COW_CHORES` (12 cows, 0 resets): ~22,000 f → **6,300 f (-71%)**
+  - `BUY_GRASS_SEEDS` (105 bags): 60,718 f → **42,574 f (-30.0%)**
+  - `COVER_FIELD` (pass 1 + pass 2): 51,699 f → **36,902 f (-28.6%)**
+- **Live ROM `PR_e2epdet_20261208_Y3_Summer_D1..D4`** (4 consecutive days): **359,676 f → ~209,000 f (-41.9%, -150,676 f)**, `skipped=['(none)']`, `bad_days=0` on all 4 days.
+- **Live ROM `PR_e2epdet_20261208_Y2_Summer_D6`** & **`test_crop_notch_rom.py -k seven_`**: all PASSED Clean.
+
+### 4. Next steps (full-season & full-campaign certification on `<= 4` cores)
+
+1. Run a **Year-1 power-on bench** with `cshape` + deferred D2 clear on bounded cores (`taskset -c 0-3`) to verify Year-1 economy, berries, cows, and Day 2 → Year 2 Spring D1 frame delta (baseline Y1 = `3,147,474 f`):
+   ```bash
+   cd snes/harvest && taskset -c 0-3 env HEADLESS=1 QT_QPA_PLATFORM=offscreen \
+     HARVEST_RING_LAYOUT=cshape HARVEST_STRATEGY=score_herd \
+     .venv/bin/python -m harvest.scripts.run_to_day2 --power-on --until-year 2 \
+     --out recordings/y1_bench/cshape_opt_v1.json
+   ```
+2. Run a **lean full power-on e2e run** (`VIDEO=0`, `taskset -c 0-3`) to confirm **999 / 999 Clean** and total frames **<= 9.27M f (<= 42.9 h; projected ~8.0–8.4M f / ~37–39 h)**, plus test Year-2 `COVER_CLEAR_ROCKS` / `COVER_CLEAR_STUMPS` after deferred D2 clear:
+   ```bash
+   cd snes/harvest && taskset -c 0-3 env VIDEO=0 HARVEST_RING_LAYOUT=cshape \
+     HARVEST_STRATEGY=score_herd HARVEST_PHASE_JITTER=0 scripts/e2e_run.sh opt_cshape_v1
+   ```
+3. Optional further trims if pushing toward <30 h: acquire **Golden Axe (`0x14`)** via Goddess Pond (`0xF4`) in Year 1 for 1-hit `HOUSE_WOOD` + outer stumps (~120k f), and investigate **Golden Hoe (`0x12`)** / **Golden Sickle (`0x11`)** AoE swings in `GrassPlantTask`.
+
+---
 
 ## Verified 999 / 999 Clean power-on video recording (`pdet_20261208`)
 

@@ -35,7 +35,46 @@ class Tool(IntEnum):
     MILKER = 0x0E
     BRUSH = 0x0F
     WATERING_CAN = 0x10
+    GOLD_SICKLE = 0x11
+    GOLD_HOE = 0x12
+    GOLD_HAMMER = 0x13
+    GOLD_AXE = 0x14
     SPRINKLER = 0x15
+
+
+# Shed row 3 ($7F1F02) bits for golden tool upgrades that replace the plain tool's shelf slot.
+SHED_ROW_3_ADDR = 0x11F02
+GOLDEN_TOOL_UPGRADES: dict[int, tuple[int, int]] = {
+    int(Tool.SICKLE): (int(Tool.GOLD_SICKLE), 0x01),
+    int(Tool.HOE): (int(Tool.GOLD_HOE), 0x02),
+    int(Tool.HAMMER): (int(Tool.GOLD_HAMMER), 0x04),
+    int(Tool.AXE): (int(Tool.GOLD_AXE), 0x08),
+    int(Tool.WATERING_CAN): (int(Tool.SPRINKLER), 0x10),
+}
+
+
+def tool_matches(held_id: int, wanted_id: int) -> bool:
+    """True if ``held_id`` satisfies ``wanted_id`` directly or via its golden upgrade."""
+    h, w = int(held_id), int(wanted_id)
+    if h == w:
+        return True
+    upgrade = GOLDEN_TOOL_UPGRADES.get(w)
+    return upgrade is not None and h == upgrade[0]
+
+
+def resolve_owned_tool(ram, tool_id: int) -> int:
+    """Resolve a plain tool id to its golden upgrade when owned on shed row 3 or in carry."""
+    from harvest.core.carry import carry_pair_items
+    from harvest.core.ram_catalog import read_ram_u8
+
+    tid = int(tool_id)
+    upgrade = GOLDEN_TOOL_UPGRADES.get(tid)
+    if upgrade is None:
+        return tid
+    gold_id, bit = upgrade
+    if gold_id in carry_pair_items(ram) or bool(read_ram_u8(ram, SHED_ROW_3_ADDR) & bit):
+        return gold_id
+    return tid
 
 
 ADDR_X = field_spec("player_x").address
@@ -442,6 +481,20 @@ def is_mature_crop_tile(tile_id: int) -> bool:
 def mature_tile_crop(tile_id: int) -> str | None:
     """The crop a ripe tile id holds (``"corn"``, ``"tomato"``, ...), None for any other tile."""
     return MATURE_TILE_CROP.get(int(tile_id))
+
+
+def growing_tile_crop(tile_id: int) -> str | None:
+    """The crop a growing (or ripe) tile id belongs to, or None if not a known crop tile."""
+    tid = int(tile_id)
+    if 0x1E <= tid <= 0x39:
+        return "tomato"
+    if 0x3A <= tid <= 0x53:
+        return "corn"
+    if 0x54 <= tid <= 0x61:
+        return "potato"
+    if 0x62 <= tid <= 0x6F:
+        return "turnip"
+    return None
 
 
 def tile_is_watered(tile_id: int) -> bool:

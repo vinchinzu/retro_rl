@@ -88,7 +88,7 @@ class PhaseSchedule:
     def has_end_day_phases(self) -> bool:
         return any( phase.phase in {"RETURN_HOME", "GO_TO_SLEEP"} for phase in self.active )
 
-TOOL_STAMINA_PHASES = frozenset({"CLEAR_FIELD", "TILL_FIELD", "PLANT_PASTURE", "COVER_FIELD", "COVER_TILL", "CROP_WATER", "CUT_FODDER"})
+TOOL_STAMINA_PHASES = frozenset({"CLEAR_FIELD", "TILL_FIELD", "PLANT_PASTURE", "COVER_FIELD", "COVER_TILL", "CROP_WATER", "CUT_FODDER", "COVER_CLEAR_ROCKS", "COVER_CLEAR_STUMPS"})
 SKIP_AFTER_RECOVERY_PHASES = frozenset({"CROP_ESTABLISH", "ENSURE_ANIMAL_TOOLS"})  # a ring that will not plant must not cost the day's watering; a missed brush or milker must not cost the herd its feed (y1a Winter D13: a cow died a week later)
 
 @dataclass
@@ -433,15 +433,25 @@ class DayPlanTask(Task):
         if phase_name in OPTIONAL_COW_PURCHASE_PHASES:
             return OPTIONAL_COW_PURCHASE_PHASES
         return OPTIONAL_MONEY_PHASES
-    def _skip_optional_money_route(self, reason: str, *, group: frozenset[str] | None = None) -> None:
+    def _skip_optional_money_route(self, reason: str, *, group: frozenset[str] | None = None, world: WorldState | None = None) -> None:
         route_group = group
         if route_group is None and self._phase_index < len(self._schedule.active):
             route_group = self._optional_route_group( self._schedule.active[self._phase_index].phase )
         if route_group is None:
             route_group = OPTIONAL_MONEY_PHASES
+        ram = world.ram if world is not None else None
+        tilemap = int(ram[ADDR_TILEMAP]) if ram is not None and ADDR_TILEMAP < len(ram) else 0
+        from harvest.core.ram_catalog import read_ram_value
+        from harvest.planner.run_strategy import y3_trim_active
+        trim = y3_trim_active(ram) if ram is not None else False
+        has_cows = int(read_ram_value(ram, "num_cows")) > 0 if (trim and ram is not None) else False
         skipped: List[str] = []
         while self._phase_index < len(self._schedule.active):
             current_phase = self._schedule.active[self._phase_index].phase
+            if trim and tilemap in {0x24, 0x04} and current_phase in {"EXIT_ANIMAL_SHOP", "RETURN_FARM_AFTER_COW_PURCHASE"}:
+                break
+            if trim and has_cows and current_phase in {"ENSURE_ANIMAL_TOOLS", "ENSURE_BRUSH", "NAV_TO_BARN", "ENTER_BARN", "COW_CHORES", "EXIT_BARN"}:
+                break
             if current_phase in route_group:
                 skipped_spec = self._schedule.active[self._phase_index]
                 skipped.append(skipped_spec.phase)
@@ -477,7 +487,7 @@ class DayPlanTask(Task):
         self._current_task = None
         self._skip_map_lock = False
         if spec.kind == PhaseKind.HARVEST:
-            self._skip_optional_money_route(reason)
+            self._skip_optional_money_route(reason, world=world)
     def _failure_policy(self, spec: PhaseSpec) -> str:
         policy = getattr(spec, "failure_policy", "required") or "required"
         if policy != "required":
@@ -509,7 +519,9 @@ class DayPlanTask(Task):
         if spec.phase in self._map_lock_exits:
             return False
         tilemap = int(world.ram[ADDR_TILEMAP]) if ADDR_TILEMAP < len(world.ram) else 0
-        if not (is_house_tilemap(tilemap) or tilemap in {0x04, 0x05, 0x0C, 0x0F, 0x1C, 0x22, 0x23, 0x26, 0x27, 0x28}):
+        from harvest.planner.run_strategy import y3_trim_active
+        extra_maps = {0x24} if y3_trim_active(world.ram) else set()
+        if not (is_house_tilemap(tilemap) or tilemap in ({0x04, 0x05, 0x0C, 0x0F, 0x1C, 0x22, 0x23, 0x26, 0x27, 0x28} | extra_maps)):
             return False
         self._map_lock_exits.add(spec.phase)
         print( f"[DAY_PLAN] Phase {spec.phase} map lock ({reason}); " f"exiting to farm and retrying once" )
@@ -608,13 +620,13 @@ class DayPlanTask(Task):
         if spec.phase == "COW_CHORES" and self._barn_resets >= MAX_BARN_RESETS:
             return self._skip_failed_phase(spec, reason, world)  # never lose the fields to one unlucky cow
         if "stamina_low" in str(reason or "") and spec.phase in TOOL_STAMINA_PHASES:
-            if self._try_stamina_spa_refresh(spec, world, "stamina_low_fail"):
+            if self._try_stamina_spa_refresh(spec, world, "stamina_low_fail", str(reason or "")):
                 return None
         if splice_water_retry(self._schedule, self._phase_index, spec, reason, world.ram, self._map_lock_exits): self._current_task = None; self._record_phase_result(spec, "retry", reason, world); return None
         policy = self._failure_policy(spec)
         if policy in {"optional", "opportunistic"}:
             if spec.phase in OPTIONAL_MONEY_PHASES:
-                self._skip_optional_money_route( reason, group=self._optional_route_group(spec.phase) )
+                self._skip_optional_money_route( reason, group=self._optional_route_group(spec.phase), world=world )
             else:
                 self._skip_failed_phase(spec, reason, world)
             return None

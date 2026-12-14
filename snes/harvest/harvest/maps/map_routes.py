@@ -172,13 +172,21 @@ def farm_to_spa_waypoints(
     px: int,
     py: int,
     tilemap: Optional[int] = None,
+    *,
+    fast: bool = False,
 ) -> List[Waypoint]:
     """Farm/path/mountain hops to the outdoor spa lip, start-aware on farm."""
-    return (
-        farm_to_west_gate_waypoints(px, py, tilemap)
-        + list(_PATH_TO_MOUNTAIN)
-        + list(_MOUNTAIN_ENTRY_TO_OUTDOOR_SPA)
-    )
+    if not fast:
+        return (
+            farm_to_west_gate_waypoints(px, py, tilemap)
+            + list(_PATH_TO_MOUNTAIN)
+            + list(_MOUNTAIN_ENTRY_TO_OUTDOOR_SPA)
+        )
+    farm_leg = farm_to_west_gate_waypoints(px, py, tilemap)
+    path_leg = list(_PATH_TO_MOUNTAIN_FAST)
+    if farm_leg and path_leg and farm_leg[-1] == path_leg[0]:
+        path_leg = path_leg[1:]
+    return farm_leg + path_leg + list(_MOUNTAIN_ENTRY_TO_OUTDOOR_SPA_FAST)
 
 
 def densify_waypoints(
@@ -236,9 +244,7 @@ def densify_waypoints(
     return result
 
 
-# West-mid y=360 → spa lip. Join after grape inbound's (312, 360); do not
-# walk south onto the grape stand. Avoid D0 hut at tile(36,13): y=201 is
-# tile 12 (y=192–207); radius 6 stays off hut row 13 (y=208).
+# West-mid y=360 → spa lip (exact 3d50608d Years 1-2 route).
 _WEST_MID_TO_OUTDOOR_SPA: List[Waypoint] = [
     Waypoint(tilemap=0x10, target_px=(348, 361), radius=12, run_direction="right"),
     Waypoint(tilemap=0x10, target_px=(430, 345), radius=12),
@@ -247,6 +253,17 @@ _WEST_MID_TO_OUTDOOR_SPA: List[Waypoint] = [
     Waypoint(tilemap=0x10, target_px=(560, 214), radius=8),
     Waypoint(tilemap=0x10, target_px=(560, 201), radius=6),
     Waypoint(tilemap=0x10, target_px=(619, 201), radius=16, run_direction="right"),
+]
+
+# Fast west-mid → spa lip (Year 3+ / cshape): clears the 2x2 boulder at (24..25, 22..23) via row 21.
+_WEST_MID_TO_OUTDOOR_SPA_FAST: List[Waypoint] = [
+    Waypoint(tilemap=0x10, target_px=(312, 344), radius=8, run_direction="up", force_run=True),
+    Waypoint(tilemap=0x10, target_px=(424, 344), radius=8, run_direction="right", force_run=True),
+    Waypoint(tilemap=0x10, target_px=(424, 248), radius=8, run_direction="up", force_run=True),
+    Waypoint(tilemap=0x10, target_px=(528, 248), radius=10, run_direction="right", force_run=True),
+    Waypoint(tilemap=0x10, target_px=(568, 248), radius=8, run_direction="right", force_run=True),
+    Waypoint(tilemap=0x10, target_px=(568, 201), radius=6, run_direction="up", force_run=True),
+    Waypoint(tilemap=0x10, target_px=(619, 201), radius=12, run_direction="right", force_run=True),
 ]
 
 # Fish/camp stand only. Farm→spa uses grape dirt — never the east Gotz/fish
@@ -295,6 +312,15 @@ _PATH_TOWN_EXIT = Waypoint(
 )
 _PATH_MOUNTAIN_EXIT = Waypoint(
     tilemap=0x0C, target_px=(132, 30), radius=10, is_exit=True, exit_direction="up"
+)
+_PATH_MOUNTAIN_EXIT_FAST = Waypoint(
+    tilemap=0x0C,
+    target_px=(132, 30),
+    radius=10,
+    is_exit=True,
+    exit_direction="up",
+    run_direction="up",
+    force_run=True,
 )
 # Live return crosses the right boundary around y≈102 before y=128.
 _PATH_FARM_EXIT = Waypoint(
@@ -382,6 +408,7 @@ _PATH_TO_TOWN: List[Waypoint] = [_PATH_TOWN_EXIT]
 # Already on 0x0C: plaza center first, then the north exit. Do not
 # BFS-diagonal from the east landing / leaked farm y toward (132,30).
 _PATH_TO_MOUNTAIN: List[Waypoint] = [_PATH_PLAZA_FROM_FARM, _PATH_MOUNTAIN_EXIT]
+_PATH_TO_MOUNTAIN_FAST: List[Waypoint] = [_PATH_PLAZA_FROM_FARM, _PATH_MOUNTAIN_EXIT_FAST]
 # Seed-shop town gate: stand on the open face, not (0,8)/(1,8) doorframe hugs.
 _PATH_TO_TOWN_SHOP: List[Waypoint] = [
     _PATH_PLAZA_FROM_FARM,
@@ -536,10 +563,7 @@ _MOUNTAIN_ENTRY_TO_POISON_MUSHROOM: List[Waypoint] = list(_MOUNTAIN_ENTRY_TO_FIR
     Waypoint(0x10, _POISON_MUSHROOM_STAND_PX, radius=3, run_direction="right", force_run=True)
 ]
 
-# Farm/path land → carpenter-gap dirt → west climb → east mid → lip.
-# Same hops as first grape until (312, 360), plus a 40px north pull
-# after land so BFS to (424,712) does not walk off the south exit.
-# Never the east fish pond. Grape inbound stays without the pull.
+# Farm/path land → carpenter-gap dirt → west climb → east mid → lip (exact 3d50608d Years 1-2 route).
 _MOUNTAIN_ENTRY_TO_OUTDOOR_SPA: List[Waypoint] = (
     [
         _MOUNTAIN_ENTRY_TO_FIRST_BERRY[0],
@@ -549,9 +573,25 @@ _MOUNTAIN_ENTRY_TO_OUTDOOR_SPA: List[Waypoint] = (
     + list(_WEST_MID_TO_OUTDOOR_SPA)
 )
 
-# Spa lip → reverse ridge to west-mid → reverse grape dirt → mid terrace
-# ~(328, 568) → south exit. Do not jump the x=20 grape cliff (spawn still
-# sits there) and do not reverse through camp/fish (620, 488 pins 38,28).
+# Fast Year-3+/cshape mountain climb to outdoor spa lip.
+_MOUNTAIN_ENTRY_TO_OUTDOOR_SPA_FAST: List[Waypoint] = [
+    _MOUNTAIN_ENTRY_TO_FIRST_BERRY[0],
+    _MOUNTAIN_LANDING_NORTH_PULL,
+    Waypoint(tilemap=0x10, target_px=(520, 696), radius=10, run_direction="right", force_run=True),
+    Waypoint(tilemap=0x10, target_px=(520, 568), radius=10, run_direction="up", force_run=True),
+    Waypoint(tilemap=0x10, target_px=(488, 568), radius=8, run_direction="left", force_run=True),
+    Waypoint(tilemap=0x10, target_px=(488, 472), radius=8, run_direction="up", force_run=True),
+    Waypoint(tilemap=0x10, target_px=(136, 472), radius=8, run_direction="left", force_run=True),
+    Waypoint(tilemap=0x10, target_px=(136, 440), radius=8, run_direction="up", force_run=True),
+    Waypoint(tilemap=0x10, target_px=(72, 440), radius=4, run_direction="left", force_run=True),
+    Waypoint(tilemap=0x10, target_px=(72, 368), radius=6, run_direction="up", force_run=True),
+    Waypoint(tilemap=0x10, target_px=(72, 360), radius=6, run_direction="up", force_run=True),
+    Waypoint(tilemap=0x10, target_px=(120, 360), radius=8, run_direction="right", force_run=True),
+    Waypoint(tilemap=0x10, target_px=(120, 344), radius=6, run_direction="up", force_run=True),
+    *list(_WEST_MID_TO_OUTDOOR_SPA_FAST[1:]),
+]
+
+# Exact 3d50608d Years 1-2 downhill return.
 _OUTDOOR_SPA_TO_MOUNTAIN_EXIT: List[Waypoint] = [
     Waypoint(tilemap=0x10, target_px=(569, 201), radius=14, run_direction="left"),
     Waypoint(tilemap=0x10, target_px=(569, 214), radius=12),
@@ -572,6 +612,22 @@ _OUTDOOR_SPA_TO_MOUNTAIN_EXIT: List[Waypoint] = [
     Waypoint(tilemap=0x10, target_px=(328, 488), radius=8, run_direction="right", force_run=True),
     Waypoint(tilemap=0x10, target_px=(328, 568), radius=16),
 ] + list(_FIRST_BERRY_TO_MOUNTAIN_EXIT[2:])
+
+# Fast Year-3+/cshape 2-cliff-jump downhill return (~525f vs ~920f).
+_OUTDOOR_SPA_TO_MOUNTAIN_EXIT_FAST: List[Waypoint] = [
+    Waypoint(tilemap=0x10, target_px=(568, 201), radius=8, run_direction="left", force_run=True),
+    Waypoint(tilemap=0x10, target_px=(568, 248), radius=8, run_direction="down", force_run=True),
+    Waypoint(tilemap=0x10, target_px=(424, 248), radius=8, run_direction="left", force_run=True),
+    Waypoint(tilemap=0x10, target_px=(424, 408), radius=8, run_direction="down", force_run=True),
+    Waypoint(tilemap=0x10, target_px=(408, 408), radius=6, run_direction="left", force_run=True),
+    Waypoint(tilemap=0x10, target_px=(408, 472), radius=10, run_direction="down", force_run=True),
+    Waypoint(tilemap=0x10, target_px=(488, 472), radius=8, run_direction="right", force_run=True),
+    Waypoint(tilemap=0x10, target_px=(488, 584), radius=8, run_direction="down", force_run=True),
+    Waypoint(tilemap=0x10, target_px=(472, 584), radius=6, run_direction="left", force_run=True),
+    Waypoint(tilemap=0x10, target_px=(472, 720), radius=18, run_direction="down", force_run=True),
+    Waypoint(tilemap=0x10, target_px=(328, 712), radius=14, run_direction="left", force_run=True),
+    Waypoint(tilemap=0x10, target_px=(328, 744), radius=16, is_exit=True, exit_direction="down"),
+]
 
 # Bin is F2 pocket x=8–9/y=29–30. From the west-gate entry the north stand
 # (8,28) facing down is reachable without clearing cargo.
@@ -657,9 +713,21 @@ _PATH_MOUNTAIN_GATE_TO_FARM: List[Waypoint] = [
     Waypoint(tilemap=0x0C, target_px=(152, 128), radius=10),
     _PATH_FARM_EXIT,
 ]
+_PATH_MOUNTAIN_GATE_TO_FARM_FAST: List[Waypoint] = [
+    Waypoint(tilemap=0x0C, target_px=(137, 40), radius=10, run_direction="down", force_run=True),
+    Waypoint(tilemap=0x0C, target_px=(137, 88), radius=10, run_direction="down", force_run=True),
+    Waypoint(tilemap=0x0C, target_px=(152, 108), radius=8),
+    Waypoint(tilemap=0x0C, target_px=(152, 128), radius=10, run_direction="down", force_run=True),
+    _PATH_FARM_EXIT,
+]
 _SPA_TO_FARM: List[Waypoint] = (
     list(_OUTDOOR_SPA_TO_MOUNTAIN_EXIT)
     + list(_PATH_MOUNTAIN_GATE_TO_FARM)
+    + [Waypoint(tilemap=0x00, target_px=(40, 424), radius=24)]
+)
+_SPA_TO_FARM_FAST: List[Waypoint] = (
+    list(_OUTDOOR_SPA_TO_MOUNTAIN_EXIT_FAST)
+    + list(_PATH_MOUNTAIN_GATE_TO_FARM_FAST)
     + [Waypoint(tilemap=0x00, target_px=(40, 424), radius=24)]
 )
 
@@ -953,6 +1021,17 @@ ROUTES: Dict[str, List[Waypoint]] = {
         Waypoint(tilemap=0x00, target_px=(354, 489), radius=12),
         Waypoint(tilemap=0x00, target_px=(424, 489), radius=12),
     ],
+    "west_gate_to_shed": [
+        # Returning from west gate (spa/town) at (40,424): stay on the wide y=24/26
+        # yard lanes instead of climbing into the 1-tile house walkway (137,375)
+        # where the farm dog wedges shed walks.
+        Waypoint(tilemap=0x00, target_px=(136, 424), radius=12),
+        Waypoint(tilemap=0x00, target_px=(136, 392), radius=12),
+        Waypoint(tilemap=0x00, target_px=(244, 392), radius=12),
+        Waypoint(tilemap=0x00, target_px=(354, 392), radius=12),
+        Waypoint(tilemap=0x00, target_px=(354, 489), radius=12),
+        Waypoint(tilemap=0x00, target_px=(424, 489), radius=12),
+    ],
     "pocket_to_shed": [
         # West plant pocket. farm_to_shed's (137,375) is west through the
         # shipping-ditch no-go and sealed live can-fetch.
@@ -993,10 +1072,18 @@ ROUTES: Dict[str, List[Waypoint]] = {
         Waypoint(tilemap=0x00, target_px=(244, 375), radius=16),
         Waypoint(tilemap=0x00, target_px=(329, 360), radius=18),
     ],
+    "shed_to_barn": [
+        # Direct shed-door -> barn-door along the x=22 lane (mirrors farm_to_shed),
+        # avoiding farm_to_barn's west detour to (244, 375).
+        Waypoint(tilemap=0x00, target_px=(354, 489), radius=14),
+        Waypoint(tilemap=0x00, target_px=(354, 377), radius=14),
+        Waypoint(tilemap=0x00, target_px=(329, 360), radius=18),
+    ],
     "path_to_farm": list(_PATH_PLAZA_TO_FARM),
     "path_mountain_gate_to_farm": list(_PATH_MOUNTAIN_GATE_TO_FARM),
     "farm_to_mountain": list(_FARM_TO_MOUNTAIN_GATE),
     "mountain_entry_to_outdoor_spa": list(_MOUNTAIN_ENTRY_TO_OUTDOOR_SPA),
+    "mountain_entry_to_outdoor_spa_fast": list(_MOUNTAIN_ENTRY_TO_OUTDOOR_SPA_FAST),
     "mountain_entry_to_spa": list(_MOUNTAIN_ENTRY_TO_OUTDOOR_SPA),
     "fish_spot_to_outdoor_spa": list(_FISH_TO_OUTDOOR_SPA),
     "farm_to_spa": list(_FARM_TO_MOUNTAIN_GATE) + list(_MOUNTAIN_ENTRY_TO_OUTDOOR_SPA),
@@ -1009,6 +1096,7 @@ ROUTES: Dict[str, List[Waypoint]] = {
         Waypoint(tilemap=0x10, target_px=(686, 411), radius=12),
     ],
     "outdoor_spa_to_farm": list(_SPA_TO_FARM),
+    "outdoor_spa_to_farm_fast": list(_SPA_TO_FARM_FAST),
     "mountain_to_farm": list(_SPA_TO_FARM),
     "church_sunday_talk_loop": [
         Waypoint(tilemap=0x1B, target_px=(128, 456), radius=16),

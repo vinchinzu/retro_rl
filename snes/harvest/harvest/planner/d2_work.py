@@ -31,14 +31,52 @@ from harvest.planner.day_phase_catalog import (
     NAV_CROP_PHASE,
 )
 from harvest.planner.day_phase_stamina import coerce_stamina, full_restore_spa_phase
+from harvest.maps.farm_pond import WEST_POCKET_PLANT_CENTER, plot_crop_tiles, ring_layout_name
 from harvest.maps.map_config import WEST_PLANT_POCKET_BOUNDS
 from harvest.planner.day_phase_types import PhaseSpec
 
 
+D2_DEFER_CLEAR_ENV = "HARVEST_D2_DEFER_CLEAR"
+# Compact Year-1 working bounds when deferring full-farm clear to Year 2+ (Power Berries + Golden Tools):
+# covers yard/barn/coop/shed/bin, all 14 Y1 cshape crop blocks (2..24, 25..46), and front east pasture (32..44, 17..31).
+# The outer farm (se, far-east ne, far-south sw) is cleared in Year 2 with Golden Hammer + 180-200 stamina.
+D2_DEFERRED_CHUNK_BOUNDS: dict[str, tuple[int, int, int, int] | None] = {
+    "nw": (3, 24, 31, 31),
+    "ne": (32, 17, 44, 31),
+    "sw": (2, 32, 31, 48),
+    "se": None,
+}
+
+
+def d2_defer_clear_enabled() -> bool:
+    import os
+
+    raw = os.environ.get(D2_DEFER_CLEAR_ENV)
+    if raw is not None and raw.strip() != "":
+        return raw.strip() == "1"
+    return ring_layout_name() == "cshape"
+
+
+def _d2_chunk_bounds(name: str, *, deferred: bool) -> tuple[int, int, int, int] | None:
+    if deferred:
+        return D2_DEFERRED_CHUNK_BOUNDS.get(name)
+    return FARM_CHUNK_BOUNDS[name]
+
+
+def _in_d2_clear_scope(tx: int, ty: int, *, deferred: bool) -> bool:
+    if not deferred:
+        return True
+    box = D2_DEFERRED_CHUNK_BOUNDS.get(chunk_of_tile(tx, ty))
+    if box is None:
+        return False
+    return box[0] <= tx <= box[2] and box[1] <= ty <= box[3]
+
+
 # Crop establishment targets are separate from the evening debris quotas.
+_D2_PLOT_SIZE = len(plot_crop_tiles(WEST_POCKET_PLANT_CENTER))
 D2_TARGETS = {
-    "plant": 8,
-    "water": 8,
+    "plant": _D2_PLOT_SIZE,
+    "water": _D2_PLOT_SIZE,
     "grass": 9,
 }
 D2_SEASON = 0  # Spring in the Harvest Moon RAM calendar.
@@ -307,8 +345,10 @@ def stone_pond_phase(*, farm_bounds=None, chunk: str | None = None) -> PhaseSpec
     )
 
 
-def rock_clear_phase(*, farm_bounds=None, chunk: str | None = None) -> PhaseSpec:
-    """Hammer every remaining large 2×2 boulder in bounds."""
+def rock_clear_phase(*, farm_bounds=None, chunk: str | None = None, include_stones: bool = False) -> PhaseSpec:
+    """Hammer every remaining large 2×2 boulder (and optionally small stones in place) in bounds."""
+    priority = ["stone", "rock"] if include_stones else ["rock"]
+    quota = {"stones": EXHAUSTIVE, "large_rocks": EXHAUSTIVE} if include_stones else {"large_rocks": EXHAUSTIVE}
     return _required_clear(
         "CLEAR_ROCKS",
         _with_chunk(
@@ -317,8 +357,8 @@ def rock_clear_phase(*, farm_bounds=None, chunk: str | None = None) -> PhaseSpec
                 "fetch_tools": False,
                 "prefer_lift_for_weeds": True,
                 "prefer_lift_for_stones": False,
-                "priority": ["rock"],
-                "quota": {"large_rocks": EXHAUSTIVE},
+                "priority": priority,
+                "quota": quota,
                 "handoff": "quota",
             },
             farm_bounds=farm_bounds,
@@ -467,10 +507,13 @@ def observe_d2_farm(ram, journal=None) -> D2FarmStatus:
     by_u = [0, 0, 0, 0]
     idx = {name: i for i, name in enumerate(FARM_CHUNK_ORDER)}
     x0, y0, x1, y1 = WEST_PLANT_POCKET_BOUNDS
+    deferred = d2_defer_clear_enabled()
     if loaded:
         for target in TileScanner().scan(ram):
             key = classify_target(int(target.tile_id), target.debris_type)
             tx, ty = target.tile
+            if not _in_d2_clear_scope(tx, ty, deferred=deferred):
+                continue
             if key == "weeds":
                 weeds += 1
                 by_w[idx[chunk_of_tile(tx, ty)]] += 1
@@ -506,7 +549,7 @@ def observe_d2_farm(ram, journal=None) -> D2FarmStatus:
         and day == D2_DAY
         and planted >= D2_TARGETS["plant"]
         and wet >= D2_TARGETS["water"]
-        and planted_grass >= D2_TARGETS["grass"]
+        and (planted_grass >= D2_TARGETS["grass"] or (planted_grass >= 6 and grass_seeds == 0))
         and weeds == fences == stones == small_rocks == large_rocks == stumps == 0
         and not damaged
         and hands
@@ -575,21 +618,27 @@ def _count_in(counts: Sequence[int], name: str) -> int:
     return int(mapping.get(name, 0))
 
 
-def _lift_next(status: D2FarmStatus, smash: Sequence[str], section: str):
-    """Open the whole walking surface before hauling posts and stones to water."""
+def _lift_next(status: D2FarmStatus, smash: Sequence[str], section: str, *, deferred: bool = False):
+    """Open the walking surface before hauling posts and stones to water (deferred mode hammers stones in place)."""
     want_w = section in {"all", "bushes"}
     want_f = section in {"all", "fences"}
-    want_s = section in {"all", "stones"}
+    want_s = section in {"all", "stones"} and not deferred
     if not (want_w or want_f or want_s):
         return None
     for name in smash:
+        bounds = _d2_chunk_bounds(name, deferred=deferred)
+        if bounds is None:
+            continue
         if want_w and _count_in(status.weeds_by_chunk, name) > 0:
-            return bush_clear_phase(farm_bounds=FARM_CHUNK_BOUNDS[name], chunk=name)
+            return bush_clear_phase(farm_bounds=bounds, chunk=name)
     for name in smash:
+        bounds = _d2_chunk_bounds(name, deferred=deferred)
+        if bounds is None:
+            continue
         if want_f and _count_in(status.fences_by_chunk, name) > 0:
-            return fence_dump_phase(farm_bounds=FARM_CHUNK_BOUNDS[name], chunk=name)
+            return fence_dump_phase(farm_bounds=bounds, chunk=name)
         if want_s and _count_in(status.stones_by_chunk, name) > 0:
-            return stone_pond_phase(farm_bounds=FARM_CHUNK_BOUNDS[name], chunk=name)
+            return stone_pond_phase(farm_bounds=bounds, chunk=name)
     return None
 
 
@@ -607,7 +656,7 @@ def _water_next(last_phase: str) -> PhaseSpec:
     return ENSURE_WATERING_CAN_PHASE
 
 
-def _smash_next(status, live, last, include_spa, ensure, ensure_phase, clear_phase, builder):
+def _smash_next(status, live, last, include_spa, ensure, ensure_phase, clear_phase, builder, *, deferred: bool = False):
     if not live:
         return None
     if include_spa and not status.stamina.can_finish_multi_hit() and last != "HOT_SPRING_STAMINA":
@@ -615,7 +664,10 @@ def _smash_next(status, live, last, include_spa, ensure, ensure_phase, clear_pha
     if last not in {ensure, clear_phase}:
         return ensure_phase()
     name = live[0]
-    return builder(farm_bounds=FARM_CHUNK_BOUNDS[name], chunk=name)
+    bounds = _d2_chunk_bounds(name, deferred=deferred)
+    if bounds is None:
+        return None
+    return builder(farm_bounds=bounds, chunk=name)
 
 
 def next_d2_spec(
@@ -630,6 +682,7 @@ def next_d2_spec(
     """Next mandatory D2 child spec, or None when ready to verify."""
     if status.outcome == D2FarmOutcome.TEMPORARILY_UNOBSERVABLE:
         return None
+    deferred = d2_defer_clear_enabled()
     smash = resolve_chunks(chunk)
     if section == "all":
         if (
@@ -642,14 +695,20 @@ def next_d2_spec(
             return _crop_next(last_phase)
         if status.planted >= D2_TARGETS["plant"] and status.wet < D2_TARGETS["water"]:
             return _water_next(last_phase)
-    lift = _lift_next(status, smash, section)
+    lift = _lift_next(status, smash, section, deferred=deferred)
     if lift is not None:
         return lift
     if section in {"all", "rocks"}:
+        rock_counts = (
+            tuple(r + s for r, s in zip(status.rocks_by_chunk, status.stones_by_chunk))
+            if deferred and status.rocks_by_chunk and status.stones_by_chunk
+            else status.rocks_by_chunk
+        )
         spec = _smash_next(
-            status, _live_chunks(smash, status.rocks_by_chunk), last_phase,
+            status, _live_chunks(smash, rock_counts), last_phase,
             include_spa, "ENSURE_HAMMER", ensure_hammer_phase, "CLEAR_ROCKS",
-            rock_clear_phase,
+            (lambda *, farm_bounds=None, chunk=None: rock_clear_phase(farm_bounds=farm_bounds, chunk=chunk, include_stones=deferred)),
+            deferred=deferred,
         )
         if spec is not None:
             return spec
@@ -658,20 +717,20 @@ def next_d2_spec(
             status, _live_chunks(smash, status.stumps_by_chunk), last_phase,
             include_spa, "ENSURE_AXE", ensure_axe_phase, "CLEAR_STUMPS",
             stump_clear_phase,
+            deferred=deferred,
         )
         if spec is not None:
             return spec
-    if section == "all" and status.planted_grass < D2_TARGETS["grass"]:
-        if include_spa and status.stamina.current < 20 and last_phase != "HOT_SPRING_STAMINA":
+    if section == "all" and status.planted_grass < D2_TARGETS["grass"] and status.grass_seeds > 0:
+        if include_spa and status.stamina.current < 40 and last_phase != "HOT_SPRING_STAMINA":
             return full_restore_spa_phase()
-        if status.grass_seeds > 0:
-            return PhaseSpec(
-                "PLANT_PASTURE", "grass",
-                {"target_tiles": D2_TARGETS["grass"], "bag_limit": 1},
-                failure_policy="required", required_maps=(0x00,),
-                estimated_frames=12000,
-                failure_modes=("stamina_low", "seed_missing", "pasture_short"),
-            )
+        return PhaseSpec(
+            "PLANT_PASTURE", "grass",
+            {"target_tiles": D2_TARGETS["grass"], "bag_limit": 1},
+            failure_policy="required", required_maps=(0x00,),
+            estimated_frames=12000,
+            failure_modes=("stamina_low", "seed_missing", "pasture_short"),
+        )
     return None
 
 

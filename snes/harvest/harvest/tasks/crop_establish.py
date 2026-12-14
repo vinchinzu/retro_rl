@@ -182,8 +182,14 @@ def _begin_hoe_phase(self, ram: np.ndarray) -> None:
     self._plot_phase = PlotPhase.HOE
     self._water_steps = []
     self._water_index = 0
-    opening = {"eight_east_notch": (1, 0), "eight_west_notch": (-1, 0)}.get(self.layout_name)
-    for target, stand, face in hoe_plan(center, opening=opening):
+    opening = {
+        "eight_east_notch": (1, 0),
+        "eight_west_notch": (-1, 0),
+        "seven_east_access": (1, 0),
+        "seven_west_access": (-1, 0),
+    }.get(self.layout_name)
+    plant_center = self.layout_name in {"eight_east_notch", "eight_west_notch"}
+    for target, stand, face in hoe_plan(center, opening=opening, plant_center=plant_center):
         tid = get_tile_at(ram, target[0], target[1])
         if tid in TILLABLE_TILES or tid == DRIED_TILLED or tid == UNTILLED:
             self._water_steps.append((target, stand, face))
@@ -413,18 +419,23 @@ def _west_pocket_plant_center(
     try:
         from harvest.maps.farm_pond import (
             POCKET_PLANT_CENTERS,
+            _has_sprinkler,
             player_in_west_plant_pocket,
+            plot_crop_tiles,
+            ram_year,
         )
-        from harvest.tasks.crop_skills import PLOT_RING_SIZE, count_ring_planted
+        from harvest.tasks.crop_skills import count_ring_planted
     except Exception:
         return None
     if not player_in_west_plant_pocket(start):
         return None
     soil_ids = {0x00, 0x01, 0x02, FRESH_TILLED, WATERED_TILLED}
+    year = ram_year(ram)
+    has_sprinkler = _has_sprinkler(ram, year)
     for center in POCKET_PLANT_CENTERS:
         if center in self._rejected_plan_centers:
             continue
-        if count_ring_planted(ram, center) >= PLOT_RING_SIZE:
+        if count_ring_planted(ram, center) >= len(plot_crop_tiles(center, year, has_sprinkler=has_sprinkler)):
             continue
         tillable = sum(
             1

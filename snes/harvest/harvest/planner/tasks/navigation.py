@@ -403,6 +403,10 @@ class NavTask(Task):
                 return TaskResult(status=TaskStatus.FAILURE, reason=f"nav wedged {still}f {where}")
             self._unwedges += 1
             self._motion.restart(self._step_count)
+            from harvest.planner.run_strategy import y3_trim_active
+
+            if y3_trim_active(world.ram):
+                self._best_dist, self._best_at = dist, self._step_count
             self._pathfinder.temp_blocked.clear()
             self._navigator.path = []
             self._navigator.stasis = 0

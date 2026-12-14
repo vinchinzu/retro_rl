@@ -705,7 +705,7 @@ class SecondPocketPlotTests(unittest.TestCase):
 
         self.assertEqual(SECOND_POCKET_PLANT_CENTER, (19, 28))
         self.assertIn(SECOND_POCKET_PLANT_CENTER, POCKET_PLANT_CENTERS)
-        second = {"legacy": (9, 35), "blocks": (8, 35)}.get(ring_layout_name(), (19, 28))
+        second = {"legacy": (9, 35), "blocks": (8, 35), "cshape": (8, 35)}.get(ring_layout_name(), (19, 28))
         self.assertEqual(POCKET_PLANT_CENTERS[:2], ((13, 28), second))
         self.assertGreaterEqual(len(POCKET_PLANT_CENTERS), 4)
 

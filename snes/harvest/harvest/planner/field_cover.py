@@ -481,8 +481,71 @@ def cover_errand_for(ram, herd_stock: int, herd_plants: bool, *, buying: bool):
     return cover_errand(ram, spendable_g=spendable, stock=spare, shop_open=buying, ripe=ripe)
 
 
+def cover_debris_phases(ram) -> List[PhaseSpec]:
+    """Clear deferred outer-farm stones/boulders/stumps with Power Berries + Golden Tools before cover."""
+    from harvest.core.tile_catalog import Tool
+    from harvest.tasks.farm_clear_quota import count_debris
+
+    counts = count_debris(ram, bounds=(2, 3, 62, 60))
+    phases: List[PhaseSpec] = []
+    if counts.stones > 0 or counts.small_rocks > 0 or counts.large_rocks > 0:
+        phases.append(
+            PhaseSpec("ENSURE_HAMMER", "ensure_tool", {"tool_id": int(Tool.HAMMER)}, failure_policy="optional")
+        )
+        rock_quota = {"stones": 10_000, "small_rocks": 10_000, "large_rocks": 10_000}
+        if counts.weeds > 0:
+            rock_quota["weeds"] = 10_000
+        phases.append(
+            PhaseSpec(
+                "COVER_CLEAR_ROCKS",
+                "clear_field",
+                {
+                    "timeout": 0,
+                    "fetch_tools": False,
+                    "prefer_lift_for_weeds": True,
+                    "prefer_lift_for_stones": False,
+                    "priority": ["weed", "stone", "rock"],
+                    "farm_bounds": (2, 3, 62, 60),
+                    "quota": rock_quota,
+                    "handoff": "quota",
+                },
+                failure_policy="optional",
+                required_maps=(0x00,),
+                estimated_frames=30_000,
+                failure_modes=("stamina_low",),
+            )
+        )
+    if counts.stumps > 0:
+        phases.append(
+            PhaseSpec("ENSURE_AXE", "ensure_tool", {"tool_id": int(Tool.AXE)}, failure_policy="optional")
+        )
+        stump_quota = {"stumps": 10_000}
+        if counts.weeds > 0:
+            stump_quota["weeds"] = 10_000
+        phases.append(
+            PhaseSpec(
+                "COVER_CLEAR_STUMPS",
+                "clear_field",
+                {
+                    "timeout": 0,
+                    "fetch_tools": False,
+                    "prefer_lift_for_weeds": True,
+                    "priority": ["weed", "stump"],
+                    "farm_bounds": (2, 3, 62, 60),
+                    "quota": stump_quota,
+                    "handoff": "quota",
+                },
+                failure_policy="optional",
+                required_maps=(0x00,),
+                estimated_frames=30_000,
+                failure_modes=("stamina_low",),
+            )
+        )
+    return phases
+
+
 def field_cover_phases(ram) -> List[PhaseSpec]:
-    """Evening whole-field work: sow every bag in hand, then hoe the rest of the field, east side first.
+    """Evening whole-field work: clear any deferred outer rocks/stumps, sow every bag in hand, then hoe the rest.
 
     It runs after the crops are shipped and watered (the clock freezes at 18:xx, so the swings cost no game time),
     and only on an evening with bags in hand: the evening that brings a load also hoes the whole field.
@@ -495,7 +558,10 @@ def field_cover_phases(ram) -> List[PhaseSpec]:
     cover = cover_errand_for(ram, stock, False, buying=False)
     if cover.bags <= 0 or not cover.plan:
         return []
-    phases = [cover_field_phase(cover)]
+    from harvest.planner.d2_work import d2_defer_clear_enabled
+
+    debris = cover_debris_phases(ram) if d2_defer_clear_enabled() else []
+    phases = [*debris, cover_field_phase(cover)]
     if cover.plan.unhoed and os.environ.get("HARVEST_COVER_TILL_AHEAD", "1").strip().lower() not in {"0", "false", "no"}:
         phases.append(cover_till_phase(cover))
     print(f"[COVER] evening bags={cover.bags} stands={len(cover.plan.stands)} to_hoe={len(cover.plan.unhoed)} "

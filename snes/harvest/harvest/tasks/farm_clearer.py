@@ -366,7 +366,9 @@ class FarmClearer(Task):
             self._tool_seq_key = key
             self.target_hits = 0
         tool = current.required_tool
-        if self.tool_manager.current != tool:
+        from harvest.core.tile_catalog import tool_matches
+
+        if not tool_matches(self.tool_manager.current, tool):
             print(f"[CLEARER] Need {tool.name}, have 0x{self.tool_manager.current:02X}")
             self.searching_tool = tool
             self.tool_manager.start_search()
@@ -838,7 +840,9 @@ class FarmClearer(Task):
         if not self.searching_tool:
             return "clearing"
         self.tool_search_frames += 1
-        if self.tool_manager.current == self.searching_tool:
+        from harvest.core.tile_catalog import tool_matches
+
+        if tool_matches(self.tool_manager.current, self.searching_tool):
             print(f"[CLEARER] Found {self.searching_tool.name}")
             self.searching_tool = None
             return "clearing"

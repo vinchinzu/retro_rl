@@ -63,7 +63,7 @@ HOUSE_EXIT_PATH: List[Tuple[str, int]] = [
 ]
 HOUSE_EXIT_TILE: Tuple[int, int] = (8, 12)
 HOUSE_EXIT_RIGHT_X = 216
-HOUSE_EXIT_UNSTICK_FROM_YEAR = 2     # 0-based: Year 3 only, so Years 1-2 keep their frames
+HOUSE_EXIT_UNSTICK_FROM_YEAR = 2     # 0-based: Year 3 only under legacy layout, so Years 1-2 keep exact frames
 HOUSE_EXIT_STILL_FRAMES = 30
 HOUSE_EXIT_SIDESTEP_FRAMES = 24
 HOUSE_EXIT_LOWER_Y = 201

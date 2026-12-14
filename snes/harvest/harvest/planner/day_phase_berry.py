@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 from dataclasses import dataclass
 from typing import List, Optional
 
@@ -65,10 +66,12 @@ def shop_latest_hour_for_day(
 ) -> int:
     """Latest hour the seed shop may still start.
 
-    D2 uses buy_seed_hour+1 (13). D3+ two-grape days keep 16:00 so a 13:12
-    bin toss can still buy potato before the 17:00 shipper.
+    D2 uses at least 14:00 (>2h before shop close). D3+ two-grape days keep 16:00
+    so a 13:12 bin toss can still buy potato before the 17:00 shipper.
     """
-    latest = int(policy.buy_seed_hour) + 1
+    from harvest.planner.d2_work import d2_defer_clear_enabled
+
+    latest = max(int(policy.buy_seed_hour) + 1, 14) if d2_defer_clear_enabled() else int(policy.buy_seed_hour) + 1
     if (
         grape_day_spec(day, has_harvest=has_harvest, kind=kind).count >= 2
         and policy.include_berry_run
@@ -168,6 +171,7 @@ def _berry_run_phases(
     has_harvest: bool = False,
     is_festival: bool = False,
     year: int = 0,
+    happiness: Optional[int] = None,
 ) -> List[PhaseSpec]:
     """Mountain grape then seed shop when the hour window allows.
 
@@ -204,8 +208,24 @@ def _berry_run_phases(
         and _can_afford_seed_purchase(money, season, day)
     )
 
+    from harvest.planner import run_strategy
+
     phases: List[PhaseSpec] = []
-    forages = policy.include_berry_run and now.hour < policy.berry_cutoff_hour and not (shop_first and can_buy)
+    # In score runs, Year 3 already has 200k-350kG from 12 cows (money caps at 99,840G),
+    # so 200G forage trips waste ~145k frames without adding happiness.
+    late_forage_skip = (
+        int(year) >= SHOP_FIRST_FROM_YEAR
+        and run_strategy.active().balance_crops
+        and money is not None
+        and int(money) >= 50_000
+        and os.environ.get("HARVEST_LATE_FORAGE", "0") != "1"
+    )
+    forages = (
+        policy.include_berry_run
+        and now.hour < policy.berry_cutoff_hour
+        and not (shop_first and can_buy)
+        and not late_forage_skip
+    )
     if forages:
         phases.append(
             PhaseSpec(

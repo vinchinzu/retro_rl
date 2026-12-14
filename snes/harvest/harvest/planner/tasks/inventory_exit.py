@@ -277,7 +277,7 @@ class CompleteOutdoorMorningIntroTask(Task):
 
 
 # Maps with a known pure exit / return route to farm.
-_EXIT_ROUTE_TILEMAPS = frozenset({0x0C, 0x0F, 0x04, 0x05, 0x10, 0x1C, 0x22, 0x23})
+_EXIT_ROUTE_TILEMAPS = frozenset({0x0C, 0x0F, 0x04, 0x05, 0x10, 0x1C, 0x22, 0x23, 0x24})
 _BUILDING_EXIT_TILEMAPS = frozenset({SHED_TILEMAP, BARN_TILEMAP, COOP_TILEMAP})
 
 
@@ -466,7 +466,7 @@ class ExitToFarmTask(Task):
                 door_align_px=FARM_BUILDING_EXIT_DOOR_X,
                 settle_frames=5,
             )
-        elif tilemap in _EXIT_ROUTE_TILEMAPS:
+        elif tilemap in _EXIT_ROUTE_TILEMAPS and (tilemap != 0x24 or self._allow_animal_shop_exit(world.ram)):
             route_name = {
                 0x0C: "path_to_farm",
                 0x0F: "path_to_farm",
@@ -474,10 +474,13 @@ class ExitToFarmTask(Task):
                 0x05: "event_town_to_farm",
                 0x10: "mountain_to_farm",
                 0x1C: "shop_to_farm",
+                0x24: "animal_shop_to_town",
             }[tilemap]
             waypoints = list(ROUTES.get(route_name, []))
             pos = get_pos_from_ram(world.ram)
-            if tilemap == 0x1C:
+            if tilemap == 0x24:
+                waypoints = list(ROUTES.get("animal_shop_to_town", [])) + list(ROUTES.get("animal_shop_town_to_farm", []))
+            elif tilemap == 0x1C:
                 from harvest.maps.map_routes import segment_waypoints
                 waypoints = (segment_waypoints("shop_to_town")
                              + segment_waypoints("town_shop_to_path")
@@ -523,12 +526,18 @@ class ExitToFarmTask(Task):
         self._task.reset(world)
 
     @staticmethod
-    def _has_known_exit_route(tilemap: int) -> bool:
+    def _allow_animal_shop_exit(ram=None) -> bool:
+        from harvest.planner.run_strategy import y3_trim_active
+
+        return ram is not None and y3_trim_active(ram)
+
+    @classmethod
+    def _has_known_exit_route(cls, tilemap: int, ram=None) -> bool:
         return (
             is_farm_tilemap(tilemap)
             or is_house_tilemap(tilemap)
             or tilemap in _BUILDING_EXIT_TILEMAPS
-            or tilemap in _EXIT_ROUTE_TILEMAPS
+            or (tilemap in _EXIT_ROUTE_TILEMAPS and (tilemap != 0x24 or cls._allow_animal_shop_exit(ram)))
         )
 
     def _sticky_offroute_timeout(
@@ -724,7 +733,7 @@ class ExitToFarmTask(Task):
 
         # Drop stale child routes when the live tilemap left their origin
         # (house exit warping onto unregistered 0x08 must not keep house logic).
-        if (self._task is not None and not self._has_known_exit_route(tilemap)
+        if (self._task is not None and not self._has_known_exit_route(tilemap, world.ram)
                 and not isinstance(self._task, _ToolShopExitTask)):
             self._task = None
 
@@ -760,7 +769,7 @@ class ExitToFarmTask(Task):
                         ),
                     )
                 # Unregistered tilemaps: walk+mash, not pure A idle.
-                if not self._has_known_exit_route(tilemap):
+                if not self._has_known_exit_route(tilemap, world.ram):
                     return self._unknown_map_escape_result(scene)
                 return dismiss_dialogue_result(
                     self._step_count,
@@ -825,7 +834,7 @@ class ExitToFarmTask(Task):
                         f"from {scene.summary()}"
                     ),
                 )
-            if not self._has_known_exit_route(tilemap):
+            if not self._has_known_exit_route(tilemap, world.ram):
                 return self._unknown_map_escape_result(scene)
             return dismiss_dialogue_result(
                 self._step_count,
@@ -836,7 +845,7 @@ class ExitToFarmTask(Task):
 
         # Free input on unregistered / no-route map: sticky escape, do not
         # reset thrash counters (intermittent dialogue was the D23 hang).
-        if not self._has_known_exit_route(tilemap):
+        if not self._has_known_exit_route(tilemap, world.ram):
             timed = self._sticky_offroute_timeout(scene, kind="unknown-map")
             if timed is not None:
                 return timed

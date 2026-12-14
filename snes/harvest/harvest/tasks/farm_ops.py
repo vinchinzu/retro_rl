@@ -403,12 +403,16 @@ class ToolManager:
         self.seen.add(self.current)
 
     def has(self, tool_id: int) -> bool:
+        from harvest.core.tile_catalog import tool_matches
+
         wanted = int(tool_id)
-        return self.current == wanted or self.backpack == wanted
+        return tool_matches(self.current, wanted) or tool_matches(self.backpack, wanted)
 
     def needs_swap(self, tool_id: int) -> bool:
+        from harvest.core.tile_catalog import tool_matches
+
         wanted = int(tool_id)
-        return self.current != wanted and self.backpack == wanted
+        return not tool_matches(self.current, wanted) and tool_matches(self.backpack, wanted)
 
     def cycle_complete(self) -> bool:
         return self.start_id is not None and self.current == self.start_id and len(self.seen) > 1

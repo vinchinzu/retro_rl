@@ -55,6 +55,21 @@ def _open_house_order(ram):
     return _FIRST_HOUSE
 
 
+def pending_house_gold(ram) -> int:
+    """Gold a carpenter visit will debit today before animal purchases run."""
+    from harvest.core.ram_catalog import read_ram_value as value
+
+    order = _open_house_order(ram)
+    if order is None:
+        return 0
+    flags = value(ram, "marriage_flags")
+    if flags & (0x20 | 0x80):
+        return 0
+    if flags & 0x40:
+        return order.gold
+    return 0
+
+
 # Phases that start correctly from the mountain wood stand (they walk from where the farmer is, or exit first themselves).
 _FROM_ANYWHERE = frozenset({"EXIT_TO_FARM", "ENSURE_ANIMAL_TOOLS", "DYNAMIC_OUTDOOR_PLAN", "RETURN_HOME", "GO_TO_SLEEP"})
 
@@ -259,6 +274,7 @@ class HouseUpgradeTask(Task):
         from harvest.planner.tasks.inventory import ExitToFarmTask
         self._start = {key: read_ram_value(world.ram, key) for key in ("money", "stored_wood")}
         self._steps = self._talk = 0
+        self._pay_steps = self._pay_idle = 0
         self._intro = False
         self._intro_done = False
         self._reentry_wait = 0
@@ -323,6 +339,16 @@ class HouseUpgradeTask(Task):
             elif value(ram, "tilemap") == 0x10:
                 self._phase = "return_wait"
                 self._reentry_wait = 180
+        if self._phase == "pay":
+            from harvest.planner.run_strategy import y3_trim_active
+
+            if y3_trim_active(ram):
+                self._pay_steps += 1
+                self._pay_idle = self._pay_idle + 1 if value(ram, "input_lock") == 1 else 0
+                if self._pay_idle > 360 or self._pay_steps > 3600:
+                    pos = get_pos_from_ram(ram)
+                    text = current_dialogue_registers(ram)["text_id"]
+                    return TaskResult(TaskStatus.FAILURE, reason=f"carpenter timeout pay at {pos} text={text:#x}")
         if self._steps > 22000:
             pos = get_pos_from_ram(ram)
             text = current_dialogue_registers(ram)["text_id"]

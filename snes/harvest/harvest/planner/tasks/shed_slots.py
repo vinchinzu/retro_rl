@@ -112,10 +112,13 @@ SHED_TOOL_SPECS: Dict[int, ShedShelfSpec] = {
     int(Tool.SPRINKLER): _tool_shelf(Tool.SPRINKLER, (96, 168)),
     int(Tool.WATERING_CAN): _tool_shelf(Tool.WATERING_CAN, (96, 168)),
     int(Tool.SICKLE): _tool_shelf(Tool.SICKLE, (144, 168)),
+    int(Tool.GOLD_SICKLE): _tool_shelf(Tool.GOLD_SICKLE, (144, 168)),
     int(Tool.HOE): _tool_shelf(Tool.HOE, (168, 166)),
+    int(Tool.GOLD_HOE): _tool_shelf(Tool.GOLD_HOE, (168, 166)),
     int(Tool.HAMMER): _tool_shelf(Tool.HAMMER, (176, 168)),
-    0x13: ShedShelfSpec(item_id=0x13, inside_stand_px=(176, 168)),  # gold hammer, same shelf
+    int(Tool.GOLD_HAMMER): _tool_shelf(Tool.GOLD_HAMMER, (176, 168)),
     int(Tool.AXE): _tool_shelf(Tool.AXE, (192, 168)),
+    int(Tool.GOLD_AXE): _tool_shelf(Tool.GOLD_AXE, (192, 168)),
     # DATA16_81BE0F tool $18 sprite (176, 192). get_engaged frame 460 stands
     # at (176, 185) facing down (above the shelf). Row-3 bit $80 at $7F1F02.
     0x18: ShedShelfSpec(
@@ -171,6 +174,11 @@ def shed_farm_route_name(ram: np.ndarray, default_route: Optional[str]) -> Optio
     cx, cy = WEST_POCKET_PLANT_CENTER
     if abs(tile[0] - cx) <= 3 and abs(tile[1] - cy) <= 3:
         return "pocket_to_shed"
+    if tile[0] <= 7 and 25 <= tile[1] <= 31:
+        from harvest.planner.run_strategy import y3_trim_active
+
+        if y3_trim_active(ram):
+            return "west_gate_to_shed"
     if tile[1] >= 32:
         return "field_to_shed"
     return default_route
@@ -271,6 +279,7 @@ class ShedShelfToolTask(Task):
     _task: Optional[Task] = field(default=None, init=False)
     _action_queue: deque = field(default_factory=deque, init=False)
     _take_tries: int = field(default=0, init=False)
+    _nav_retries: int = field(default=0, init=False)
 
     def reset(self, world: WorldState) -> None:
         self._phase = "settle"
@@ -278,6 +287,11 @@ class ShedShelfToolTask(Task):
         self._task = None
         self._action_queue.clear()
         self._take_tries = 0
+        self._nav_retries = 0
+        from harvest.planner.run_strategy import y3_trim_active
+
+        if self.settle_frames == 70 and y3_trim_active(world.ram):
+            self.settle_frames = 15
 
     def can_start(self, world: WorldState) -> bool:
         return True
@@ -361,7 +375,15 @@ class ShedShelfToolTask(Task):
             return dismiss_dialogue_result(self._step_count, pulse_every=1)
 
         if self._phase == "settle":
-            if self._step_count < self.settle_frames:
+            from harvest.planner.run_strategy import y3_trim_active
+
+            if self.settle_frames < 70 and y3_trim_active(world.ram):
+                from harvest.planner.tasks.transitions import screen_faded_in
+
+                faded_in = screen_faded_in(world.ram) or self._step_count >= 90
+                if self._step_count < self.settle_frames or not faded_in:
+                    return TaskResult(status=TaskStatus.RUNNING, action=ActionResult(make_action()))
+            elif self._step_count < self.settle_frames:
                 return TaskResult(status=TaskStatus.RUNNING, action=ActionResult(make_action()))
             return self._activate_nav(world)
 
@@ -394,13 +416,25 @@ class ShedShelfToolTask(Task):
                 )
             if input_lock != 1:
                 return TaskResult(status=TaskStatus.RUNNING, action=ActionResult(make_action()))
+            from harvest.planner.run_strategy import y3_trim_active
+
+            trim = y3_trim_active(world.ram)
+            pos = get_pos_from_ram(world.ram)
+            if (
+                trim
+                and self._take_tries == 0
+                and self._nav_retries < 1
+                and max(abs(pos.x - self.stand_px[0]), abs(pos.y - self.stand_px[1])) > 24
+            ):
+                self._nav_retries += 1
+                return self._activate_nav(world)
             if (
                 self._take_tries == 1
-                and int(read_ram_value(world.ram, "year", raw=True) or 0) >= 2
+                and trim
                 and selected_tool(world.ram) != 0
                 and backpack_tool(world.ram) != 0
             ):
-                # Year 3 fallback: if both carry slots are full and the first shelf A ignored us
+                # Fallback: if both carry slots are full and the first shelf A ignored us
                 # (e.g. [sickle, milker] at (98,166) for sprinkler), swap carry slots and nudge to stand_px.
                 pos = get_pos_from_ram(world.ram)
                 dx = self.stand_px[0] - pos.x

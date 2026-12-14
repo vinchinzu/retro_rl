@@ -245,6 +245,38 @@ def crop_kinds(ram: Any, tiles: Iterable[tuple[int, int]]) -> list[str]:
     return sorted({mature_tile_crop(get_tile_at(ram, *t)) or "?" for t in tiles})
 
 
+def y3_trim_active(ram: Any = None, *, year: Optional[int] = None) -> bool:
+    """True when frame-trim optimizations are active: Year 3+ (year >= 2), cshape layout, or HARVEST_FAST_ALL_YEARS=1.
+
+    Keeping Years 1-2 untouched under legacy layout preserves exact frame-for-frame replay of the verified
+    999/999 Clean Years 1-2 baseline while applying the full Year-3 frame trims (~-1.6M f / -7.4h).
+    """
+    from harvest.maps.farm_pond import ring_layout_name
+
+    if ring_layout_name() == "cshape":
+        return True
+    if os.environ.get("HARVEST_FAST_ALL_YEARS", "0") == "1":
+        return True
+    if year is None and ram is not None:
+        from harvest.core.ram_catalog import read_ram_value
+
+        year = int(read_ram_value(ram, "year", raw=True) or 0)
+    return year is not None and int(year) >= 2
+
+
+def crop_tile_uncapped(ram: Any, tile_id: int, strategy: Optional[RunStrategy] = None) -> bool:
+    """False when this growing crop species is already at the strategy's ship cap (496) and would never be picked."""
+    strategy = strategy or active()
+    if not strategy.caps_shipping:
+        return True
+    from harvest.core.tile_catalog import growing_tile_crop
+
+    crop = growing_tile_crop(tile_id)
+    if crop is None:
+        return True
+    return int(strategy.room(crop, shipped_totals(ram)) or 0) > 0
+
+
 def seed_allowed(crop: str, shipped: Mapping[str, int], strategy: Optional[RunStrategy] = None) -> bool:
     """True when buying/planting ``crop`` still pays under ``strategy``."""
     strategy = strategy or active()

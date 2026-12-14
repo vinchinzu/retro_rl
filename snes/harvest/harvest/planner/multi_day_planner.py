@@ -417,6 +417,10 @@ class MultiDayPlannerTask(Task):
         tilemap = int(world.ram[ADDR_TILEMAP]) if ADDR_TILEMAP < len(world.ram) else 0
         if not is_farm_tilemap(tilemap):
             return False
+        from harvest.planner.d2_work import d2_defer_clear_enabled
+
+        if d2_defer_clear_enabled():
+            return bool(self._cover_phases(world))
         from harvest.planner.world_probe import WorldProbe
         probe = WorldProbe.from_inputs(ram=world.ram)
         has_debris = probe.has_farm_debris()

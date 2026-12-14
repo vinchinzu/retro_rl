@@ -231,7 +231,8 @@ class GrassPlantTask(Task):
     till_only: bool = False
     cut_only: bool = False
     cut_tile_ids: Optional[frozenset] = None
-    hay_goal: int = 0
+    hay_goal: Optional[int] = None
+    stop_on_frog: bool = False
     target_tiles: int = 0
     till_limit: int = 0  # verified hoe work this run, independent of pasture size
     bag_limit: int = 0
@@ -331,7 +332,7 @@ class GrassPlantTask(Task):
             self._chunk_order = [(cx - 1, cy - 1) for cx, cy in (tuple(s) for s in self.stands)]
             print(f"[GRASS] {'cut' if self.cut_only else 'hoe'} stands={len(self._chunk_order)} planted={self._grass_before}")
         elif self.cut_only or self.till_only:
-            self._chunk_order = self._build_chunk_order()
+            self._chunk_order = self._build_chunk_order(world.ram)
         else:
             seeds = self._seeds_before
             bags = min(seeds, self.bag_limit) if self.bag_limit else seeds
@@ -386,14 +387,21 @@ class GrassPlantTask(Task):
         if self._no_go_tiles:
             print(f"[GRASS] No-go: {len(self._no_go_tiles)} tiles from {len(all_rects)} rects")
 
-    def _build_chunk_order(self) -> List[Tuple[int, int]]:
-        """Build ordered list of chunk origins left-to-right, top-to-bottom."""
+    def _build_chunk_order(self, ram: Optional[np.ndarray] = None) -> List[Tuple[int, int]]:
+        """Build ordered list of chunk origins (nearest-first when cutting fodder in Year 3+/cshape)."""
         x_min, y_min, x_max, y_max = self.bounds
         cs = self.chunk_size
         chunks = []
         for cy in range(y_min, y_max + 1, cs):
             for cx in range(x_min, x_max + 1, cs):
                 chunks.append((cx, cy))
+        if self.cut_only:
+            from harvest.planner.run_strategy import y3_trim_active
+
+            if y3_trim_active(ram):
+                px, py = self._navigator.current_tile
+                if px > 0 or py > 0:
+                    chunks.sort(key=lambda c: (abs(c[0] + 1 - px) + abs(c[1] + 1 - py), c[1], c[0]))
         return chunks
 
     def can_start(self, world: WorldState) -> bool:
@@ -615,7 +623,12 @@ class GrassPlantTask(Task):
                 self._phase = nxt
 
         # All chunks exhausted - try retry pass
-        if self._failed_tiles and self._retry_pass < self.max_retry_passes:
+        skip_cut_retry = (
+            self.cut_only
+            and self._failures >= 8
+            and int(read_ram_value(ram, "stored_grass")) <= self._hay_before
+        )
+        if self._failed_tiles and self._retry_pass < self.max_retry_passes and not skip_cut_retry:
             self._retry_pass += 1
             n_failed = len(self._failed_tiles)
             self._failed_tiles.clear()
@@ -707,10 +720,21 @@ class GrassPlantTask(Task):
             self._state = "center"
             return None
 
-        # Stuck recovery
-        if self._navigator.stasis > self.stasis_repath and self._navigator.path:
-            self._pathfinder.temp_blocked.add(self._navigator.path[0])
-            path = self._pathfinder.find_path(ram, self._navigator.current_tile, self._approach_tile)
+        # Replan when stasis expired (or immediately on empty path in Year 3+/cshape).
+        from harvest.planner.run_strategy import y3_trim_active
+
+        fast = y3_trim_active(ram)
+        if (fast and not self._navigator.path) or (self._navigator.stasis > self.stasis_repath and self._navigator.path):
+            if self._navigator.path:
+                self._pathfinder.temp_blocked.add(self._navigator.path[0])
+            cur = self._navigator.current_tile
+            goal = self._approach_tile
+            if fast and 13 <= cur[0] <= 30 and ((cur[1] <= 18 and goal[1] >= 22) or (cur[1] >= 22 and goal[1] <= 18)):
+                via_x = 31 if cur[0] >= 22 else 12
+                via = (via_x, 18 if cur[1] <= 18 else 24)
+                path = self._pathfinder.find_path(ram, cur, via) or self._pathfinder.find_path(ram, cur, goal)
+            else:
+                path = self._pathfinder.find_path(ram, cur, goal)
             if path:
                 self._navigator.path = path
                 self._navigator.stasis = 0
@@ -774,10 +798,18 @@ class GrassPlantTask(Task):
         if self._action_queue:
             return None
 
-        # Wait for input lock to clear and player to settle (same as farm_clearer)
+        # Wait for input lock to clear and player to settle
+        from harvest.planner.run_strategy import y3_trim_active
+        from harvest.tasks.nav import read_player_action, read_player_direction
+
+        fast = y3_trim_active(ram)
         input_lock = int(ram[ADDR_INPUT_LOCK]) if ADDR_INPUT_LOCK < len(ram) else 0
-        if input_lock != 1 or self._navigator.stasis < 6:
-            return None
+        if fast:
+            if input_lock != 1 or read_player_action(ram) != 0 or self._navigator.stasis < 2:
+                return None
+        else:
+            if input_lock != 1 or self._navigator.stasis < 6:
+                return None
 
         # Re-center on approach tile before each use (drift correction)
         tol = 1 if self._phase == Phase.PLANT else 2
@@ -787,8 +819,9 @@ class GrassPlantTask(Task):
             return None
 
         # Check correct tool is equipped
+        from harvest.core.tile_catalog import tool_matches
         wanted_tool = self._wanted_tool()
-        if wanted_tool is not None and self._tool_mgr.current != wanted_tool:
+        if wanted_tool is not None and not tool_matches(self._tool_mgr.current, wanted_tool):
             self._tool_mgr.start_search()
             self._state = "tool_switch"
             return None
@@ -814,20 +847,35 @@ class GrassPlantTask(Task):
             print(f"[GRASS] {phase} ({tx},{ty}) [0x{tid:02X}] from ({player[0]},{player[1]}) facing {direction} tool=0x{self._tool_mgr.current:02X}")
 
         if self._phase == Phase.CLEAR:
-            # Face, settle, hold A to lift (no stamina), then wait out the pickup.
-            self._action_queue.extend([make_action(**{direction: True}) for _ in range(3)])
-            self._action_queue.extend([make_action() for _ in range(4)])
-            self._action_queue.extend([make_action(a=True) for _ in range(18)])
-            self._action_queue.extend([make_action() for _ in range(20)])
+            if fast:
+                face_code = {"down": 0, "up": 1, "right": 2, "left": 3}.get(direction)
+                if face_code is not None and read_player_direction(ram) != face_code:
+                    self._action_queue.extend([make_action(**{direction: True}) for _ in range(2)])
+                    self._action_queue.append(make_action())
+                self._action_queue.extend([make_action(a=True) for _ in range(4)])
+                self._action_queue.extend([make_action() for _ in range(4)])
+                self._verify_wait = 0
+            else:
+                self._action_queue.extend([make_action(**{direction: True}) for _ in range(3)])
+                self._action_queue.extend([make_action() for _ in range(4)])
+                self._action_queue.extend([make_action(a=True) for _ in range(18)])
+                self._action_queue.extend([make_action() for _ in range(20)])
             self._state = "verify"
             return None
 
-        # Face direction → settle → Y press → cooldown
-        # Tile change takes ~26 frames after Y ends, so cooldown must be >= 30
-        if self._phase != Phase.PLANT:
-            self._action_queue.extend([make_action(**{direction: True}) for _ in range(4)])
-            self._action_queue.extend([make_action() for _ in range(6)])
-        self._action_queue.extend(use_tool(frames=20, cooldown=30))
+        if fast:
+            if self._phase != Phase.PLANT:
+                face_code = {"down": 0, "up": 1, "right": 2, "left": 3}.get(direction)
+                if face_code is not None and read_player_direction(ram) != face_code:
+                    self._action_queue.extend([make_action(**{direction: True}) for _ in range(2)])
+                    self._action_queue.append(make_action())
+            self._action_queue.extend(use_tool(frames=4, cooldown=4))
+            self._verify_wait = 0
+        else:
+            if self._phase != Phase.PLANT:
+                self._action_queue.extend([make_action(**{direction: True}) for _ in range(4)])
+                self._action_queue.extend([make_action() for _ in range(6)])
+            self._action_queue.extend(use_tool(frames=20, cooldown=30))
         self._state = "verify"
         return None
 
@@ -836,9 +884,17 @@ class GrassPlantTask(Task):
         if self._action_queue:
             return None
 
-        # Wait for input lock to clear (animation done)
+        from harvest.planner.run_strategy import y3_trim_active
+        from harvest.tasks.nav import read_player_action
+
+        fast = y3_trim_active(ram)
         input_lock = int(ram[ADDR_INPUT_LOCK]) if ADDR_INPUT_LOCK < len(ram) else 0
-        if input_lock != 1:
+        if fast:
+            if input_lock != 1 or read_player_action(ram) != 0:
+                self._verify_wait += 1
+                if self._verify_wait < 90:
+                    return None
+        elif input_lock != 1:
             return None
 
         if self._target_tile is None:
@@ -850,6 +906,9 @@ class GrassPlantTask(Task):
 
         if self._phase == Phase.CLEAR:
             if tid in LIFTABLE_TILES:
+                if fast and self._verify_wait < 20:
+                    self._verify_wait += 1
+                    return None
                 self._failures += 1
                 self._swing_fails[(tx, ty)] = self._swing_fails.get((tx, ty), 0) + 1
                 if self._swing_fails[(tx, ty)] >= 2:
@@ -867,6 +926,9 @@ class GrassPlantTask(Task):
                 if self._act_count <= 20 or self.debug:
                     print(f"[GRASS] TILL OK ({tx},{ty}) -> 0x{tid:02X} tilled={self.tilled_count}")
             else:
+                if fast and self._verify_wait < 14:
+                    self._verify_wait += 1
+                    return None
                 self._failures += 1
                 # One unregistered swing is retried; a second miss gives up on
                 # the square (the bag then skips it) instead of looping.
@@ -877,6 +939,9 @@ class GrassPlantTask(Task):
                     print(f"[GRASS] TILL FAIL ({tx},{ty}) still 0x{tid:02X} failures={self._failures}")
         elif self._phase == Phase.CUT:
             if tid in self._target_ids():
+                if fast and self._verify_wait < 14:
+                    self._verify_wait += 1
+                    return None
                 self._failures += 1
                 self._failed_tiles.add((tx, ty))
         else:
@@ -886,6 +951,11 @@ class GrassPlantTask(Task):
             grass = int(read_ram_value(ram, "planted_grass"))
             seeds = int(read_ram_value(ram, "grass_seeds"))
             if seeds >= self._bag_seeds:
+                if self._verify_wait >= 20 and self._stamina_short(ram):
+                    return TaskResult(
+                        status=TaskStatus.SUCCESS,
+                        reason=f"stamina_low cleared={self.cleared_count} tilled={self.tilled_count} planted={self.planted_count}",
+                    )
                 if self._verify_wait < 240:  # the animation outlives the input lock
                     self._verify_wait += 1
                     return None
@@ -948,7 +1018,8 @@ class GrassPlantTask(Task):
         self._tool_mgr.update(ram)
         current = self._tool_mgr.current
 
-        if current == wanted:
+        from harvest.core.tile_catalog import tool_matches
+        if tool_matches(current, wanted):
             if self.debug:
                 print(f"[GRASS] Found {self._phase} tool")
             # The first swing after an X cycle is swallowed by the switch animation.
@@ -994,7 +1065,10 @@ class GrassPlantTask(Task):
         self._prev_berry_count = cur_pb
 
         # ---- Timeout per target ----
-        if self._steps_on_target > self.max_steps_per_target and self._target_tile is not None:
+        from harvest.planner.run_strategy import y3_trim_active
+
+        target_limit = min(self.max_steps_per_target, 450) if (self.cut_only and y3_trim_active(world.ram)) else self.max_steps_per_target
+        if self._steps_on_target > target_limit and self._target_tile is not None:
             self._failed_tiles.add(self._target_tile)
             self._failures += 1
             if self.stands and self._chunk_origin is not None:
@@ -1015,8 +1089,13 @@ class GrassPlantTask(Task):
         # Dialog dismissal (only after queue is empty so tool swings aren't interrupted)
         input_lock = int(world.ram[ADDR_INPUT_LOCK]) if ADDR_INPUT_LOCK < len(world.ram) else 1
         hay = int(read_ram_value(world.ram, "stored_grass"))
-        if input_lock == 1 and self.cut_only and self.hay_goal and hay >= self.hay_goal:
-            return TaskResult(TaskStatus.SUCCESS, reason=f"hay stocked {self._hay_before}->{hay} goal={self.hay_goal}")
+        if input_lock == 1 and self.cut_only and self.cut_tile_ids is None:
+            if hay >= 999:
+                return TaskResult(TaskStatus.SUCCESS, reason=f"hay at ROM cap {self._hay_before}->{hay}")
+            if self.stop_on_frog and (int(read_ram_value(world.ram, "event_flags_1f5a", raw=True)) & 0x2000):
+                return TaskResult(TaskStatus.SUCCESS, reason=f"summer frog +2 happiness hay {self._hay_before}->{hay}")
+            if self.hay_goal is not None and hay >= self.hay_goal:
+                return TaskResult(TaskStatus.SUCCESS, reason=f"hay stocked {self._hay_before}->{hay} goal={self.hay_goal}")
         if input_lock == 1 and self._state == "scan" and self.till_only \
                 and self.till_limit and self.tilled_count >= self.till_limit:
             return TaskResult(status=TaskStatus.SUCCESS, reason=f"tilled={self.tilled_count}")

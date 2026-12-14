@@ -921,6 +921,45 @@ class HotSpringBathLoopTests(unittest.TestCase):
         self.assertLess(sim.x, SPA_WATER_MIN_X_PX, "the farmer must be west of the water before the walk home starts")
         self.assertEqual(sim.swings, 0)
 
+    def test_fast_spa_routes_dedup_path_and_use_cliff_jumps(self) -> None:
+        """Farm→spa deduplicates path plaza, clears the (24,22) boulder, and return jumps both cliffs."""
+        farm = farm_to_spa_waypoints(208, 378, tilemap=0x00, fast=True)
+        path_px = [wp.target_px for wp in farm if wp.tilemap == 0x0C]
+        self.assertEqual(path_px.count((132, 128)), 1)
+        mtn_in = [wp.target_px for wp in ROUTES["mountain_entry_to_outdoor_spa_fast"]]
+        self.assertIn((424, 344), mtn_in)
+        self.assertEqual(mtn_in[-5], (424, 248))
+        mtn_out = [wp.target_px for wp in ROUTES["outdoor_spa_to_farm_fast"] if wp.tilemap == 0x10]
+        self.assertIn((408, 408), mtn_out)
+        self.assertIn((408, 472), mtn_out)
+        self.assertIn((472, 584), mtn_out)
+        self.assertIn((472, 720), mtn_out)
+        self.assertNotIn((72, 368), mtn_out)
+
+    def test_continuous_waypoints_advances_without_idle_frame(self) -> None:
+        from harvest.maps.map_types import Waypoint
+        from harvest.planner.tasks.multi_nav import MultiMapNavTask
+
+        ram = _blank_ram()
+        ram[ADDR_TILEMAP] = 0x10
+        ram[ADDR_INPUT_LOCK] = 1
+        ram[ADDR_X], ram[ADDR_X + 1] = 408 & 0xFF, 408 >> 8
+        ram[ADDR_Y], ram[ADDR_Y + 1] = 408 & 0xFF, 408 >> 8
+        nav = MultiMapNavTask(
+            waypoints=[
+                Waypoint(0x10, (408, 408), radius=8),
+                Waypoint(0x10, (408, 472), radius=8, run_direction="down", force_run=True),
+            ],
+            initial_settle_frames=0,
+            continuous_waypoints=True,
+        )
+        nav.reset(_world(ram))
+        res = nav.step(_world(ram))
+        self.assertEqual(res.status, TaskStatus.RUNNING)
+        # Immediately holding Down+B for waypoint 2 instead of a 1-frame neutral stop.
+        self.assertEqual(int(res.action.action[5]), 1)
+        self.assertEqual(int(res.action.action[0]), 1)
+
 
 if __name__ == "__main__":
     unittest.main()

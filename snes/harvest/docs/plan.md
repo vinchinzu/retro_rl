@@ -1,9 +1,20 @@
 # Plan: Harvest Moon (SNES)
 
-**Next session: read [tasks/NEXT_SESSION_TODO.md](tasks/NEXT_SESSION_TODO.md) first** (runs in flight, how to record a 999, the overplant/stagger design).
+**Next session: read [tasks/NEXT_SESSION_TODO.md](tasks/NEXT_SESSION_TODO.md) first** (`3d50608d` 999/999 Clean baseline, 2026-12-09 Year-1-upward speed/reliability/C-shape overhaul, and Year-1 `cshape_v1` bench command).
 
 Future work. Verified results: [STATUS.md](STATUS.md). Campaign detail:
 [MASTER_PLAN.md](perfect_rancher/MASTER_PLAN.md). Current priorities are below.
+
+## 2026-12-09: Year-1-upward overhaul & C-shape 7-crop layout (uncommitted above `3d50608d`)
+
+Baseline `pdet_20261208` (**999/999 Clean** with 54-part video) is committed as `3d50608d`. The working tree adds four groups of fixes verified offline (211 tests) and on live SNES ROM pins (see full file/line breakdown and metrics in [tasks/NEXT_SESSION_TODO.md](tasks/NEXT_SESSION_TODO.md)):
+
+1. **Shed → Barn fast path & single shed visit**: `EnsureAnimalToolsTask` grabs both tools in one shed visit (`exit_when_done=False`), direct `shed_to_barn` route avoids the west detour, trimmed `NAV_TO_BARN`/`ENTER_BARN`/shelf settles, and shelf swap-and-nudge retry enabled in all years.
+2. **Zero missed cows / zero avoidable sick-cow vaccines + smart barn care**: `pending_house_gold()` blocks unaffordable animal-shop trips on carpenter-payment mornings (Y2SuD6); animal shop `0x24` added to `ExitToFarmTask`/`_try_map_lock_exit`; `_skip_optional_money_route` never skips shop exit or `COW_CHORES` with cows; late-Summer Y1 (`day >= 19`) pre-sizes pasture for Cow #1 + hens (eliminates Y1 Winter `hay_short=1` vaccines). In score runs, `skip_capped` skips talk+brush on 255-happiness cows and `milking_needed()` skips milking once campaign gold is funded (ROM `CowFeedingandStatus` check confirmed only unfed nights / outdoor bad weather / tool hits cause sickness or happiness loss).
+3. **Notch-8 → C-shape 7-crop layout + compact east pasture (`HARVEST_RING_LAYOUT=cshape`)**: pitch-4 lattice below the shipping bin with 1-tile shared lanes and automatic east pasture beside the barn; uses mirrored **notch-8** (`eight_east_notch`/`eight_west_notch`, 8 crops/bag) before Golden Sprinkler (Year 1) for higher profit, then switches to mirrored **C-shape 7** (`seven_east_access`/`seven_west_access`, `plant_center=False`, 8-stamina-per-plot `pocket_water_reserve`) once Golden Sprinkler is owned (Year 2+).
+4. **`CUT_FODDER` & travel glitch cleanup**: pasture-bounded nearest-first cutting with 450f target cap, 360f idle bail on carpenter pay (Y2SuD2), and house-exit sidestep / shed-door restand / mountain camp escape enabled in all years.
+
+**Next gate**: bounded-core Year-1 power-on bench (`HARVEST_RING_LAYOUT=cshape HARVEST_STRATEGY=score_herd`, `--power-on --until-year 2 --out recordings/y1_bench/cshape_v1.json`) to confirm Year 1 economy, D2 clear, Golden Sprinkler on C-shape plots, and zero Y1 Winter vaccines before any full 3-year run.
 
 ## 2026-11-17 evening: why r41..r47 missed 999, and the Year-3 switches (nothing committed)
 

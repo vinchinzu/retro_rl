@@ -186,10 +186,61 @@ def pasture_day_phases(ram, *, afternoon: bool = False) -> List[PhaseSpec]:
             cover_buy = True
     phases: List[PhaseSpec] = []
     if errand.cut:
-        params = {"cut_only": True, "hay_goal": hay_cut_target(ram)}
+        hay_goal = hay_cut_target(ram)
+        params = {"cut_only": True, "hay_goal": hay_goal}
         if run_strategy.field_cover():
-            params["bounds"] = (2, 3, 62, 60)
+            if run_strategy.y3_trim_active(ram):
+                from harvest.core.tile_catalog import MATURE_GRASS_TILES
+                from harvest.tasks.grass_planter import PASTURE_BOUNDS
+                from harvest.tasks.nav import get_tile_at
+                px0, py0, px1, py1 = PASTURE_BOUNDS
+                pasture_mature = sum(
+                    1
+                    for y in range(py0, py1 + 1)
+                    for x in range(px0, px1 + 1)
+                    if get_tile_at(ram, x, y) in MATURE_GRASS_TILES
+                )
+                need = max(1, hay_goal - int(read_ram_value(ram, "stored_grass")))
+                if pasture_mature < need:
+                    params["bounds"] = (2, 3, 62, 60)
+            else:
+                params["bounds"] = (2, 3, 62, 60)
         phases.append(PhaseSpec("CUT_FODDER", "grass", params, failure_policy="optional"))
+    elif (
+        run_strategy.field_cover()
+        and run_strategy.y3_trim_active(ram)
+        and int(read_ram_value(ram, "year", raw=True) or 0) >= 2
+        and int(read_ram_value(ram, "season")) == 1
+        and 1 <= int(read_ram_value(ram, "day")) <= 28
+        and int(read_ram_value(ram, "happiness")) < 996
+        and int(read_ram_value(ram, "stored_grass")) < 999
+        and not (int(read_ram_value(ram, "event_flags_1f5a", raw=True)) & 0x2000)
+    ):
+        from harvest.core.tile_catalog import MATURE_GRASS_TILES
+        from harvest.tasks.grass_planter import PASTURE_BOUNDS
+        from harvest.tasks.nav import get_tile_at
+        px0, py0, px1, py1 = PASTURE_BOUNDS
+        pasture_mature = sum(
+            1
+            for y in range(py0, py1 + 1)
+            for x in range(px0, px1 + 1)
+            if get_tile_at(ram, x, y) in MATURE_GRASS_TILES
+        )
+        farm_mature = pasture_mature or any(
+            get_tile_at(ram, x, y) in MATURE_GRASS_TILES
+            for y in range(3, 61)
+            for x in range(2, 63)
+        )
+        if farm_mature:
+            hay = int(read_ram_value(ram, "stored_grass"))
+            frog_params: Dict[str, Any] = {
+                "cut_only": True,
+                "hay_goal": min(999, hay + 32),
+                "stop_on_frog": True,
+            }
+            if pasture_mature < 16:
+                frog_params["bounds"] = (2, 3, 62, 60)
+            phases.append(PhaseSpec("CUT_FODDER", "grass", frog_params, failure_policy="optional"))
     if buy_to:
         # The clerk loop is ~650 frames a bag (21 bags hit the old 14,000f cap); the shop clock is frozen.
         timeout = max(14_000, 4_000 + BAG_BUY_FRAMES * (buy_to - stock))
@@ -549,26 +600,62 @@ def tool_purchase_phases(items=None) -> List[PhaseSpec]:
 
 
 def cow_day_phases(ram) -> List[PhaseSpec]:
-    """Feed and talk even before the brush and milker have been bought."""
+    """Feed, care, and milk — skipping unneeded shed tool visits and capped/funded work in score runs."""
     from harvest.core.animal_status import cows_outside
     from harvest.core.ram_catalog import read_ram_value
-    from harvest.planner.livestock_econ import missing_cow_tools
+    from harvest.planner import run_strategy
+    from harvest.planner.livestock_econ import (
+        herd_has_milkable_cow,
+        herd_needs_happiness_care,
+        milking_needed,
+        missing_cow_tools,
+    )
+    from harvest.tasks.cow_task import CARE_CAP, default_skip_capped
 
     missing = missing_cow_tools(ram)
     roundup = [COW_ROUNDUP_PHASE] if cows_outside(ram) else []
-    if not missing:
-        tools, leave, *barn = COW_PHASES
-        return [tools, leave, *roundup, *barn]
-    # The brush alone is worth +3 happiness a day on a calf, so fetch it
-    # without the milker. An empty loft cannot set a trough bit: feed only
-    # when hay exists.
-    brush = int(Tool.BRUSH) not in missing
-    feed = int(read_ram_value(ram, "stored_grass")) > 0
-    return [*([ENSURE_BRUSH_PHASE] if brush else []),
+    if not run_strategy.y3_trim_active(ram):
+        if not missing:
+            tools, leave, *barn = COW_PHASES
+            return [tools, leave, *roundup, *barn]
+        feed = int(read_ram_value(ram, "stored_grass")) > 0
+        have_brush = int(Tool.BRUSH) not in missing
+        have_milker = int(Tool.MILKER) not in missing
+        tool_phases = [ENSURE_BRUSH_PHASE] if have_brush else ([ENSURE_MILKER_PHASE] if have_milker else [])
+        return [
+            *tool_phases,
             EXIT_TO_FARM_PHASE, *roundup, NAV_TO_BARN_PHASE, ENTER_BARN_PHASE,
             PhaseSpec("COW_CHORES", "cow_chores",
-                      {"talk": True, "brush": brush, "milk": False, "feed": feed},
-                      required_maps=(0x27,)), EXIT_BARN_PHASE]
+                      {"talk": True, "brush": have_brush, "milk": have_milker, "feed": feed},
+                      required_maps=(0x27,)),
+            EXIT_BARN_PHASE,
+        ]
+    skip_capped = default_skip_capped(ram)
+    want_care = True if not skip_capped else herd_needs_happiness_care(ram, cap=CARE_CAP)
+    want_brush = want_care and int(Tool.BRUSH) not in missing
+    want_milk = (
+        int(Tool.MILKER) not in missing
+        and milking_needed(ram)
+        and (True if not skip_capped else herd_has_milkable_cow(ram))
+    )
+    if not missing and want_brush and want_milk:
+        tools, leave, *barn = COW_PHASES
+        return [tools, leave, *roundup, *barn]
+    feed = int(read_ram_value(ram, "stored_grass")) > 0
+    if want_brush:
+        tool_phases = [ENSURE_BRUSH_PHASE]
+    elif want_milk:
+        tool_phases = [ENSURE_MILKER_PHASE]
+    else:
+        tool_phases = []
+    return [
+        *tool_phases,
+        EXIT_TO_FARM_PHASE, *roundup, NAV_TO_BARN_PHASE, ENTER_BARN_PHASE,
+        PhaseSpec("COW_CHORES", "cow_chores",
+                  {"talk": want_care, "brush": want_brush, "milk": want_milk, "feed": feed, "skip_capped": skip_capped},
+                  required_maps=(0x27,)),
+        EXIT_BARN_PHASE,
+    ]
 
 BUY_COW_PHASES: List[PhaseSpec] = [
     EXIT_TO_FARM_PHASE,
@@ -866,10 +953,6 @@ def _crop_work_phases(
     plant_seeds = bool(has_seeds and policy.include_planting and not late_day)
     needs_manual_water = bool(not is_rainy and (has_waterable or plant_seeds))
     needs_crop_phase = plant_seeds or needs_manual_water
-    if late_day:
-        needs_crop_phase = bool(has_waterable and not is_rainy)
-        plant_seeds = False
-        needs_manual_water = bool(has_waterable and not is_rainy)
     if not policy.include_watering or not needs_crop_phase:
         return []
 
@@ -884,103 +967,36 @@ def _crop_work_phases(
 
 
 __all__ = [
-    "EXIT_HOUSE_PHASE",
-    "EXIT_TO_FARM_PHASE",
-    "LEAVE_HOUSE_TO_FARM_PHASE",
-    "NAV_FARM_EXIT_PHASE",
-    "LEAVE_FARM_WEST_PHASE",
-    "EXIT_FARM_WEST_PHASE",
-    "BUY_SEEDS_PHASE",
-    "buy_seeds_phase",
-    "tool_purchase_phases",
-    "MOUNTAIN_BERRY_PHASE",
-    "MOUNTAIN_BERRY_PHASES",
-    "mountain_berry_count_for_day",
-    "mountain_berry_phase",
-    "NAV_CROP_PHASE",
-    "HARVEST_ROUTE_PHASE",
-    "CLEAR_BUSHES_PHASE",
-    "TILL_FIELD_PHASE",
-    "DYNAMIC_OUTDOOR_PLAN_PHASE",
-    "ENSURE_WATERING_CAN_PHASE",
-    "ENSURE_CROP_SEEDS_PHASE",
-    "ENSURE_ANIMAL_TOOLS_PHASE",
-    "ENSURE_BRUSH_PHASE",
-    "ENSURE_MILKER_PHASE",
-    "CROP_ESTABLISH_PHASE",
-    "CROP_WATER_PHASE",
-    "HOT_SPRING_STAMINA_PHASE",
-    "RETURN_HOME_PHASE",
-    "GO_TO_SLEEP_PHASE",
-    "EVE_TALK_LOOP_PHASE",
-    "EVE_TALK_LOOP_PHASES",
-    "FLOWER_FESTIVAL_PHASES",
-    "PROPOSE_EVE_PHASES",
-    "NAV_TO_COOP_PHASE",
-    "NAV_BARN_TO_COOP_PHASE",
-    "ENTER_COOP_PHASE",
-    "COOP_CHORES_PHASE",
-    "COOP_GIFT_PHASE",
-    "EXIT_COOP_PHASE",
-    "NAV_TO_COOP_FOR_CHICKEN_SALE_PHASE",
-    "ENTER_COOP_FOR_CHICKEN_SALE_PHASE",
-    "PICKUP_CHICKEN_FOR_SALE_PHASE",
-    "EXIT_COOP_FOR_CHICKEN_SALE_PHASE",
-    "DROP_CHICKEN_FOR_SALE_PHASE",
-    "NAV_TO_ANIMAL_SHOP_FOR_CHICKEN_SALE_PHASE",
-    "REQUEST_CHICKEN_SALE_PHASE",
-    "EXIT_ANIMAL_SHOP_AFTER_CHICKEN_SALE_PHASE",
-    "RETURN_FARM_AFTER_CHICKEN_SALE_PHASE",
-    "SELL_CHICKEN_PHASE",
-    "CHICKEN_SALE_BATCH_DROP_POINTS",
-    "chicken_sale_stage_phases",
-    "chicken_sale_cycle_phases",
-    "chicken_sale_batch_phases",
-    "CHICKEN_PHASES",
-    "CHICKEN_AFTER_BARN_PHASES",
-    "COOP_CURRENT_PHASES",
-    "NAV_TO_BARN_PHASE",
-    "ENTER_BARN_PHASE",
-    "COW_CHORES_PHASE",
-    "EXIT_BARN_PHASE",
-    "COW_PHASES",
-    "BARN_CURRENT_COW_PHASES",
-    "BUY_COW_PHASES",
-    "BUY_COW_FIRST_PHASES",
-    "CLEAR_FIELD_PHASE",
-    "CLEAR_PHASES",
-    "DAY1_PHASES",
-    "BOOT_TO_DAY2_PHASES",
-    "TOWN_EXPLORE_PHASE",
-    "READY_TO_GO_HOME_PHASE",
-    "GET_HAMMER_MACRO_PHASE",
-    "GET_AXE_MACRO_PHASE",
-    "GET_SICKLE_MACRO_PHASE",
-    "LEAVE_HOUSE_MACRO_PHASE",
-    "SPRING4_PHASES",
-    "BERRIES_WATER_PHASES",
-    "SUNDAY_PHASES",
-    "RESUME_WATER_PHASES",
-    "HARVEST_PHASES",
-    "SELL_CHICKEN_TEST_PHASES",
-    "SELL_THREE_CHICKENS_TEST_PHASES",
-    "SELL_THREE_CHICKENS_BATCH_TEST_PHASES",
-    "PHASE_SEQUENCES",
-    "PHASE_SEQUENCE",
-    "BERRY_CUTOFF_HOUR",
-    "OPTIONAL_BERRY_PHASES",
-    "OPTIONAL_SHOP_PHASES",
-    "OPTIONAL_CHICKEN_SALE_PHASES",
-    "OPTIONAL_COW_PURCHASE_PHASES",
-    "OPTIONAL_MONEY_PHASES",
-    "GO_HOME_TRIGGER_PHASES",
-    "crop_establish_phases",
-    "crop_water_phases",
-    "pocket_clear_phase",
-    "pocket_plant_phases",
-    "_crop_work_phases",
-    "ATTEND_FESTIVAL_PHASE",
-    "SUNDAY_CHURCH_PHASE",
-    "SUNDAY_MOUNTAIN_PHASE",
+    "EXIT_HOUSE_PHASE", "EXIT_TO_FARM_PHASE", "LEAVE_HOUSE_TO_FARM_PHASE",
+    "NAV_FARM_EXIT_PHASE", "LEAVE_FARM_WEST_PHASE", "EXIT_FARM_WEST_PHASE",
+    "BUY_SEEDS_PHASE", "buy_seeds_phase", "tool_purchase_phases",
+    "MOUNTAIN_BERRY_PHASE", "MOUNTAIN_BERRY_PHASES", "mountain_berry_count_for_day", "mountain_berry_phase",
+    "NAV_CROP_PHASE", "HARVEST_ROUTE_PHASE", "CLEAR_BUSHES_PHASE", "TILL_FIELD_PHASE",
+    "DYNAMIC_OUTDOOR_PLAN_PHASE", "ENSURE_WATERING_CAN_PHASE", "ENSURE_CROP_SEEDS_PHASE",
+    "ENSURE_ANIMAL_TOOLS_PHASE", "ENSURE_BRUSH_PHASE", "ENSURE_MILKER_PHASE",
+    "CROP_ESTABLISH_PHASE", "CROP_WATER_PHASE", "HOT_SPRING_STAMINA_PHASE",
+    "RETURN_HOME_PHASE", "GO_TO_SLEEP_PHASE", "EVE_TALK_LOOP_PHASE", "EVE_TALK_LOOP_PHASES",
+    "FLOWER_FESTIVAL_PHASES", "PROPOSE_EVE_PHASES",
+    "NAV_TO_COOP_PHASE", "NAV_BARN_TO_COOP_PHASE", "ENTER_COOP_PHASE", "COOP_CHORES_PHASE",
+    "COOP_GIFT_PHASE", "EXIT_COOP_PHASE", "NAV_TO_COOP_FOR_CHICKEN_SALE_PHASE",
+    "ENTER_COOP_FOR_CHICKEN_SALE_PHASE", "PICKUP_CHICKEN_FOR_SALE_PHASE",
+    "EXIT_COOP_FOR_CHICKEN_SALE_PHASE", "DROP_CHICKEN_FOR_SALE_PHASE",
+    "NAV_TO_ANIMAL_SHOP_FOR_CHICKEN_SALE_PHASE", "REQUEST_CHICKEN_SALE_PHASE",
+    "EXIT_ANIMAL_SHOP_AFTER_CHICKEN_SALE_PHASE", "RETURN_FARM_AFTER_CHICKEN_SALE_PHASE",
+    "SELL_CHICKEN_PHASE", "CHICKEN_SALE_BATCH_DROP_POINTS",
+    "chicken_sale_stage_phases", "chicken_sale_cycle_phases", "chicken_sale_batch_phases",
+    "CHICKEN_PHASES", "CHICKEN_AFTER_BARN_PHASES", "COOP_CURRENT_PHASES",
+    "NAV_TO_BARN_PHASE", "ENTER_BARN_PHASE", "COW_CHORES_PHASE", "EXIT_BARN_PHASE",
+    "COW_PHASES", "BARN_CURRENT_COW_PHASES", "BUY_COW_PHASES", "BUY_COW_FIRST_PHASES",
+    "CLEAR_FIELD_PHASE", "CLEAR_PHASES", "DAY1_PHASES", "BOOT_TO_DAY2_PHASES",
+    "TOWN_EXPLORE_PHASE", "READY_TO_GO_HOME_PHASE",
+    "GET_HAMMER_MACRO_PHASE", "GET_AXE_MACRO_PHASE", "GET_SICKLE_MACRO_PHASE", "LEAVE_HOUSE_MACRO_PHASE",
+    "SPRING4_PHASES", "BERRIES_WATER_PHASES", "SUNDAY_PHASES", "RESUME_WATER_PHASES", "HARVEST_PHASES",
+    "SELL_CHICKEN_TEST_PHASES", "SELL_THREE_CHICKENS_TEST_PHASES", "SELL_THREE_CHICKENS_BATCH_TEST_PHASES",
+    "PHASE_SEQUENCES", "PHASE_SEQUENCE", "BERRY_CUTOFF_HOUR",
+    "OPTIONAL_BERRY_PHASES", "OPTIONAL_SHOP_PHASES", "OPTIONAL_CHICKEN_SALE_PHASES",
+    "OPTIONAL_COW_PURCHASE_PHASES", "OPTIONAL_MONEY_PHASES", "GO_HOME_TRIGGER_PHASES",
+    "crop_establish_phases", "crop_water_phases", "pocket_clear_phase", "pocket_plant_phases",
+    "_crop_work_phases", "ATTEND_FESTIVAL_PHASE", "SUNDAY_CHURCH_PHASE", "SUNDAY_MOUNTAIN_PHASE",
     "REPAIR_CROPS_PHASE",
 ]

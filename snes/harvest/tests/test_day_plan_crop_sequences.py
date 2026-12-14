@@ -555,9 +555,25 @@ class DayPlanSequenceCropTests(unittest.TestCase):
         self.assertIsInstance(task._task._task, MultiMapNavTask)
         self.assertEqual(task._task._task.waypoints, ROUTES["upper_farm_to_shed"])
 
-    def test_ensure_crop_seeds_uses_house_route_from_west_pocket_edge(self) -> None:
+    def test_ensure_crop_seeds_uses_west_gate_route_from_west_pocket_edge(self) -> None:
+        from test_run_strategy import set_field
         world = make_world(0x00)
+        set_field(world.ram, "year", 2)
         set_player_pos(world.ram, 1 * 16 + 8, 29 * 16 + 8)
+        world.ram[0x0921] = int(Tool.HOE)
+        world.ram[0x0923] = 0x00
+        world.ram[0x092A] = 10
+        task = EnsureCropSeedsTask(seed_type="potato")
+        result = task._start_shed_seed_fetch(world)
+
+        self.assertEqual(result.status, TaskStatus.RUNNING)
+        self.assertIsInstance(task._task, ShedFetchItemTask)
+        self.assertIsInstance(task._task._task, MultiMapNavTask)
+        self.assertEqual(task._task._task.waypoints, ROUTES["west_gate_to_shed"])
+
+    def test_ensure_crop_seeds_uses_house_route_from_house_yard(self) -> None:
+        world = make_world(0x00)
+        set_player_pos(world.ram, 10 * 16 + 8, 22 * 16 + 8)
         world.ram[0x0921] = int(Tool.HOE)
         world.ram[0x0923] = 0x00
         world.ram[0x092A] = 10

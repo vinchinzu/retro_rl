@@ -313,14 +313,20 @@ COURT_FIRST_ENV = "HARVEST_Y3_COURT_FIRST"     # "0" restores harvest-before-cou
 
 
 def court_before_harvest(ram, phase: Optional[PhaseSpec]) -> bool:
-    """Year 3 Spring weekday court: walk to town before the ripe-crop harvest, not after it.
+    """Year 3 court: walk to town/church before the ripe-crop harvest, not after it.
 
-    Ellen's last window is Y3 Spring. With twenty sites some crop is ripe nearly every morning, the harvest runs to the
-    17:00 bin deadline and the court then starts at 17:xx among closed doors (``y3k_b``: loops=0 talks=0 on D27, D28 and
-    D29, Ellen stuck at 484 for 1 heart point). The crops keep on the plant, so the visit goes first.
+    Ellen's last window is Y3 Spring, and Sunday church (Maria/Ann) closes at 17:00. With twenty sites some crop is
+    ripe nearly every morning, the harvest runs to the 17:00 bin deadline and court then starts at 17:xx/18:xx among
+    closed doors. The crops keep on the plant, so the visit goes first.
     """
-    return (phase is not None and phase.phase == "SOCIAL_TOWN" and os.environ.get(COURT_FIRST_ENV, "1") != "0"
-            and _value(ram, "year") >= SPRING_SOW_FIRST_FROM_YEAR and _value(ram, "season") == 0)
+    if phase is None or os.environ.get(COURT_FIRST_ENV, "1") == "0":
+        return False
+    if _value(ram, "year") < SPRING_SOW_FIRST_FROM_YEAR:
+        return False
+    if phase.phase == "SOCIAL_TOWN" and _value(ram, "season") == 0:
+        return True
+    # Final Sunday of the game (Y3 Summer D22..D28): last chance for church before the 17:00 lock.
+    return phase.phase == "SOCIAL_CHURCH" and _value(ram, "season") == 1 and _value(ram, "day") >= 22
 
 
 def social_phase(ram) -> Optional[PhaseSpec]:

@@ -137,6 +137,7 @@ PASTURE_SOW_SEASONS = (0, 1)
 SPRING_HAY_DAYS = 14
 CUT_MIN_MATURE = 8                 # a cut costs a sickle fetch: wait for 8 mature tiles
 HAY_CUT_FLOOR = 48                 # a stocked barn below this still cuts
+STORED_GRASS_CAP = 999             # ROM stored_grass counter caps at 999
 # Keep two laying hens, counting chicks and the incubating egg toward the
 # cap. Surplus breeding adds daily care and town sale trips; the finishing
 # route no longer expands the flock for the ending score.
@@ -211,14 +212,21 @@ def pasture_target_tiles(ram: np.ndarray) -> int:
     if run_strategy.grows_herd() and _value(ram, "year") != 0:
         animals_now = max(animals_now, cow_target(ram) + kept_adults(ram))
     target = max(COW_PASTURE_TILES, GRASS_PER_ANIMAL * (animals_now + 2))
-    if _value(ram, "season") == 1 and _value(ram, "day") >= 19 and _value(ram, "num_cows"):
+    if _value(ram, "season") == 1 and _value(ram, "day") >= 19 and (
+        _value(ram, "num_cows")
+        or (run_strategy.y3_trim_active(ram) and _value(ram, "num_chickens"))
+    ):
         # Last profitable corn bags are funded. Sow Winter feed before Fall,
         # when the vendor counter stops growing. New grass first cuts after
         # nine nights; allow only whole cuts at the observed 80% yield.
         import math
         cows = (run_strategy.cow_target_fall(COW_TARGET_FALL) if _value(ram, "year") == 0
                 else run_strategy.cow_target_later(COW_TARGET_LATER))
-        animals = max(_animals(ram), cows + _value(ram, "num_chickens"))
+        if run_strategy.y3_trim_active(ram):
+            planned_cows = max(1, _value(ram, "num_cows")) if _value(ram, "num_cows") == 0 else cows
+            animals = max(_animals(ram), planned_cows + max(_value(ram, "num_chickens"), HENS_KEPT))
+        else:
+            animals = max(_animals(ram), cows + _value(ram, "num_chickens"))
         growing_days = 60 - _value(ram, "day")
         cuts = max(1, growing_days // HAY_TILES_PER_ANIMAL)
         demand = animals * (growing_days + WINTER_DAYS + 1 + SPRING_HAY_DAYS)
@@ -300,8 +308,8 @@ def hay_cut_target(ram: np.ndarray) -> int:
     """Hay a batch cut should reach: Fall stocks the rest of Fall, Winter, and Spring's regrowth."""
     if _value(ram, "season") == 2:
         left = 30 - _value(ram, "day")
-        return max(hay_wanted(ram), _animals(ram) * (left + 31 + SPRING_HAY_DAYS))
-    return hay_wanted(ram)
+        return min(STORED_GRASS_CAP, max(hay_wanted(ram), _animals(ram) * (left + 31 + SPRING_HAY_DAYS)))
+    return min(STORED_GRASS_CAP, hay_wanted(ram))
 
 
 def pasture_season(ram: np.ndarray) -> bool:
@@ -425,7 +433,13 @@ def livestock_block(ram: np.ndarray, species: str) -> Optional[str]:
         return shop
     if _value(ram, "stored_grass") < hay_wanted(ram):
         return "hay"
-    if _value(ram, "money") < ANIMAL_PRICE[species] + WALLET_RESERVE_G:
+    house_debit = 0
+    if run_strategy.y3_trim_active(ram):
+        from harvest.planner.tasks.home import pending_house_gold
+        house_debit = pending_house_gold(ram)
+        if house_debit and _value(ram, "money") - house_debit < ANIMAL_PRICE[species]:
+            return "house_payment"
+    if _value(ram, "money") < ANIMAL_PRICE[species] + WALLET_RESERVE_G + house_debit:
         return "reserve"
     floor = run_strategy.late_cash_floor_g()
     if floor is not None and _value(ram, "year") >= 2 and _value(ram, "money") - ANIMAL_PRICE[species] < floor:
@@ -538,10 +552,13 @@ def pasture_errand(ram: np.ndarray) -> PastureErrand:
         plant = bool(stock or buy > 0)
     # A cut costs a sickle fetch (2.5-3.8k frames): short herds cut at once,
     # a stocked barn waits for a worthwhile harvest, and for a planting errand.
-    if mature and (
+    # In Y3 Summer cap the cut floor to the remaining days' target so D29 never cuts past 0.
+    cut_target = hay_cut_target(ram)
+    cut_floor = min(HAY_CUT_FLOOR, cut_target) if (_value(ram, "year") >= 2 and season == 1) else HAY_CUT_FLOOR
+    if mature and hay < STORED_GRASS_CAP and cut_target > 0 and (
         hay < hay_wanted(ram)
         or (not plant and mature >= CUT_MIN_MATURE
-            and (hay < HAY_CUT_FLOOR or hay < hay_cut_target(ram)))
+            and (hay < cut_floor or hay < cut_target))
     ):
         return PastureErrand(cut=True)
     return PastureErrand(buy_to_stock=stock + buy if buy > 0 else 0, plant=plant)
@@ -800,6 +817,79 @@ def cow_tools_ready(shed_row_2: int, selected: int, backpack: int) -> bool:
     brush = bool(shed_row_2 & SHED_ROW_2_BRUSH_BIT) or int(Tool.BRUSH) in carried
     milker = bool(shed_row_2 & SHED_ROW_2_MILKER_BIT) or int(Tool.MILKER) in carried
     return brush and milker
+
+
+def remaining_campaign_gold_needed(ram: np.ndarray) -> int:
+    """Conservative gold still needed to finish a 999/999 run with >=35kG cushion above the 99,840G cap."""
+    from harvest.planner import run_strategy
+    from harvest.tasks.buy_seeds import tool_owned
+
+    year = _value(ram, "year")
+    season = _value(ram, "season")
+    planted = _value(ram, "planted_grass")
+    grass_stock = _value(ram, "grass_seeds")
+    cows = _value(ram, "num_cows")
+    hens = _value(ram, "num_chickens")
+    happiness = _value(ram, "happiness")
+    upgrades = _value(ram, "upgrade_flags")
+
+    # 99,840G maxes the money score term; keep a 35kG cushion for hurricanes/medicine/slack.
+    floor_g = 135_000
+    rem_tiles = max(0, 2960 - planted)
+    cover_bags = ((rem_tiles + 7) // 8) + (35 if planted < 2940 else 0)
+    cover_g = max(0, cover_bags - grass_stock) * SHOP_PRICE_G["grass_seed"]
+    target_cows = run_strategy.cow_target_later(12)
+    livestock_g = max(0, target_cows - cows) * ANIMAL_PRICE["cow"] + max(0, 12 - hens) * ANIMAL_PRICE["chicken"]
+    tools_g = sum(TOOL_PRICE[t] for t in missing_cow_tools(ram))
+    if not tool_owned(ram, int(Tool.SPRINKLER)):
+        tools_g += SHOP_PRICE_G["sprinkler"]
+    house_g = (0 if (upgrades & 0x0040) else 5_000) + (0 if (upgrades & 0x0080) else 10_000)
+    hap_g = max(0, (992 - happiness + 2) // 3) * 300 if happiness < 992 else 0
+    misc_g = 15_000 if year < 2 else (8_000 if season == 0 else 4_000)
+
+    # In Year 3, credit 75% of the remaining 496-shipped crop quota (guaranteed revenue for 124/124 crops).
+    crop_credit = 0
+    if year >= 2:
+        shipped = run_strategy.shipped_totals(ram)
+        gross = (
+            (max(0, 496 - shipped["turnip"]) * 60 + max(0, 496 - shipped["potato"]) * 80 if season == 0 else 0)
+            + max(0, 496 - shipped["tomato"]) * 100
+            + max(0, 496 - shipped["corn"]) * 120
+        )
+        crop_credit = int(gross * 0.75)
+
+    return max(floor_g, floor_g + cover_g + livestock_g + tools_g + house_g + hap_g + misc_g - crop_credit)
+
+
+def milking_needed(ram: np.ndarray) -> bool:
+    """False in score runs once the wallet already covers all remaining 999 campaign spending plus cushion."""
+    import os
+    from harvest.planner import run_strategy
+
+    raw = os.environ.get("HARVEST_BARN_SKIP_MILK")
+    if raw is not None and raw.strip() == "0":
+        return True
+    if not run_strategy.active().balance_crops and (raw is None or raw.strip() != "1"):
+        return True
+    return _value(ram, "money") < remaining_campaign_gold_needed(ram)
+
+
+def herd_needs_happiness_care(ram: np.ndarray, *, cap: int = 255) -> bool:
+    """True if any existing cow is still below ``cap`` happiness (or no cow slots are populated)."""
+    from harvest.core.animal_status import read_cow_happiness
+
+    slots = existing_cow_slots(ram)
+    if not slots:
+        return True
+    return any(read_cow_happiness(ram, slot) < cap for slot in slots)
+
+
+def herd_has_milkable_cow(ram: np.ndarray) -> bool:
+    """True if at least one existing cow is an adult (calves/children never produce milk)."""
+    slots = existing_cow_slots(ram)
+    if not slots:
+        return True
+    return any(bool(read_cow_status(ram, slot) & COW_STATUS_ADULT_FLAG) for slot in slots)
 
 
 # ── 5. Rancher ledger (999 paper plan) ───────────────────────────────

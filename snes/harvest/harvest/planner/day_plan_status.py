@@ -206,14 +206,17 @@ def ram_has_waterable_crops(
     bounds: Tuple[int, int, int, int] = DEFAULT_CROP_BOUNDS,
     state_name: Optional[str] = None,
 ) -> bool:
-    """Return True when the current visible farm map contains dry/planted crop tiles."""
+    """Return True when the current visible farm map contains dry/planted crop tiles worth watering."""
+    from harvest.planner import run_strategy
+
     left, top, right, bottom = bounds
     skip_tiles = set(live_harvestable_crop_tiles(ram, state_name, bounds=bounds)) if state_name else set()
     for y in range(top, bottom + 1):
         for x in range(left, right + 1):
             if (x, y) in skip_tiles:
                 continue
-            if tile_needs_watering(get_tile_at(ram, x, y)):
+            tid = get_tile_at(ram, x, y)
+            if tile_needs_watering(tid) and (not run_strategy.y3_trim_active(ram) or run_strategy.crop_tile_uncapped(ram, tid)):
                 return True
     return False
 

@@ -37,9 +37,18 @@ from harvest.tasks.primitives import (
 )
 from harvest.planner.day_plan_status import MOUNTAIN_TILEMAP_IDS, tilemaps_match
 
-# Off by default: the walk-out of the fishing camp changes Year-1 frames from Spring D4 (the fish berry trip), which re-rolls the
-# whole campaign (kdet_20261117: 4 power berries at Winter D1 instead of 6, summit gate shut, wedged). Opt in with HARVEST_CAMP_ESCAPE=1.
-CAMP_ESCAPE = os.environ.get("HARVEST_CAMP_ESCAPE", "0") == "1"
+# Off by default under legacy layout: walking out of the fishing camp changes Year-1 frames from Spring D4.
+# Enabled automatically under cshape or via HARVEST_CAMP_ESCAPE=1.
+def _default_camp_escape() -> bool:
+    raw = os.environ.get("HARVEST_CAMP_ESCAPE")
+    if raw is not None and raw.strip() != "":
+        return raw.strip() == "1"
+    from harvest.maps.farm_pond import ring_layout_name
+
+    return ring_layout_name() == "cshape"
+
+
+CAMP_ESCAPE = _default_camp_escape()
 from harvest.planner.tasks.nav_corridor import (
     ENTITY_SYNC_PERIOD,
     CloseRangeLatch,
@@ -132,6 +141,9 @@ class MultiMapNavTask(NavCorridor, Task):
     # Whole-field cover: a first stand the route cannot reach (Y3 Summer: x=48 north of the 0xA8 bank, 12 evenings
     # in a row) must not forfeit the evening's sowing; the planter takes the next stand it can walk to.
     soft_timeout: bool = False
+    # Opt-in: advance through plain nav waypoints on the same frame without
+    # emitting a 1-frame neutral stop at every corner.
+    continuous_waypoints: bool = False
 
     _scanner: TileScanner = field(default_factory=TileScanner, init=False)
     _initial_waypoints: Optional[List[Waypoint]] = field(default=None, init=False)
@@ -715,7 +727,7 @@ class MultiMapNavTask(NavCorridor, Task):
         # ── Phase: nav ──
         # Check arrival. Process action waypoints in the same frame (no idle
         # thrash frame) so berry lift_throw / bin drop stay frame-tight.
-        if self._at_wp_target(wp, world.ram) and self._phase == "nav":
+        while self._phase == "nav" and wp is not None and self._at_wp_target(wp, world.ram):
             if wp.is_exit:
                 print(f"[MULTI_NAV] Reached exit waypoint, walking {wp.exit_direction}")
                 self._phase = "exit_walk"
@@ -727,7 +739,13 @@ class MultiMapNavTask(NavCorridor, Task):
                 return self._start_waypoint_action(world, wp)
             # Just a nav waypoint, advance
             self._advance_waypoint()
-            return TaskResult(status=TaskStatus.RUNNING, action=ActionResult(make_action()))
+            if not self.continuous_waypoints:
+                return TaskResult(status=TaskStatus.RUNNING, action=ActionResult(make_action()))
+            wp = self._current_wp()
+            if wp is None:
+                return TaskResult(status=TaskStatus.SUCCESS, reason="all waypoints reached")
+            if not self._waypoint_tilemap_matches(tilemap, wp):
+                return TaskResult(status=TaskStatus.RUNNING, action=ActionResult(make_action()))
 
         # Live sprites move between BFS replans, and the close-range walk
         # never replans at all — re-read them on their own cadence so both
@@ -743,6 +761,9 @@ class MultiMapNavTask(NavCorridor, Task):
         run = self._run_direction_result(world, wp)
         if run is not None:
             return run
+        wp = self._current_wp()
+        if wp is None:
+            return TaskResult(status=TaskStatus.SUCCESS, reason="all waypoints reached")
         close = self._close_range_result(world, wp)
         if close is not None:
             return close

@@ -123,7 +123,22 @@ HAY_NOTE = "hay_short"
 # Happiness is a u8 that ``AddCowHappiness`` ($84A5D4) clamps at 255, and the night pass only ever takes it down (unfed, sick, the
 # weather), so a talk (+1) and a brush (+3) on a cow at the cap change nothing the ranch score or the milk price can see.
 CARE_CAP = 255
-SKIP_CAPPED_ENV = "HARVEST_BARN_SKIP_CAPPED"  # =1: a cow at the cap is owed no talk or brush (off: the bench and ledgers expect the flags)
+SKIP_CAPPED_ENV = "HARVEST_BARN_SKIP_CAPPED"  # =1/0 overrides; default on for score runs, off for cash benches
+
+
+def default_skip_capped(ram=None) -> bool:
+    raw = os.environ.get(SKIP_CAPPED_ENV)
+    if raw is not None and raw.strip() != "":
+        return raw.strip() == "1"
+    from harvest.planner import run_strategy
+
+    if not run_strategy.active().balance_crops:
+        return False
+    if ram is None:
+        return run_strategy.y3_trim_active(None)
+    return run_strategy.y3_trim_active(ram)
+
+
 LAST_SHIP_HOUR = 17  # a bottle in the bin from 17:00 is destroyed unpaid (``Dropedonsaleplace``)
 
 
@@ -166,7 +181,7 @@ class CowChoresTask(Task):
     medicine: bool = True  # cure a sick adult cow when medicine is in the carry pair
     timeout: int = 30000
     shift_frames: int = BARN_SHIFT_FRAMES
-    skip_capped: bool = field(default_factory=lambda: os.environ.get(SKIP_CAPPED_ENV) == "1")  # opt in, see ``CARE_CAP``
+    skip_capped: bool = field(default_factory=default_skip_capped)
 
     _walker: BarnWalker = field(default_factory=BarnWalker, init=False)
     _job: Optional[Job] = field(default=None, init=False)

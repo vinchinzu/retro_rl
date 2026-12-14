@@ -644,18 +644,22 @@ def pocket_water_ring_skills(
     *,
     timeout: int = 240,
     nav_timeout: int = 4500,
+    year: int = 0,
+    has_sprinkler: Optional[bool] = None,
 ):
-    """Water the 8-ring from WATER_PLAN_CENTER stands. Skip the untilled notch.
+    """Water the plot's crop tiles from WATER_PLAN_CENTER stands. Skip the untilled notch/opening.
 
     Cardinals from the center; corners from right-middle / left-middle.
     """
+    from harvest.maps.farm_pond import plot_crop_tiles
     from harvest.tasks.crop_geometry import WATER_PLAN_CENTER
 
     cx, cy = center
+    allowed = set(plot_crop_tiles(center, year, has_sprinkler=has_sprinkler))
     plan = [
         ((cx + tdx, cy + tdy), (cx + sdx, cy + sdy), face)
         for tdx, tdy, sdx, sdy, face in WATER_PLAN_CENTER
-        if (tdx, tdy) != (0, 0)
+        if (cx + tdx, cy + tdy) in allowed
     ]
     return _ring_nav_tool_skills(
         plan,

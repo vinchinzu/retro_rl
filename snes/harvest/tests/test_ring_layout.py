@@ -30,7 +30,7 @@ def ring(center):
 
 class PackedLatticeGeometryTests(unittest.TestCase):
     def test_layouts_are_selectable_and_legacy_is_unchanged(self) -> None:
-        self.assertEqual(set(RING_LAYOUTS), {"legacy", "packed", "packed12", "packed18", "blocks"})
+        self.assertEqual(set(RING_LAYOUTS), {"legacy", "packed", "packed12", "packed18", "blocks", "cshape"})
         self.assertEqual(len(RING_LAYOUTS["legacy"]), 9)
         self.assertEqual(RING_LAYOUTS["legacy"][0], WEST_POCKET_PLANT_CENTER)
         self.assertEqual(len(RING_LAYOUTS["packed"]), 26)

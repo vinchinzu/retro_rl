@@ -304,7 +304,9 @@ class GoToSleepTask(Task):
         )
 
     @staticmethod
-    def _route_for_position(pos: Point, tilemap: int) -> List[Tuple[Point, str, int, bool]]:
+    def _route_for_position(
+        pos: Point, tilemap: int, ram=None
+    ) -> List[Tuple[Point, str, int, bool]]:
         if tilemap == 0x16:
             # Bed interaction tile is (3,4). Column 4 faces the diary;
             # first move below its desk when recovering from diary position.
@@ -322,9 +324,12 @@ class GoToSleepTask(Task):
                 lane_x = 104
             else:
                 route, lane_x = [], pos.x
-            return route + [(Point(lane_x, 136), "y", 2, False),
-                            (Point(56, 136), "x", 0, False),
-                            (HOUSE_L1_BED_STAND_PX, "y", 0, False)]
+            from harvest.planner.run_strategy import y3_trim_active
+
+            run_l1 = y3_trim_active(ram) if ram is not None else False
+            return route + [(Point(lane_x, 136), "y", 2, run_l1),
+                            (Point(56, 136), "x", 0, run_l1),
+                            (HOUSE_L1_BED_STAND_PX, "y", 0, run_l1)]
         if tilemap == 0x17:
             if abs(pos.x - HOUSE_L2_BED_STAND_PX.x) <= 8 and abs(pos.y - HOUSE_L2_BED_STAND_PX.y) <= 8:
                 return list(HOUSE_L2_BED_ROUTE_FINAL)
@@ -390,9 +395,9 @@ class GoToSleepTask(Task):
                 return axis_action("up" if dy < 0 else "down", dy)
         return None
 
-    def _move_toward_bed(self, pos: Point, tilemap: int) -> np.ndarray:
+    def _move_toward_bed(self, pos: Point, tilemap: int, ram=None) -> np.ndarray:
         if not self._route:
-            self._route = self._route_for_position(pos, tilemap)
+            self._route = self._route_for_position(pos, tilemap, ram=ram)
             self._route_index = 0
 
         while self._route_index < len(self._route):
@@ -678,7 +683,7 @@ class GoToSleepTask(Task):
             else:
                 return TaskResult(
                     status=TaskStatus.RUNNING,
-                    action=ActionResult(self._move_toward_bed(pos, tilemap)),
+                    action=ActionResult(self._move_toward_bed(pos, tilemap, ram=world.ram)),
                 )
 
         if self._phase == "sleep_attempt":
@@ -725,7 +730,7 @@ class GoToSleepTask(Task):
                 )
                 return TaskResult(
                     status=TaskStatus.RUNNING,
-                    action=ActionResult(self._move_toward_bed(pos, tilemap)),
+                    action=ActionResult(self._move_toward_bed(pos, tilemap, ram=world.ram)),
                 )
             # Overnight fade / dialogue can take several seconds; do not mash
             # a retry that cancels the sleep confirmation.

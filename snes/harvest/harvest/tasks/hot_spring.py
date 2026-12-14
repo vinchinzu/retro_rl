@@ -38,6 +38,7 @@ from harvest.core.scene import SPA_POOL_TILE_BOX, classify_scene_from_ram
 from harvest.maps.map_config import (
     ROUTES,
     Waypoint,
+    farm_coords_look_like_path,
     farm_to_spa_waypoints,
     slice_route_from_position,
 )
@@ -114,12 +115,15 @@ SPA_WATER_MAX_X_PX = 640   # the 0xF7 strip is one tile wide; the farmer lands o
 # swing, and every later cycle repeated it: stamina stuck at 132/160 for 3,600 frames in 4 of ~170 sweep soaks, farmer in the pond.
 # Now the farmer walks flush to the edge, holds A only there until ``player_action`` reads 3, rides the jump, and picks the next
 # direction from where it landed.
-BATH_STILL_FRAMES = 3      # an unchanged x this long means the water blocks the walk: flush against the edge
+BATH_STILL_FRAMES = 3      # fallback when outside the known lip band
+BATH_STILL_FRAMES_LIP = 1  # 1 blocked frame at the known 0xF7 lip (617 west / 646 east) proves flush contact
+BATH_WEST_LIP_MIN_X = 616
+BATH_EAST_LIP_MAX_X = 647
 BATH_APPROACH_MAX = 90     # frames of walking toward the edge before the press goes ahead anyway
 BATH_PRESS_MAX = 40        # frames of A at the edge without a jump before it counts as a miss
 BATH_COAST_MAX = 90        # a jump lasts ~40 frames; this only guards a stuck animation
 BATH_BACKOFF_FRAMES = 14   # walk away from the edge after a miss so the next press starts from a fresh approach
-BATH_SETTLE_FRAMES = 4
+BATH_SETTLE_FRAMES = 0
 BATH_MAX_MISSES = 4        # misses in a row before the soak gives up and walks home
 
 
@@ -228,9 +232,17 @@ class BathCrossing:
         self.n += 1
         d = self.dir
         if self.stage == "approach":
+            from harvest.planner.run_strategy import y3_trim_active
+
             self.still = self.still + 1 if px == self.x else 0
             self.x = px
-            if self.still < BATH_STILL_FRAMES and self.n <= BATH_APPROACH_MAX:
+            fast = y3_trim_active(ram)
+            at_lip = fast and (
+                (d == "right" and px >= BATH_WEST_LIP_MIN_X)
+                or (d == "left" and px <= BATH_EAST_LIP_MAX_X)
+            )
+            still_req = BATH_STILL_FRAMES_LIP if at_lip else BATH_STILL_FRAMES
+            if self.still < still_req and self.n <= BATH_APPROACH_MAX:
                 return make_action(**{d: True, "b": True})
             self.stage, self.n = "press", 0     # A before the farmer is flush became a tool swing, not a jump
         if self.stage == "press":
@@ -245,13 +257,20 @@ class BathCrossing:
         if self.stage == "coast":
             if jumping and self.n <= BATH_COAST_MAX:
                 return make_action(**{d: True, "b": True})
+            from harvest.planner.run_strategy import y3_trim_active
+
+            if BATH_SETTLE_FRAMES <= 0 and y3_trim_active(ram):
+                self.start(px, to_west=to_west)
+                self.x = px
+                return make_action(**{self.dir: True, "b": True})
             self.stage, self.n = "settle", 0
         if self.stage == "backoff":
             if self.n <= BATH_BACKOFF_FRAMES:
                 return make_action(**{_OPPOSITE[d]: True, "b": True})
             self.start(px, to_west=to_west)
             return make_action()
-        if self.n <= BATH_SETTLE_FRAMES:
+        settle_n = BATH_SETTLE_FRAMES if BATH_SETTLE_FRAMES > 0 else 4
+        if self.n <= settle_n:
             return make_action()
         self.start(px, to_west=to_west)
         return make_action()
@@ -356,25 +375,31 @@ class HotSpringStaminaTask(Task):
         return task.step(world)
 
     def _queue_lip_approach(self, ram: np.ndarray) -> None:
-        """Run to the recorded lip before the first B+A water pass."""
+        """Align onto the bath lip row; Year 3+/cshape lets BathCrossing handle horizontal contact."""
+        from harvest.planner.run_strategy import y3_trim_active
+
         px, py = read_player_xy(ram)
         sx, sy = SPA_OUTDOOR_STAND_PX
         dx, dy = sx - px, sy - py
-        # Outdoor run is ~1.5px/frame; pad so we do not start short of 0xF7.
-        if abs(dx) > 8:
+        fast = y3_trim_active(ram)
+        if not fast and abs(dx) > 8:
             axis = "right" if dx > 0 else "left"
             frames = min(90, abs(dx) * 2 // 3 + 12)
             for _ in range(frames):
                 self._action_queue.append(make_action(**{axis: True, "b": True}))
         if abs(dy) > 8:
             axis = "down" if dy > 0 else "up"
-            frames = min(40, abs(dy) * 2 // 3 + 8)
+            frames = min(40, abs(dy) * 2 // 3 + (6 if fast else 8))
             for _ in range(frames):
                 self._action_queue.append(make_action(**{axis: True, "b": True}))
-        for _ in range(8):
-            self._action_queue.append(make_action())
+        if not fast:
+            for _ in range(8):
+                self._action_queue.append(make_action())
 
     def _begin_soak(self, world: WorldState) -> TaskResult:
+        from harvest.planner.run_strategy import y3_trim_active
+
+        fast = y3_trim_active(world.ram)
         self._phase = "soak"
         self._task = None
         self._soak_steps = 0
@@ -387,8 +412,9 @@ class HotSpringStaminaTask(Task):
         self._jumps_seen = 0
         self._was_jumping = False
         self._action_queue.clear()
-        for _ in range(8):
-            self._action_queue.append(make_action())
+        if not fast:
+            for _ in range(8):
+                self._action_queue.append(make_action())
         self._queue_lip_approach(world.ram)
         stam = Stamina.from_ram(world.ram)
         target = self._stamina_target(world.ram)
@@ -398,7 +424,15 @@ class HotSpringStaminaTask(Task):
             f"pos={read_player_xy(world.ram)} "
             f"water_tile={SPA_WATER_TILE} id=0x{SPA_WATER_TILE_ID:02X}"
         )
-        return TaskResult(status=TaskStatus.RUNNING, action=ActionResult(make_action()))
+        if not fast:
+            return TaskResult(status=TaskStatus.RUNNING, action=ActionResult(make_action()))
+        queued = drain_action_queue(self._action_queue)
+        if queued is not None:
+            return queued
+        return TaskResult(
+            status=TaskStatus.RUNNING,
+            action=ActionResult(self._bath.action(world.ram)),
+        )
 
     def _finish_success(self, world: WorldState, reason: str) -> TaskResult:
         stam = read_stamina(world.ram)
@@ -438,17 +472,23 @@ class HotSpringStaminaTask(Task):
                 reason=f"refusing return unrestored ({reason}); {stam}",
             )
         if self.return_to_farm:
+            from harvest.planner.run_strategy import y3_trim_active
+
+            fast = y3_trim_active(world.ram)
+            route_key = "outdoor_spa_to_farm_fast" if fast else "outdoor_spa_to_farm"
             waypoints = self._sliced_route(
-                "outdoor_spa_to_farm", world, fallback="mountain_to_farm"
+                route_key, world, fallback="mountain_to_farm"
             )
             if waypoints:
+                tilemap = int(world.ram[ADDR_TILEMAP]) if ADDR_TILEMAP < len(world.ram) else 0
                 return self._activate(
                     "return_farm",
                     MultiMapNavTask(
                         name="spa_return_farm",
                         waypoints=waypoints,
                         timeout=self.nav_timeout,
-                        initial_settle_frames=15,
+                        initial_settle_frames=(0 if tilemap == MOUNTAIN_TILEMAP else 15) if fast else 15,
+                        continuous_waypoints=fast,
                     ),
                     world,
                 )
@@ -492,8 +532,11 @@ class HotSpringStaminaTask(Task):
                     f"pos={read_player_xy(ram)}; begin A-bath"
                 )
                 return self._begin_soak(world)
+            from harvest.planner.run_strategy import y3_trim_active
+
+            fast = y3_trim_active(ram)
             waypoints = self._sliced_route(
-                "mountain_entry_to_outdoor_spa",
+                "mountain_entry_to_outdoor_spa_fast" if fast else "mountain_entry_to_outdoor_spa",
                 world,
                 fallback="mountain_entry_to_spa",
             )
@@ -512,7 +555,8 @@ class HotSpringStaminaTask(Task):
                         name="mountain_to_outdoor_spa",
                         waypoints=waypoints,
                         timeout=self.nav_timeout,
-                        initial_settle_frames=10,
+                        initial_settle_frames=0 if fast else 10,
+                        continuous_waypoints=fast,
                     ),
                     world,
                 )
@@ -521,8 +565,11 @@ class HotSpringStaminaTask(Task):
         if is_farm_tilemap(tilemap) or tilemap == PATH_TILEMAP:
             if self._stamina_ok(ram) and is_farm_tilemap(tilemap):
                 return self._finish_success(world, "stamina already sufficient")
+            from harvest.planner.run_strategy import y3_trim_active
+
+            fast = y3_trim_active(ram)
             px, py = read_player_xy(ram)
-            route = list(farm_to_spa_waypoints(px, py, tilemap))
+            route = list(farm_to_spa_waypoints(px, py, tilemap, fast=fast))
             if route:
                 sliced = slice_route_from_position(route, px, py, tilemap=tilemap)
                 if len(sliced) < len(route):
@@ -546,13 +593,15 @@ class HotSpringStaminaTask(Task):
                     status=TaskStatus.FAILURE,
                     reason="missing farm_to_spa / farm_to_mountain route",
                 )
+            settle = (0 if (is_farm_tilemap(tilemap) and not farm_coords_look_like_path(px, py)) else 20) if fast else 20
             return self._activate(
                 "route_mountain",
                 MultiMapNavTask(
                     name="farm_to_spa",
                     waypoints=list(route),
                     timeout=self.nav_timeout,
-                    initial_settle_frames=20,
+                    initial_settle_frames=settle,
+                    continuous_waypoints=fast,
                 ),
                 world,
             )
@@ -605,7 +654,9 @@ class HotSpringStaminaTask(Task):
                     return exiting
             px, _py = read_player_xy(world.ram)
             # Still east of pond — keep pushing west before multi-nav.
-            if px > 600:
+            from harvest.planner.run_strategy import y3_trim_active
+
+            if px >= (SPA_WATER_MIN_X_PX if y3_trim_active(world.ram) else 601):
                 print(f"[SPA] post-soak still east lip x={px}; extra west push")
                 for _ in range(10):
                     self._action_queue.append(
@@ -761,8 +812,11 @@ class HotSpringStaminaTask(Task):
             self._action_queue.extend(spa_pond_exit_actions())
             self._exit_tail = True
         elif not self._exit_tail:
-            self._action_queue.extend(make_action(left=True, b=True) for _ in range(28))
-            self._action_queue.extend(make_action() for _ in range(12))
+            from harvest.planner.run_strategy import y3_trim_active
+
+            if not y3_trim_active(ram):
+                self._action_queue.extend(make_action(left=True, b=True) for _ in range(28))
+                self._action_queue.extend(make_action() for _ in range(12))
             self._exit_tail = True
         return drain_action_queue(self._action_queue)
 

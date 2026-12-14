@@ -32,11 +32,11 @@ WATER_SPA_REFRESHES_PER_DAY = 4
 # frozen at 18:xx, so the field's ~6,200 stamina is about sixty soaks. Another soak is allowed only while the last pass
 # hoed or sowed something, which is what keeps a wedged planter from soaking for ever.
 # Whole-field fodder cuts use the same guard with measured hay gains toward their stock target.
-COVER_PHASES = frozenset({"COVER_FIELD", "COVER_TILL", "CUT_FODDER"})
+COVER_PHASES = frozenset({"COVER_FIELD", "COVER_TILL", "CUT_FODDER", "COVER_CLEAR_ROCKS", "COVER_CLEAR_STUMPS"})
 # A pass that hoed and sowed nothing is forgiven this many times an evening: a soak can fail on a blocked gate (ROM probe:
 # "no_path sealed" at the west gate, then the next try went through), and ending the sowing there would carry the bags overnight.
 COVER_IDLE_PASSES = 3
-_PROGRESS = re.compile(r"(?:tilled|planted|hay_added)=(\d+)")
+_PROGRESS = re.compile(r"(?:tilled|planted|hay_added|cleared)=(\d+)")
 
 
 def _made_progress(result_reason: str) -> bool:
@@ -171,6 +171,10 @@ def evening_clear_phases(
     Spring tills and clears open ground.
     """
     if not late_day or not has_debris or (season is not None and season == 3):
+        return []
+    from harvest.planner.d2_work import d2_defer_clear_enabled
+
+    if d2_defer_clear_enabled():
         return []
     phases: List[PhaseSpec] = []
     include_spa = bool(getattr(policy, "include_spa", True))

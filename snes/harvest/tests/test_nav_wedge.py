@@ -130,6 +130,21 @@ class NavTaskWedgeTests(unittest.TestCase):
             world.ram[ADDR_X] = x & 0xFF
             world.ram[ADDR_X + 1] = (x >> 8) & 0xFF
 
+    def test_near_target_unwedge_resets_no_progress_window(self) -> None:
+        """A near-target stall (dist <= 64) must get its repath window after clearing temp_blocked, not fail 1f later."""
+        import os
+        from unittest.mock import patch
+        task = NavTask(name="nav_hoe_ring_3_down", target_px=Point(232, 456), radius=8, soft_radius=12, timeout=3000)
+        world = _world(player=(14, 27), solid=False)
+        task.reset(world)
+        task._pathfinder.temp_blocked.add((14, 28))
+        with patch.dict(os.environ, {"HARVEST_FAST_ALL_YEARS": "1"}):
+            for _ in range(NAV_WEDGE_FRAMES + 20):
+                res = task.step(world)
+                self.assertEqual(res.status, TaskStatus.RUNNING, f"unexpected early stop: {res.reason}")
+        self.assertEqual(task._unwedges, 1)
+        self.assertEqual(task._pathfinder.temp_blocked, set())
+
 
 class MultiMapNavWedgeTests(unittest.TestCase):
     def test_a_wiggling_walk_gets_one_repath_then_fails(self) -> None:

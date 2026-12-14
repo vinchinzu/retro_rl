@@ -340,8 +340,11 @@ def _build_grass(ctx: TaskBuildContext, spec: PhaseSpec, world: WorldState) -> T
     bounds = (0, 0, 63, 63) if (covering or cut_tile_ids is not None) else tuple(spec.params.get("bounds", PASTURE_BOUNDS))
     final_fill = bool(spec.params.get("final_fill", False))
     ragged = bool(spec.params.get("ragged", False))
+    raw_hay_goal = spec.params.get("hay_goal")
     work = GrassPlantTask(
-        bounds=bounds, no_go_rects=[], cut_only=cutting, cut_tile_ids=cut_tile_ids, till_only=tilling, hay_goal=int(spec.params.get("hay_goal", 0)),
+        bounds=bounds, no_go_rects=[], cut_only=cutting, cut_tile_ids=cut_tile_ids, till_only=tilling,
+        hay_goal=None if raw_hay_goal is None else int(raw_hay_goal),
+        stop_on_frog=bool(spec.params.get("stop_on_frog", False)),
         target_tiles=0 if cutting or tilling or covering else int(spec.params.get("target_tiles", 32)),
         till_limit=int(spec.params.get("till_limit", 32)) if tilling and not covering else 0,
         bag_limit=0 if cutting or tilling else int(spec.params.get("bag_limit", 2)),
@@ -378,6 +381,17 @@ def _build_grass(ctx: TaskBuildContext, spec: PhaseSpec, world: WorldState) -> T
 def _build_directional_transition(
     ctx: TaskBuildContext, spec: PhaseSpec, _world: WorldState
 ) -> Task:
+    settle_frames = spec.params.get("settle_frames", 0)
+    if (
+        spec.phase == "ENTER_BARN"
+        and _world is not None
+        and _world.ram is not None
+        and settle_frames == 45
+    ):
+        from harvest.planner.run_strategy import y3_trim_active
+
+        if y3_trim_active(_world.ram):
+            settle_frames = 15
     return DirectionalTransitionTask(
         name=f"directional_transition_{spec.phase.lower()}",
         direction=spec.params.get("direction", "down"),
@@ -386,7 +400,7 @@ def _build_directional_transition(
         target_tilemaps=spec.params.get("target_tilemaps"),
         timeout=spec.params.get("timeout", 600),
         min_frames_before_success=spec.params.get("min_frames_before_success", 15),
-        settle_frames=spec.params.get("settle_frames", 0),
+        settle_frames=settle_frames,
         stand_tile=spec.params.get("stand_tile"),
         stand_tolerance=spec.params.get("stand_tolerance", 0),
         target_stand_tile=spec.params.get("target_stand_tile"),
@@ -400,9 +414,25 @@ def _build_directional_transition(
     )
 
 def _build_multi_nav(
-    ctx: TaskBuildContext, spec: PhaseSpec, _world: WorldState
+    ctx: TaskBuildContext, spec: PhaseSpec, world: WorldState
 ) -> Optional[Task]:
     route_name = spec.params.get("route", "")
+    initial_settle = spec.params.get("initial_settle_frames", 60)
+    if route_name == "farm_to_barn" and world is not None and world.ram is not None:
+        from harvest.planner.run_strategy import y3_trim_active
+
+        if y3_trim_active(world.ram):
+            from harvest.core.tile_catalog import ADDR_TILEMAP
+            from harvest.planner.day_plan_status import is_farm_tilemap
+            from harvest.tasks.nav import get_pos_from_ram
+
+            if "initial_settle_frames" not in spec.params:
+                initial_settle = 0
+            tilemap = int(world.ram[ADDR_TILEMAP]) if ADDR_TILEMAP < len(world.ram) else 0
+            if is_farm_tilemap(tilemap):
+                pos = get_pos_from_ram(world.ram)
+                if pos.x >= 340 and pos.y >= 410 and "shed_to_barn" in ROUTES:
+                    route_name = "shed_to_barn"
     waypoints = ROUTES.get(route_name, [])
     if not waypoints:
         print(f"[DAY_PLAN] Unknown route: {route_name}")
@@ -411,7 +441,7 @@ def _build_multi_nav(
         name=f"multi_nav_{spec.phase}",
         waypoints=list(waypoints),
         timeout=spec.params.get("timeout", 8000),
-        initial_settle_frames=spec.params.get("initial_settle_frames", 60),
+        initial_settle_frames=initial_settle,
         auto_slice=True,
     )
 
@@ -560,7 +590,7 @@ def _build_coop_chores(
 def _build_cow_chores(
     ctx: TaskBuildContext, spec: PhaseSpec, _world: WorldState
 ) -> Task:
-    return CowChoresTask(
+    kwargs = dict(
         name=f"cow_{spec.phase.lower()}",
         talk=spec.params.get("talk", True),
         brush=spec.params.get("brush", True),
@@ -569,6 +599,13 @@ def _build_cow_chores(
         medicine=spec.params.get("medicine", True),
         timeout=spec.params.get("timeout", CowChoresTask.timeout),
     )
+    if "skip_capped" in spec.params:
+        kwargs["skip_capped"] = bool(spec.params["skip_capped"])
+    elif _world is not None and _world.ram is not None:
+        from harvest.tasks.cow_task import default_skip_capped
+
+        kwargs["skip_capped"] = default_skip_capped(_world.ram)
+    return CowChoresTask(**kwargs)
 
 def _build_cow_roundup(
     ctx: TaskBuildContext, spec: PhaseSpec, _world: WorldState
@@ -624,13 +661,16 @@ def _build_crop(ctx: TaskBuildContext, spec: PhaseSpec, world: WorldState) -> Ta
                 reason=f"no_work:stamina for hoe and standing-crop watering ({center})",
             )
         from harvest.maps.farm_pond import plot_layout_name, ram_year
+        from harvest.tasks.buy_seeds import tool_owned
 
+        year = ram_year(world.ram)
+        has_sprinkler = tool_owned(world.ram, int(Tool.SPRINKLER)) if year >= 1 else False
         return farm_pocket_plant_skill(
             seed_type=ctx.seed_type,
             center=center,
             ram=world.ram,
             include_water=False,
-            layout_name=plot_layout_name(center, ram_year(world.ram)),
+            layout_name=plot_layout_name(center, year, has_sprinkler=has_sprinkler),
         )
     if str(work_mode) == "pocket":
         from harvest.maps.farm_pond import pocket_water_center

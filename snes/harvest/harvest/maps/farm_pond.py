@@ -342,12 +342,16 @@ RING_LAYOUTS: Dict[str, Tuple[Tuple[int, int], ...]] = {
     "packed12": PACKED_POCKET_PLANT_CENTERS[:12],
     "packed18": PACKED_POCKET_PLANT_CENTERS[:18],
     "blocks": tuple(row[0] for row in BLOCK_PLAN_ROWS),
+    # Pitch-4 lattice below the shipping bin (1-tile shared lanes, mirrored east/west openings, east pasture
+    # beside the barn): notch-8 (8 crops/bag) before Golden Sprinkler (Year 1) for higher profit, switching
+    # to C-shape 7-crop (1 Golden Sprinkler spray = 8 stamina) once Golden Sprinkler is owned (Year 2+).
+    "cshape": tuple(row[0] for row in BLOCK_PLAN_ROWS),
 }
 
 
 def is_packed_layout(name: Optional[str] = None) -> bool:
-    """The lattice layouts (packed rings or notch blocks): they share the lane walks and the tour."""
-    return (name or ring_layout_name()).startswith(("packed", "blocks"))
+    """The lattice layouts (packed rings, notch blocks, or C-shape 7-crop): they share lane walks and east pasture."""
+    return (name or ring_layout_name()).startswith(("packed", "blocks", "cshape"))
 RING_LAYOUT_DEFAULT = "legacy"
 
 
@@ -394,22 +398,31 @@ def y3_extra_site_count() -> int:
         wanted = len(SCORE_Y3_EXTRA_CENTERS)
     return max(0, min(len(SCORE_Y3_EXTRA_CENTERS), wanted))
 _BLOCK_ROWS: Dict[Tuple[int, int], tuple] = (
-    {row[0]: row for row in BLOCK_PLAN_ROWS + Y2_BLOCK_PLAN_ROWS} if ring_layout_name() == "blocks" else {}
+    {row[0]: row for row in BLOCK_PLAN_ROWS + Y2_BLOCK_PLAN_ROWS}
+    if ring_layout_name() in {"blocks", "cshape"}
+    else {}
 )
 
 
 def active_plot_centers(year: int = 0, season: Optional[int] = None) -> Tuple[Tuple[int, int], ...]:
-    """The plots this year sows: ``POCKET_PLANT_CENTERS``, plus the Year-2 blocks from Year 2 under ``blocks``.
+    """The plots this year sows: ``POCKET_PLANT_CENTERS``, plus the Year-2 blocks from Year 2 under ``blocks``/``cshape``.
 
     The Year-3 extra sites are for the last Spring's potatoes and turnips: pass ``season`` and from Summer on they
     drop out, so their ground is no longer reserved from the whole-field cover (twelve sites grow all the corn and
     tomatoes the ending needs; the extra eight to twelve only made the final fill's backlog larger).
     """
-    if int(year) >= 1 and ring_layout_name() == "blocks" and os.environ.get("HARVEST_Y2_BLOCKS", "0") == "1":
-        return POCKET_PLANT_CENTERS + tuple(row[0] for row in Y2_BLOCK_PLAN_ROWS)
     from harvest.planner.run_strategy import active
 
-    if int(year) >= 1 and ring_layout_name() == "legacy" and active().balance_crops:
+    layout = ring_layout_name()
+    if int(year) >= 1 and layout == "cshape":
+        spring = season is None or int(season) == 0 or os.environ.get(Y3_SUMMER_SITES_ENV, "0") == "1"
+        if active().balance_crops and (int(year) < Y3_FIRST_YEAR or spring):
+            return POCKET_PLANT_CENTERS + tuple(row[0] for row in Y2_BLOCK_PLAN_ROWS)
+        return POCKET_PLANT_CENTERS
+    if int(year) >= 1 and layout == "blocks" and os.environ.get("HARVEST_Y2_BLOCKS", "0") == "1":
+        return POCKET_PLANT_CENTERS + tuple(row[0] for row in Y2_BLOCK_PLAN_ROWS)
+
+    if int(year) >= 1 and layout == "legacy" and active().balance_crops:
         spring = season is None or int(season) == 0 or os.environ.get(Y3_SUMMER_SITES_ENV, "0") == "1"
         extra = SCORE_Y3_EXTRA_CENTERS[:y3_extra_site_count()] if int(year) >= Y3_FIRST_YEAR and spring else ()
         if not extra and int(year) >= Y3_FIRST_YEAR:
@@ -424,29 +437,58 @@ def ram_year(ram) -> int:
     return int(read_ram_value(ram, "year", raw=True) or 0)
 
 
-def plot_layout_name(center: Tuple[int, int], year: int = 0) -> str:
-    """``CROP_LAYOUTS`` name of the plot at ``center``: a notch block, else the 8-around ring."""
+def plot_layout_name(
+    center: Tuple[int, int],
+    year: int = 0,
+    *,
+    has_sprinkler: Optional[bool] = None,
+) -> str:
+    """``CROP_LAYOUTS`` name of the plot at ``center``: notch-8 before sprinkler (Year 1), C-shape 7 once sprinkler-ready (Year 2+), else 8-around ring."""
     row = _BLOCK_ROWS.get(tuple(center))
-    if row and int(year) >= 1:
+    if row and int(year) >= 1 and has_sprinkler is not False:
         return "seven_east_access" if row[1] == "east" else "seven_west_access"
     return _NOTCH_LAYOUT[row[1]] if row else "eight_tile_ring"
 
 
-def plot_crop_tiles(center: Tuple[int, int], year: int = 0) -> Tuple[Tuple[int, int], ...]:
-    """The 8 cells a bag sows for the plot at ``center`` (the notch or the ring centre stays bare)."""
+def plot_crop_tiles(
+    center: Tuple[int, int],
+    year: int = 0,
+    *,
+    has_sprinkler: Optional[bool] = None,
+) -> Tuple[Tuple[int, int], ...]:
+    """The 7 or 8 cells a bag sows for the plot at ``center`` (notch-8 before sprinkler, C-shape 7 with sprinkler)."""
     from harvest.planner.crop_planner import CROP_LAYOUTS
 
-    return tuple(CROP_LAYOUTS[plot_layout_name(center, year)].crop_tiles(center))
+    return tuple(CROP_LAYOUTS[plot_layout_name(center, year, has_sprinkler=has_sprinkler)].crop_tiles(center))
+
+
+def _has_sprinkler(ram, year: int) -> bool:
+    if year < 1 or ram is None:
+        return False
+    from harvest.core.tile_catalog import Tool
+    from harvest.tasks.buy_seeds import tool_owned
+
+    return tool_owned(ram, int(Tool.SPRINKLER))
 
 
 def count_plot_tiles(ram, center: Tuple[int, int], ids: FrozenSet[int]) -> int:
     from harvest.tasks.nav import get_tile_at
 
-    return sum(1 for tx, ty in plot_crop_tiles(center, ram_year(ram)) if int(get_tile_at(ram, tx, ty)) in ids)
+    year = ram_year(ram)
+    has_sprinkler = _has_sprinkler(ram, year)
+    return sum(
+        1
+        for tx, ty in plot_crop_tiles(center, year, has_sprinkler=has_sprinkler)
+        if int(get_tile_at(ram, tx, ty)) in ids
+    )
 
 
 def calendar_bag(center: Tuple[int, int], season: int, day: int, year: int = 0) -> Optional[str]:
     """The block calendar's bag for ``center`` today; ``"any"`` for plots outside the calendar."""
+    if ring_layout_name() == "cshape":
+        from harvest.planner.run_strategy import active
+        if active().balance_crops:
+            return "any"
     row = _BLOCK_ROWS.get(tuple(center))
     if row is None:
         return "any"
@@ -613,10 +655,11 @@ def pocket_plant_targets(ram, *, replant_ripe: bool = False) -> Tuple[Tuple[int,
         return ()       # the Spring potatoes already planted or shipped reach the cap
     soon_nights = soon_ripe_nights(ram) if replant_ripe and season == 0 else 0
     soon = soon_ripe_tiles(soon_nights) if soon_nights else frozenset()
+    has_sprinkler = _has_sprinkler(ram, year)
     for center in active_plot_centers(year, season):
         if calendar_bag(center, season, day, year) is None:
             continue        # the block calendar: past its last Spring sowing, or no Summer bag yet
-        size = len(plot_crop_tiles(center, year))
+        size = len(plot_crop_tiles(center, year, has_sprinkler=has_sprinkler))
         if clear_spring and count_plot_tiles(ram, center, SPRING_ONE_SHOT_TILES) > 0:
             summer_planted = count_plot_tiles(ram, center, PLANTED_OR_WET - SPRING_ONE_SHOT_TILES)
             if (
@@ -632,7 +675,8 @@ def pocket_plant_targets(ram, *, replant_ripe: bool = False) -> Tuple[Tuple[int,
                 and season <= 1
                 and count_plot_tiles(ram, center, _ONE_SHOT_RIPE_TILES) >= _RIPE_REPLANT_MIN
                 and not run_strategy.within_ship_cap(ram, [
-                    t for t in plot_crop_tiles(center, year) if get_tile_at(ram, *t) in _ONE_SHOT_RIPE_TILES
+                    t for t in plot_crop_tiles(center, year, has_sprinkler=has_sprinkler)
+                    if get_tile_at(ram, *t) in _ONE_SHOT_RIPE_TILES
                 ])[1]
             ):
                 targets.append(center)
@@ -659,11 +703,14 @@ def ring_center_reachable(ram, center: Tuple[int, int]) -> bool:
     walls its centre in, and ``nav_pocket_plant`` timed out on five straight
     Spring days (D19-D24, nine rings), each aborting the day's watering.
     """
-    from harvest.core.tile_catalog import FARM_WALKABLE
+    from harvest.core.tile_catalog import FARM_WALKABLE, Tool
+    from harvest.tasks.buy_seeds import tool_owned
     from harvest.tasks.nav import get_tile_at
 
     cx, cy = center
-    layout = plot_layout_name(center, ram_year(ram))
+    year = ram_year(ram)
+    has_sprinkler = tool_owned(ram, int(Tool.SPRINKLER)) if year >= 1 else False
+    layout = plot_layout_name(center, year, has_sprinkler=has_sprinkler)
     if layout != "eight_tile_ring":
         # A notch block sows from its hoed centre and is entered through the bare notch.
         from harvest.tasks.crop_geometry import FRESH_TILLED, WATERED_TILLED
@@ -688,14 +735,24 @@ STAMINA_PER_TOOL_USE = 2
 
 
 def pocket_water_reserve(ram) -> int:
-    """Stamina the standing crops still need today (2 per dry growing tile)."""
+    """Stamina the standing crops still need today (8 per C-shape plot with sprinkler, else 2 per dry tile)."""
+    from harvest.core.tile_catalog import Tool
+    from harvest.planner.crop_planner import CROP_LAYOUTS
+    from harvest.tasks.buy_seeds import tool_owned
     from harvest.tasks.crop_geometry import WATERABLE_TILES
 
-    dry = sum(
-        count_plot_tiles(ram, center, frozenset(WATERABLE_TILES))
-        for center in active_plot_centers(ram_year(ram))
-    )
-    return dry * STAMINA_PER_TOOL_USE
+    year = ram_year(ram)
+    has_sprinkler = tool_owned(ram, int(Tool.SPRINKLER))
+    total = 0
+    for center in active_plot_centers(year):
+        dry = count_plot_tiles(ram, center, frozenset(WATERABLE_TILES))
+        if dry <= 0:
+            continue
+        if has_sprinkler and CROP_LAYOUTS[plot_layout_name(center, year, has_sprinkler=has_sprinkler)].sprinkler_ready:
+            total += 8
+        else:
+            total += dry * STAMINA_PER_TOOL_USE
+    return total
 
 
 # One hot-spring soak refills the bar. ``CROP_WATER`` reports ``stamina_low``
@@ -717,7 +774,11 @@ def ring_establish_affordable(ram, center: Tuple[int, int], *, spa_refills: int 
     from harvest.tasks.crop_skills import HOED_OR_PLANTED, PLOT_RING_SIZE
 
     stamina = int(read_ram_value(ram, "stamina") or 0) + max(0, spa_refills) * SPA_REFILL_STAMINA
-    unhoed = len(plot_crop_tiles(center, ram_year(ram))) - count_plot_tiles(ram, center, HOED_OR_PLANTED)
+    year = ram_year(ram)
+    unhoed = (
+        len(plot_crop_tiles(center, year, has_sprinkler=_has_sprinkler(ram, year)))
+        - count_plot_tiles(ram, center, HOED_OR_PLANTED)
+    )
     need = max(0, unhoed) * STAMINA_PER_TOOL_USE + pocket_water_reserve(ram)
     return stamina >= need
 

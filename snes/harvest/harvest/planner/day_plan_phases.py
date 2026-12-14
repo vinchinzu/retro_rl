@@ -435,6 +435,7 @@ def build_outdoor_day_phases(
     day: int = 1,
     year: int = 0,
     money: Optional[int] = None,
+    happiness: Optional[int] = None,
     stamina: Optional[Stamina | int] = None,
     has_plant_capacity: bool = True,
     is_storm: bool = False,
@@ -478,6 +479,7 @@ def build_outdoor_day_phases(
         has_harvest=has_harvest,
         is_festival=is_fest,
         year=year,
+        happiness=happiness,
     )
     phases: List[PhaseSpec] = []
 
@@ -670,6 +672,7 @@ def build_outdoor_day_phases_from_ram(
         day=day,
         year=probe.year(),
         money=probe.money(),
+        happiness=int(read_ram_value(ram, "happiness")),
         stamina=probe.stamina(),
         has_plant_capacity=probe.pocket_has_plant_capacity(),
         is_storm=probe.is_storm(),
@@ -679,9 +682,10 @@ def build_outdoor_day_phases_from_ram(
     )
     pasture = []
     year = probe.year()
+    from harvest.planner.run_strategy import active
+
     if not probe.is_storm() and policy.include_pasture:
         pasture = pasture_day_phases(ram, afternoon=hour >= 12)
-        from harvest.planner.run_strategy import active
 
         if year >= 2 and active().caps_shipping:
             # Year 3: crop shopping goes before grass shopping (avoid 15:00 seed cutoffs), and fodder cutting
@@ -726,10 +730,21 @@ def build_outdoor_day_phases_from_ram(
             )
             phases.insert(insert_at, clear_spec)
     kind = forage_for_season(season)
+    from harvest.planner.run_strategy import y3_trim_active
+
+    skip_late_mushroom = (
+        year >= 1
+        and season == 2
+        and y3_trim_active(ram, year=year)
+        and active().balance_crops
+        and os.environ.get("HARVEST_LATE_FORAGE", "0") != "1"
+        and (int(read_ram_value(ram, "money")) >= 30_000 or int(read_ram_value(ram, "num_cows")) >= 6)
+    )
     if (
         season == 2
         and policy.include_mushroom_gather
         and kind is not None
+        and not skip_late_mushroom
         and not probe.is_storm()
         and not probe.is_festival()
     ):

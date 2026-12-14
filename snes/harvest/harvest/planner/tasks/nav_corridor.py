@@ -690,6 +690,13 @@ class NavCorridor:
             overshot = True
         if overshot:
             self._advance_waypoint()
+            if getattr(self, "continuous_waypoints", False):
+                nxt = self._current_wp()
+                tilemap = int(world.ram[ADDR_TILEMAP]) if ADDR_TILEMAP < len(world.ram) else 0
+                if nxt is not None and self._waypoint_tilemap_matches(tilemap, nxt):
+                    if nxt.run_direction:
+                        return self._run_direction_result(world, nxt)
+                    return None
             return TaskResult(status=TaskStatus.RUNNING, action=ActionResult(make_action()))
         if wp.force_run:
             return TaskResult(

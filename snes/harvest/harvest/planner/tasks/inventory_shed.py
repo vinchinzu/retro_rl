@@ -335,10 +335,10 @@ class EnsureCarryToolTask(Task):
     _fetch: Optional[ShedFetchItemTask] = field(default=None, init=False)
 
     def reset(self, world: WorldState) -> None:
-        from harvest.tasks.buy_seeds import tool_owned
+        from harvest.core.tile_catalog import resolve_owned_tool
 
-        if self.tool_id == int(Tool.WATERING_CAN) and tool_owned(world.ram, int(Tool.SPRINKLER)):
-            self.tool_id = int(Tool.SPRINKLER)  # it took the can's shelf slot: the can no longer exists
+        # Golden tools replace their plain counterpart's shelf slot (row 3 bits 0x01..0x10).
+        self.tool_id = resolve_owned_tool(world.ram, self.tool_id)
         self._fetch = ShedFetchItemTask(
             name=f"shed_fetch_0x{self.tool_id:02X}",
             item_id=self.tool_id,
@@ -422,19 +422,21 @@ class EnsureAnimalToolsTask(Task):
         if selected in desired and backpack not in desired:
             return self._activate("swap", SwapCarrySlotsTask(), world)
 
-        missing = (
-            self.first_tool_id
-            if not tool_in_carry_pair(world.ram, self.first_tool_id)
-            else self.second_tool_id
-        )
-        # Nested ensure already exits the shed; no double-exit.
+        from harvest.planner.run_strategy import y3_trim_active
+
+        have_first = tool_in_carry_pair(world.ram, self.first_tool_id)
+        have_second = tool_in_carry_pair(world.ram, self.second_tool_id)
+        missing = self.first_tool_id if not have_first else self.second_tool_id
+        # In Year 3+ (or cshape), stay inside the shed after grabbing tool #1 so tool #2 is taken in
+        # the same visit instead of exiting and re-entering every morning.
+        exit_after = (have_first or have_second) if y3_trim_active(world.ram) else True
         return self._activate(
             f"ensure_0x{missing:02X}",
             EnsureCarryToolTask(
                 name=f"ensure_animal_tool_0x{missing:02X}",
                 tool_id=missing,
                 tasks_dir=self.tasks_dir,
-                exit_when_done=True,
+                exit_when_done=exit_after,
             ),
             world,
         )
@@ -525,7 +527,9 @@ class EnsureCropSeedsTask(Task):
             return False
         if not self.ensure_hoe:
             return True
-        return tool_in_carry_pair(ram, int(Tool.HOE))
+        from harvest.core.tile_catalog import resolve_owned_tool
+
+        return tool_in_carry_pair(ram, resolve_owned_tool(ram, int(Tool.HOE)))
 
     def _finish_ready(self, world: WorldState, reason: str) -> TaskResult:
         tilemap = int(world.ram[ADDR_TILEMAP]) if ADDR_TILEMAP < len(world.ram) else 0
@@ -554,8 +558,10 @@ class EnsureCropSeedsTask(Task):
         return None
 
     def _start_next_phase(self, world: WorldState) -> TaskResult:
+        from harvest.core.tile_catalog import resolve_owned_tool
+
         seed_item = self._seed_item()
-        hoe_id = int(Tool.HOE)
+        hoe_id = resolve_owned_tool(world.ram, int(Tool.HOE))
         stored = ram_seed_count(world.ram, self.seed_type)
 
         if self._plant_tools_ready(world.ram):
