@@ -1,0 +1,36 @@
+{
+  "info": {
+    "player_x": {
+      "address": 554,
+      "type": "<u2"
+    },
+    "player_y": {
+      "address": 556,
+      "type": "<u2"
+    },
+    "selected_toy": {
+      "address": 5766,
+      "type": "<u2"
+    },
+    "lives": {
+      "address": 5772,
+      "type": "<u2"
+    },
+    "power": {
+      "address": 5774,
+      "type": "<u2"
+    },
+    "paused": {
+      "address": 6376,
+      "type": "<u2"
+    },
+    "cams_destroyed": {
+      "address": 6569,
+      "type": "<u2"
+    },
+    "cams_total": {
+      "address": 6635,
+      "type": "<u2"
+    }
+  }
+}

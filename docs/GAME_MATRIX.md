@@ -13,7 +13,7 @@ independent. See [ROADMAP.md](ROADMAP.md),
 [DEVELOPMENT_LADDER.md](DEVELOPMENT_LADDER.md), and
 [BENCHMARK_SPEC.md](BENCHMARK_SPEC.md).
 
-Manifest count: **39**.
+Manifest count: **40**.
 
 ## Active and scaffolded workspaces
 
@@ -48,6 +48,7 @@ Manifest count: **39**.
 | `nes/smb` / Super Mario Bros. | platforming | P3 | verified_capture | M8 | bronze | clean | yes | — |
 | `nes/smb3` / Super Mario Bros. 3 | platforming | P3 | segment_clear | M3 | bronze | clean | no | World 1-2 natural-entry clear |
 | `snes/SMW` / Super Mario World | platforming | P3 | instrumented | M2 | bronze | clean | no | normalize route tooling into maturity gates and continuous clear path |
+| `snes/toys` / Toys: Let the Toy Wars Begin! | action_adventure | P3 | segments | M5 | bronze | clean | no | Level 1 Cameras 2-6 clear and exit door transition to Level 2 (M6) |
 | `snes/alttp` / The Legend of Zelda: A Link to the Past | top_down_navigation, metroidvania_navigation | P4 | active | M1 | bronze | clean | no | C2 Eastern Palace prize from the Clean Sanctuary predecessor |
 | `nes/metroid` / Metroid | metroidvania_navigation, graph_navigation | P4 | segment_verified | M5 | bronze | clean | no | morph return + (5,14) door for first missiles; then bombs |
 | `snes/smz3` / SMZ3 (Super Metroid + ALttP Combined Randomizer) | metroidvania_navigation, top_down_navigation | P4 | scaffolded | M2 | bronze | clean | no | map portal → settled Z3 Link; longer one-bot segment + video; dual-bot race later |

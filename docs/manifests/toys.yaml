@@ -1,0 +1,28 @@
+game: toys
+title: "Toys: Let the Toy Wars Begin!"
+directory: snes/toys
+genre_tracks:
+  - action_adventure
+capability_phase: 3
+project_state: segments
+maturity: M5
+runtime_class: bronze
+intervention_class: clean
+popularity: low
+engineering_effort: medium
+transfer_value: medium
+ending_definition: credits after Level 4 Manhattan Model / General's Command Center
+start_contract: power_on
+completion_contract: full_credits
+best_manifest: null
+best_video: null
+assist_contract: null
+status_doc: snes/toys/docs/STATUS.md
+plan_doc: snes/toys/docs/plan.md
+last_verified: 2026-12-14
+blocker: Level 1 Cameras 2-6 clear and exit door transition to Level 2 (M6)
+notes: Clean chained cold-boot -> full Camera 1 clear verified bit-for-bit from power-on (10,780f, all 5 outer guards + 3 inner tanks + water-spray minigame, cams_destroyed=1, lives=5).
+setup:
+  rom_zip: "Toys - Let the Toy Wars Begin!.zip"
+  integration: Toys-Snes
+  ladder_status: SEGMENTS

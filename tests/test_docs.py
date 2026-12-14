@@ -50,6 +50,7 @@ ACTIVE_GAME_DIRS = (
     "nes/tmnt_ii",
     "nes/tmnt_iii",
     "snes/tmnt_iv",
+    "snes/toys",
     "nes/zelda_i",
     "nes/zelda_ii",
 )
