@@ -29,6 +29,7 @@ import stable_retro as retro
 from retro_harness.env import add_custom_integrations, make_env, reset_obs
 from retro_harness.segment_runner import configure_headless, save_rgb_png
 from retro_harness.segments import SegmentStore, run_policy
+from toys.flight import ADDR_FLIGHT_COMPLETE, LEVEL4_MAP_PTR
 from toys.menus import boot_to_stage1_script
 from toys.paths import GAME, GAME_DIR, RECORDINGS_DIR, ROMS_DIR
 from toys.policy import (
@@ -44,6 +45,8 @@ from toys.policy import (
     snapshot_dict,
 )
 from toys.ram import (
+    ADDR_MAP_PTR_BANK,
+    ADDR_MAP_PTR_LO,
     HDL_TANK_GUARD,
     LEVEL1_CAMERA_PERIMETERS,
     build_camera_hazard_grid_16,
@@ -54,6 +57,8 @@ from toys.ram import (
     read_minigame_snapshot,
     read_snapshot,
     scan_entities,
+    u8,
+    u16,
 )
 
 CAM1_SEGMENTS: tuple[str, ...] = (
@@ -64,6 +69,206 @@ CAM1_SEGMENTS: tuple[str, ...] = (
     "04_cam1_upper_guards",
     "05_cam1_tanks",
     "06_cam1_minigame",
+)
+
+LEVEL1_SEGMENTS: tuple[str, ...] = (
+    *CAM1_SEGMENTS,
+    "07_cam3_refill",
+    "08_cam3_approach",
+    "09_cam3_lower_guards",
+    "10_cam3_bay_nav",
+    "11_cam3_bay_guards",
+    "12_cam3_tanks",
+    "13_cam3_minigame",
+    "14_cam5_refill",
+    "15_cam5_approach",
+    "16_cam5_lower_guards",
+    "17_cam5_bay_nav",
+    "18_cam5_bay_guards",
+    "19_cam5_tanks",
+    "20_cam5_minigame",
+    "21_cam2_approach",
+    "21b_cam2_refill",
+    "21c_cam2_pos",
+    "22_cam2_lower_guards",
+    "24_cam2_bay_guards",
+    "25_cam2_tanks",
+    "26_cam2_minigame",
+    "27_cam4_approach",
+    "28_cam4_upper_guards",
+    "29_cam4_bay_guards",
+    "30_cam4_tanks",
+    "31_cam4_minigame",
+    "32_cam6_refill",
+    "33_cam6_upper_guards",
+    "34_cam6_bay_guards",
+    "35_cam6_tanks",
+    "36_cam6_minigame",
+    "37_level1_exit",
+)
+
+LEVEL2_MAP_PTR: tuple[int, int] = (0x9D, 0xC472)
+
+LEVEL2_SEGMENTS: tuple[str, ...] = (
+    *LEVEL1_SEGMENTS,
+    "38_l2_c0_approach",
+    "39_l2_c0_guards",
+    "40a_l2_c0_tanks_r",
+    "40b_l2_c0_nav_l",
+    "40c_l2_c0_tanks_l",
+    "41_l2_c0_minigame",
+    "42_l2_c1_approach",
+    "43a_l2_c1_heli",
+    "43b1_l2_c1_left_pt",
+    "43b1b_l2_1up1",
+    "43b1c_l2_ret_c1",
+    "43b2a_l2_c1_top_jeep",
+    "43c_l2_c1_1up2",
+    "43d1_l2_c1_right_pt",
+    "43d2_l2_c1_bot_jeep",
+    "44a_l2_c1_tank_1",
+    "44b_l2_c1_nav_2",
+    "44c_l2_c1_tank_2",
+    "45_l2_c1_minigame",
+    "46_l2_c2_approach",
+    "46b_l2_c2_refill",
+    "47a_l2_c2_left_pt",
+    "47b_l2_c2_heli",
+    "47c_l2_c2_nav_r",
+    "47d_l2_c2_right_pt",
+    "47d2_l2_c2_hp",
+    "47d3_l2_c2_back",
+    "47e1_l2_c2_pogo",
+    "47e2a_l2_c2_jeep1",
+    "47e2b1_l2_c2_nav_l",
+    "47e2b2_l2_c2_jeep2",
+    "48a_l2_c2_tank_1",
+    "48b_l2_c2_nav_2",
+    "48c_l2_c2_tank_2",
+    "49_l2_c2_minigame",
+    "50_l2_c3_refill",
+    "51a_l2_c3_left_pt",
+    "51b1_l2_c3_left_pogo",
+    "51b2_l2_c3_heli",
+    "51b3_l2_c3_right_pogo",
+    "51b4_l2_c3_jeep1",
+    "51b5_l2_c3_jeep2",
+    "52a_l2_c3_tank_l",
+    "52b_l2_c3_tank_c",
+    "52c_l2_c3_tank_r",
+    "53_l2_c3_minigame",
+    "53b_l2_1up3",
+    "54_l2_exit",
+)
+
+LEVEL3_MAP_PTR: tuple[int, int] = (0x82, 0xDC19)
+ENDING_MAP_PTR: tuple[int, int] = (0x80, 0xD344)
+
+LEVEL3_SEGMENTS: tuple[str, ...] = (
+    *LEVEL2_SEGMENTS,
+    "55a_l3_c0_left",
+    "55b_l3_c0_nav_r",
+    "55c1_l3_c0_heli",
+    "55c2a_l3_c0_pogo",
+    "55c2b_l3_c0_bay_r",
+    "55c2c_l3_c0_gunner",
+    "55d_l3_c0_tanks",
+    "55e_l3_c0_minigame",
+    "56a1_l3_hp_top",
+    "56a2_l3_c1_approach",
+    "56b1_l3_c1_gunner",
+    "56b2a_l3_c1_nav_low",
+    "56b2b_l3_c1_left",
+    "56b3a_l3_c1_jeep",
+    "56b3c0_l3_c1_nav_mid",
+    "56b3c1_l3_c1_wbomb",
+    "56b3c2_l3_c1_pogo_bal",
+    "56b4_l3_c1_ptanks",
+    "56c1_l3_c1_nav_l",
+    "56c2a_l3_c1_tanks_l",
+    "56c2b_l3_c1_nav_r",
+    "56c2c_l3_c1_tank_r",
+    "56d_l3_c1_minigame",
+    "57a_l3_c1_post_hp",
+    "57b_l3_to_corridor",
+    "57c1_l3_corr_a",
+    "57c2_l3_corr_b",
+    "57c3a_l3_corr_c",
+    "57c3b_l3_corr_d",
+    "58a_l3_c2_approach",
+    "58b1_l3_c2_gunner",
+    "58b2_l3_c2_hp",
+    "58c0_l3_c2_nav_l",
+    "58c1a_l3_c2_jeep",
+    "58c1b1_l3_c2_bal",
+    "58c2a_l3_c2_pack1",
+    "58c2b0_l3_c2_pull_l",
+    "58c2b_l3_c2_heli",
+    "58c2c_l3_c2_jeep",
+    "58c2d_l3_c2_bot",
+    "58d1_l3_c2_nav_pole",
+    "58d2_l3_c2_minigame",
+    "59a0_l3_c2_exit",
+    "59a_l3_1up1",
+    "59b1_l3_c3_hp1",
+    "59b2_l3_c3_hp",
+    "59b3_l3_c3_approach",
+    "59c1a_l3_c3_r_wb",
+    "59c1b_l3_c3_bot2",
+    "59c1c0_l3_c3_nav_l",
+    "59c1c_l3_c3_l_wb",
+    "59c2a_l3_c3_d1",
+    "59c2b_l3_c3_outer",
+    "59d_l3_c3_tanks",
+    "59e_l3_c3_minigame",
+    "59f_l3_c3_hp",
+    "60a1_l3_c4_approach",
+    "60a2_l3_c4_gunner",
+    "60b1_l3_c4_nav_l",
+    "60b2a_l3_c4_left4",
+    "60b2b_l3_c4_ptank",
+    "60c1_l3_c4_nav_r",
+    "60c2a1_l3_c4_bot1",
+    "60c2a2_l3_c4_bot2",
+    "60c2b_l3_c4_jeeps",
+    "60d_l3_c4_tanks",
+    "60e_l3_c4_minigame",
+    "60f_l3_c4_pickups",
+    "61a_l3_c5_approach",
+    "61a2_l3_c5_refill",
+    "61b1_l3_c5_gunner",
+    "61b2_l3_c5_left",
+    "61b3a_l3_c5_nav_rt",
+    "61b3b1_l3_c5_rt_bot1",
+    "61b3b2_l3_c5_up",
+    "61b3b3_l3_c5_tk_air",
+    "61b3b4_l3_c5_dcp42",
+    "61b3b5_l3_c5_tk_gnd",
+    "61b3b6_l3_c5_tk_gnd",
+    "61b3b7_l3_c5_tk_gnd",
+    "61b3b8_l3_c5_tk_gnd",
+    "61b3b9_l3_c5_tk_gnd",
+    "61b3b10_l3_c5_tk_gnd",
+    "61b3b11_l3_c5_tk_gnd",
+    "61b3b12_l3_c5_dcp42",
+    "61c1_l3_c5_nav_l",
+    "61c2_l3_c5_tanks",
+    "61d_l3_c5_minigame",
+    "61e_l3_exit",
+)
+
+FULL_GAME_SEGMENTS: tuple[str, ...] = (
+    *LEVEL3_SEGMENTS,
+    "62a_l4_leg1",
+    "62b_l4_leg2",
+    "62c_l4_leg3",
+    "62d_l4_leg4",
+    "62e_l4_leg5",
+    "62f_l4_leg6",
+    "62g_l4_leg7",
+    "62h_l4_leg8",
+    "62i_l4_finish",
+    "63_ending",
 )
 
 
@@ -314,23 +519,26 @@ def run_cam1_minigame(env: Any, store: SegmentStore, start_state: bytes) -> tupl
 
 
 def verify_chained_from_cold_reset(store: SegmentStore, seg_names: list[str]) -> dict[str, Any]:
-    """Replay concatenated segment actions from cold power-on (M5 Clean verification)."""
+    """Replay concatenated segment actions from cold power-on (M5/M6 Clean verification)."""
     tape = store.chain_actions(seg_names)
     env = _make_retro_env()
     try:
         for row in tape:
             env.em.set_button_mask(row)
             env.em.step()
-        snap = snapshot_dict(get_wram(env))
+        wram = get_wram(env)
+        snap = snapshot_dict(wram)
+        snap["map_ptr"] = [u8(wram, ADDR_MAP_PTR_BANK), u16(wram, ADDR_MAP_PTR_LO)]
+        snap["flight_complete"] = u16(wram, ADDR_FLIGHT_COMPLETE)
         save_rgb_png(env.em.get_screen(), RECORDINGS_DIR / "chained_verify.png")
-        print(f"[CHAINED CLEAN VERIFY] segments={seg_names} frames={len(tape)} final={snap}")
+        print(f"[CHAINED CLEAN VERIFY] segments={len(seg_names)} frames={len(tape)} final={snap}")
         return snap
     finally:
         env.close()
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="Build & verify Clean Level 1 segments for Toys (SNES).")
+    parser = argparse.ArgumentParser(description="Build & verify Clean segments for Toys (SNES).")
     parser.add_argument(
         "--kills",
         type=int,
@@ -339,11 +547,64 @@ def main() -> int:
     )
     parser.add_argument("--build-dir", type=Path, default=RECORDINGS_DIR / "segments", help="SegmentStore directory")
     parser.add_argument("--skip-verify", action="store_true", help="Skip cold-reset chained replay verification")
+    parser.add_argument(
+        "--verify-level1",
+        action="store_true",
+        help="Verify full 39-segment Clean cold-boot Level 1 -> Level 2 replay from existing SegmentStore",
+    )
+    parser.add_argument(
+        "--verify-level2",
+        action="store_true",
+        help="Verify full 87-segment Clean cold-boot Level 1 + Level 2 -> Level 3 replay from existing SegmentStore",
+    )
+    parser.add_argument(
+        "--verify-level3",
+        action="store_true",
+        help="Verify full 176-segment Clean cold-boot Levels 1-3 -> Level 4 (Manhattan Model) live replay",
+    )
+    parser.add_argument(
+        "--verify-full",
+        action="store_true",
+        help="Verify full 186-segment Clean cold-boot playthrough (Levels 1-4 -> Ending/Credits, M8)",
+    )
     args = parser.parse_args()
 
     configure_headless()
-    rom_bytes = load_rom_bytes(_find_rom())
     store = SegmentStore(args.build_dir)
+    if args.verify_level1:
+        final = verify_chained_from_cold_reset(store, list(LEVEL1_SEGMENTS))
+        mp = tuple(final["map_ptr"])
+        if mp != LEVEL2_MAP_PTR or final["cams_total"] != 4 or final["paused"] or final["lives"] < 1:
+            print(f"ERROR: chained Level 1 -> Level 2 replay failed! final={final}")
+            return 1
+        print("VERIFIED: Clean cold-boot Level 1 clear -> Level 2 (The Cafeteria) live!")
+        return 0
+    if args.verify_level2:
+        final = verify_chained_from_cold_reset(store, list(LEVEL2_SEGMENTS))
+        mp = tuple(final["map_ptr"])
+        if mp != LEVEL3_MAP_PTR or final["cams_total"] != 6 or final["paused"] or final["lives"] < 1 or final["power"] < 1:
+            print(f"ERROR: chained Level 1 + Level 2 -> Level 3 replay failed! final={final}")
+            return 1
+        print("VERIFIED: Clean cold-boot Level 1 + Level 2 clear -> Level 3 (The Warehouse) live!")
+        return 0
+    if args.verify_level3:
+        final = verify_chained_from_cold_reset(store, list(LEVEL3_SEGMENTS))
+        mp = tuple(final["map_ptr"])
+        if mp != LEVEL4_MAP_PTR or final["paused"] or final["lives"] < 1 or final["power"] < 1:
+            print(f"ERROR: chained Levels 1-3 -> Level 4 replay failed! final={final}")
+            return 1
+        print("VERIFIED: Clean cold-boot Levels 1-3 clear -> Level 4 (The Manhattan Model) live!")
+        return 0
+    if args.verify_full:
+        final = verify_chained_from_cold_reset(store, list(FULL_GAME_SEGMENTS))
+        mp = tuple(final["map_ptr"])
+        if mp != ENDING_MAP_PTR or final["flight_complete"] < 14 or final["lives"] < 1:
+            print(f"ERROR: chained full-game cold-boot replay failed! final={final}")
+            return 1
+        print("VERIFIED: Clean cold-boot FULL GAME CLEAR (Levels 1-4 -> Command Center Shutdown & Ending, M8)!")
+        return 0
+
+    rom_bytes = load_rom_bytes(_find_rom())
     env = _make_retro_env()
     built: list[str] = []
     try:

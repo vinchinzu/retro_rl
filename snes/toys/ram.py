@@ -46,6 +46,9 @@ ADDR_SELECTED_TOY = 0x1686  # u16 selected toy slot index (0..15; 11 = Peanut Gu
 ADDR_LIVES = 0x168C  # u16 remaining lives (starts at 5)
 ADDR_POWER = 0x168E  # u16 current health / POWER pips (0..5)
 
+ADDR_SCORE = 0x1860  # 7 x u16 SNES HUD tilemap score digits (0x2810 + digit)
+SCORE_DIGITS = 7
+SCORE_TILE_ZERO = 0x2810
 ADDR_SELECTED_TOY_OFF = 0x186E  # u16 selected toy byte offset (slot * 2)
 ADDR_TOY_INVENTORY = 0x1870  # 16 x s16 ammo counts (-1/0xFFFF = locked, 0x3FFF = infinite)
 ADDR_PAUSE_FLAG = 0x18E8  # u16 nonzero when paused (Status / Active Defenders screen)
@@ -87,8 +90,10 @@ ADDR_ENT_SPRITE = 0x10E8  # u16[20]: current sprite ID
 ADDR_ENT_X = 0x1110  # u16[20]: entity world X
 ADDR_ENT_Y = 0x1138  # u16[20]: entity world Y
 ADDR_ENT_Z = 0x1160  # u16[20]: entity Z / animation state
+ADDR_ENT_FLAGS = 0x1480  # u16[20]: active entity flags (0x0000 = phantom/despawned tank slot)
 ADDR_ENT_HANDLER_PC = 0x14A8  # u16[20]: handler PC in ROM
 ADDR_ENT_HANDLER_BANK = 0x14D0  # u16[20]: handler bank (0x0082 = inactive slot)
+ADDR_ENT_SHADOW_SLOT = 0x1520  # u16[20]: paired shadow entity byte offset (slot * 2)
 ADDR_ENT_HP = 0x15EC  # u16[20]: enemy hit points (decremented at $88:B1F0)
 
 INACTIVE_HANDLER_BANK = 0x0082
@@ -104,11 +109,23 @@ HDL_EXPLOSION_PUFF = (0x88, 0x855B)
 HDL_CAROUSEL_DECOR = (0x88, 0x8E89)
 HDL_FLOOR_BOX = (0x88, 0xB860)
 HDL_HEALTH_PICKUP = (0x88, 0xEE64)
+HDL_1UP_PICKUP = (0x88, 0xEECF)
+HDL_ALL_AMMO_PICKUP = (0x88, 0xEF3B)
+HDL_FOOD_COUNTER = (0x88, 0xB74E)
+HDL_POWER_ROLLER = (0x88, 0xD9B8)
 HDL_JEEP_GUARD = (0x88, 0xB8F8)
 HDL_JEEP_TURN = (0x88, 0xBB3D)
 HDL_JEEP_DYING = (0x88, 0xBA82)
+HDL_POGO_GUARD = (0x88, 0xC56D)
+HDL_POGO_SHADOW = (0x88, 0xD037)
+HDL_HELICOPTER = (0x88, 0x8160)
+HDL_HELI_SHADOW = (0x88, 0x83DA)
 HDL_TANK_GUARD = (0x88, 0xE891)
+HDL_OUTER_TANK = (0x88, 0xE8E8)
+HDL_CAM_BOMB = (0x88, 0xE5CA)
 HDL_WALKING_BOMB = (0x88, 0xDE03)
+HDL_L3_GUNNER = (0x88, 0xCBA1)
+HDL_L3_TURRET = (0x88, 0xE2E4)
 HDL_CAMERA_POLE = (0x88, 0xEDE8)
 HDL_MG_CROSSHAIR = (0x8E, 0xD14A)
 
@@ -124,11 +141,20 @@ NON_HOSTILE_HANDLERS = frozenset(
         HDL_CAROUSEL_DECOR,
         HDL_FLOOR_BOX,
         HDL_HEALTH_PICKUP,
+        HDL_1UP_PICKUP,
+        HDL_ALL_AMMO_PICKUP,
+        HDL_FOOD_COUNTER,
+        HDL_POWER_ROLLER,
+        HDL_POGO_SHADOW,
+        HDL_HELI_SHADOW,
         HDL_JEEP_DYING,
         HDL_CAMERA_POLE,
         (0x88, 0x8C51),  # carousel rolling toy / dispenser slot
         (0x88, 0x8D86),  # carousel dispenser box
         (0x88, 0xE198),  # bomb grate spawner
+        (0x88, 0x87C4),  # warehouse harmless ambient toy (fire truck, flg=0x0400)
+        (0x88, 0x88CC),  # warehouse harmless ambient toy (clown, flg=0x0400)
+        (0x88, 0x89D3),  # warehouse harmless ambient toy (jet plane, flg=0x0400)
     }
 )
 
@@ -171,6 +197,46 @@ LEVEL1_CAMERA_PERIMETERS: tuple[tuple[int, int], ...] = (
 )
 LEVEL1_EXIT_POS: tuple[int, int] = (2470, 740)
 
+# Level 2 (The Cafeteria) coordinates from ROM table $81:9371 & trigger table $83:A4E7
+LEVEL2_CAMERA_POSITIONS: tuple[tuple[int, int], ...] = (
+    (1536, 128),  # Camera 0 (top-right wall, 8 def = 5 pogo + 3 tanks)
+    (1664, 856),  # Camera 1 (mid-right freestanding pole, 9 def = 7 outer + 2 tanks)
+    (640, 1368),  # Camera 2 (bottom-left freestanding pole, 9 def = 7 outer + 2 tanks)
+    (1536, 1400),  # Camera 3 (bottom-right wall, 10 def = 7 outer + 3 tanks)
+)
+LEVEL2_CAMERA_POLE_TARGETS: tuple[tuple[int, int], ...] = (
+    (1536, 76),
+    (1660, 876),
+    (636, 1388),
+    (1536, 1468),
+)
+LEVEL2_CAROUSEL_BOXES: tuple[tuple[int, int, int, int], ...] = (
+    (812, 156, 980, 244),  # Top-wing food counter (R7)
+    (1836, 668, 2004, 756),  # Mid-right food counter (R5)
+    (44, 1180, 212, 1268),  # Bottom-left food counter (R6)
+    (1012, 1308, 1180, 1396),  # Bottom-center food counter (R8)
+)
+LEVEL2_EXIT_POS: tuple[int, int] = (1980, 1200)
+
+# Level 3 (The Warehouse) coordinates from ROM table $8F:BBD0 & trigger table $8F:B3BC
+LEVEL3_CAMERA_POSITIONS: tuple[tuple[int, int], ...] = (
+    (504, 128),  # Camera 0 (top-left wall, 12 def = 9 outer + 3 tanks)
+    (2040, 128),  # Camera 1 (top-right wall, 13 def = 10 outer + 3 tanks)
+    (2200, 940),  # Camera 2 (mid-right alcove wall, 8 def, 0 inner tanks)
+    (632, 1196),  # Camera 3 (mid-left freestanding pole, 10 def = 7 outer + 3 tanks)
+    (504, 1896),  # Camera 4 (bottom-left wall, 13 def = 10 outer + 3 tanks)
+    (2040, 1896),  # Camera 5 (bottom-right wall, 19 def = 16 outer + 3 tanks)
+)
+LEVEL3_CAMERA_POLE_TARGETS: tuple[tuple[int, int], ...] = (
+    (508, 68),
+    (2044, 68),
+    (2192, 896),
+    (636, 1172),
+    (508, 1988),
+    (2044, 1988),
+)
+LEVEL3_EXIT_POS: tuple[int, int] = (2496, 1692)
+
 
 def normalize_wram(ram: Any) -> np.ndarray:
     """Normalize any emulator RAM buffer to a 1D uint8 array indexed by WRAM offset."""
@@ -202,6 +268,20 @@ def s16(wram: np.ndarray, addr: int) -> int:
     return val - 0x10000 if val >= 0x8000 else val
 
 
+def read_score(wram: Any) -> int:
+    """Decode the 7-digit SNES HUD tilemap score stored at ``$1860..$186D``."""
+    w = normalize_wram(wram)
+    total = 0
+    for i in range(SCORE_DIGITS):
+        tile = u16(w, ADDR_SCORE + 2 * i)
+        digit = tile - SCORE_TILE_ZERO
+        if 0 <= digit <= 9:
+            total = total * 10 + digit
+        else:
+            total *= 10
+    return total
+
+
 @dataclass(frozen=True)
 class Entity:
     """One active slot from the 20-slot SoA entity pool."""
@@ -215,18 +295,38 @@ class Entity:
     pc: int
     cam_index: int  # 0..7 if owned by a Security Camera, else -1
     sprite_id: int
+    flags: int = 0xA800
+    shadow_y: int = 0
+
+    @property
+    def ground_y(self) -> int:
+        return self.shadow_y if self.shadow_y > 0 else self.y
 
     @property
     def handler(self) -> tuple[int, int]:
         return (self.bank, self.pc)
 
     @property
+    def is_phantom_tank(self) -> bool:
+        return self.handler == HDL_TANK_GUARD and self.flags == 0
+
+    @property
     def is_camera_defender(self) -> bool:
-        return self.cam_index >= 0 and self.hp > 0 and self.handler not in NON_HOSTILE_HANDLERS
+        return (
+            self.cam_index >= 0
+            and self.hp > 0
+            and self.handler not in NON_HOSTILE_HANDLERS
+            and not self.is_phantom_tank
+        )
 
     @property
     def is_hostile(self) -> bool:
-        return self.handler not in NON_HOSTILE_HANDLERS and self.x > 0 and self.y > 0
+        return (
+            self.handler not in NON_HOSTILE_HANDLERS
+            and not self.is_phantom_tank
+            and self.x > 0
+            and self.y > 0
+        )
 
 
 @dataclass(frozen=True)
@@ -276,6 +376,13 @@ def scan_entities(wram: np.ndarray) -> list[Entity]:
         pc = u16(w, ADDR_ENT_HANDLER_PC + off)
         cam_raw = s16(w, ADDR_ENT_CAM_OWNER + off)
         cam_idx = (cam_raw // 2) if cam_raw >= 0 else -1
+        sh_off = u16(w, ADDR_ENT_SHADOW_SLOT + off)
+        sh_y = 0
+        if 2 <= sh_off < 2 * ENTITY_SLOTS and (sh_off & 1) == 0:
+            sh_bank = u16(w, ADDR_ENT_HANDLER_BANK + sh_off)
+            sh_pc = u16(w, ADDR_ENT_HANDLER_PC + sh_off)
+            if (sh_bank, sh_pc) in (HDL_POGO_SHADOW, HDL_HELI_SHADOW):
+                sh_y = u16(w, ADDR_ENT_Y + sh_off)
         out.append(
             Entity(
                 slot=slot,
@@ -287,6 +394,8 @@ def scan_entities(wram: np.ndarray) -> list[Entity]:
                 pc=pc,
                 cam_index=cam_idx,
                 sprite_id=u16(w, ADDR_ENT_SPRITE + off),
+                flags=u16(w, ADDR_ENT_FLAGS + off),
+                shadow_y=sh_y,
             )
         )
     return out
@@ -426,6 +535,7 @@ def extract_solid_grid_16(wram: Any, rom_bytes: bytes) -> np.ndarray:
     dc4 = u8(w, ADDR_LAYER_IDX)
     base_scr = u8(w, ADDR_SCREEN_BASE_TBL + dc4)
     solid_thresh = u16(w, ADDR_SOLID_THRESH)
+    hi_thresh = max(0x260, u16(w, 0x1907))
     min_x, max_x = u16(w, ADDR_WORLD_MIN_X), u16(w, ADDR_WORLD_MAX_X)
     min_y, max_y = u16(w, ADDR_WORLD_MIN_Y), u16(w, ADDR_WORLD_MAX_Y)
     dp48_addr = u16(w, ADDR_MAP_PTR_LO)
@@ -443,7 +553,7 @@ def extract_solid_grid_16(wram: Any, rom_bytes: bytes) -> np.ndarray:
             off = blk * 0x800
             if off + 0x800 <= len(w):
                 words = np.frombuffer(w[off : off + 0x800], dtype="<u2").reshape(32, 32) & 0x03FF
-                solid = ((words > 0) & (words < solid_thresh)) | (words >= 0x260)
+                solid = ((words > 0) & (words < solid_thresh)) | (words >= hi_thresh)
                 solid8[sy * 32 : (sy + 1) * 32, sx * 32 : (sx + 1) * 32] = solid
 
     for ty in range(h8):
@@ -504,13 +614,15 @@ def build_camera_hazard_grid_16(
     cam_status: tuple[int, ...] = (),
     *,
     diamond_radius: int = 190,
+    include_tank_fire_zone: bool = False,
+    full_diamond_indices: tuple[int, ...] = (),
 ) -> np.ndarray:
-    """Build a 16x16 hazard mask covering electrified Security Camera floor triangles.
+    """Build a 16x16 hazard mask covering electrified Security Camera floor zones.
 
-    Top-wall cameras (pole at ``(cx, cy - 68)``, e.g. ``(2048, 60)``) project an isometric
-    red/black/yellow electric perimeter ``|x - cx| + max(0, y - pole_y) <= 224``;
-    bottom-wall cameras mirror upward. Active while ``cam_status[k] < 2``. Peanuts fly over
-    it, so keep it separate from physical walls (``solid_grid_16``).
+    Top-wall cameras (pole at ``(cx, cy - 68)``) project a downward isometric triangle;
+    bottom-wall cameras mirror upward; freestanding mid-room cameras (listed in
+    ``full_diamond_indices``) project a full 4-sided diamond centered on ``(cx, cy)``.
+    Active while ``cam_status[k] < 2``. Peanuts fly over hazards, so keep separate from walls.
     """
     h, w = shape
     haz = np.zeros((h, w), dtype=np.uint8)
@@ -518,19 +630,50 @@ def build_camera_hazard_grid_16(
     xs = np.arange(w) * 16 + 8
     grid_x, grid_y = np.meshgrid(xs, ys)
     for k, (cx, cy) in enumerate(cam_positions):
-        if k < len(cam_status) and cam_status[k] >= 2:
+        stat = cam_status[k] if k < len(cam_status) else 0
+        if stat >= 2:
+            continue
+        if k in full_diamond_indices:
+            mask = (np.abs(grid_x - cx) + np.abs(grid_y - cy) * 1.45) <= diamond_radius
+            haz[mask] = 1
             continue
         if cy < 768:
             pole_y = cy - 68
             in_bay = (grid_y >= pole_y - 16) & (grid_y < cy + 72)
             dy_term = np.maximum(0, grid_y - pole_y)
+            if include_tank_fire_zone and stat == 0:
+                haz[(np.abs(grid_x - cx) <= 195) & (grid_y < cy + 128)] = 1
+                # Center tank (cx, 148) fires straight down up to 120px (y <= 284)
+                haz[(np.abs(grid_x - cx) <= 48) & (grid_y < cy + 172)] = 1
         else:
-            pole_y = cy + 68
+            pole_y = cy + 84  # Bottom-wall poles sit at y=1468 (cy=1384 -> +84)
             in_bay = (grid_y <= pole_y + 16) & (grid_y > cy - 72)
             dy_term = np.maximum(0, pole_y - grid_y)
+            if include_tank_fire_zone and stat == 0:
+                haz[(np.abs(grid_x - cx) <= 195) & (grid_y > cy - 128)] = 1
+                # Center tank (cx, 1412) fires straight up up to 120px (y >= 1276)
+                haz[(np.abs(grid_x - cx) <= 48) & (grid_y > cy - 144)] = 1
         mask = in_bay & ((np.abs(grid_x - cx) + dy_term) <= diamond_radius)
         haz[mask] = 1
     return haz
+
+
+def mask_boxes_16(
+    shape: tuple[int, int],
+    boxes: tuple[tuple[int, int, int, int], ...],
+    *,
+    pad: int = 12,
+) -> np.ndarray:
+    """Build a 16x16 obstacle mask covering world-pixel bounding boxes ``(x0, y0, x1, y1)``."""
+    h, w = shape
+    mask = np.zeros((h, w), dtype=np.uint8)
+    for x0, y0, x1, y1 in boxes:
+        tx0 = max(0, (x0 - pad) // 16)
+        tx1 = min(w - 1, (x1 + pad) // 16)
+        ty0 = max(0, (y0 - pad) // 16)
+        ty1 = min(h - 1, (y1 + pad) // 16)
+        mask[ty0 : ty1 + 1, tx0 : tx1 + 1] = 1
+    return mask
 
 
 def plan_path(

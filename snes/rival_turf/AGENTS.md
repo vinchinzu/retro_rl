@@ -1,42 +1,35 @@
 # Agent Instructions — rival_turf
 
-Scripted SNES completion agent for **Rival Turf!** (linear combat track; maturity M2).
+Clean 1CC `fastcore` hybrid solver for **Rival Turf!** (linear combat track; maturity **M8**).
 
 ## Identity
 
 | Field | Value |
 |-------|-------|
-| Status | boot verified; fight-ready `Stage1.state` |
+| Status | **M8** — verified Clean 1CC cold power-on → Big Al → THE END MP4 |
 | Integration | `RivalTurf-Snes` |
 | Shared ROM zip | `roms/Super Nintendo/Rival Turf!.zip` |
-| Local ROM | `rival_turf/roms/` (via `scripts/setup_rom.py`) |
+| Local ROM | `snes/rival_turf/roms/Rival Turf!.smc` (linked into `custom_integrations/RivalTurf-Snes/rom.sfc`) |
 
-## Purpose
+## Scripts & Entry Points
 
-Build a reliable segment/policy stack for Rival Turf!: discover useful RAM,
-script controllers from development save states, then later stitch segments into
-longer continuous runs. Full title-to-credits continuous evaluation is a later
-goal, not the first milestone.
-
-## Next milestone
-
-Clear the opening two-enemy street lock from `Stage1.state`, then detect the
-camera/progress unlock.
-
-## Norms
-
-- Prefer nearest local docs (`docs/STATUS.md`, `docs/plan.md`) over root notes.
-- Keep RAM maps, save states, and policies inside this game directory.
-- Reuse `retro_harness/` (scripted completion) primitives; do not fork shared helpers without need.
-- Line length 88; type hints; `uv run --frozen pytest` for tests.
-
-## Scripts
-
-- `scripts/boot_probe.py` — reset → one-player/Jack → opening combat lock
-- `scripts/ram_probe.py` — controlled X/Y action deltas from `Stage1`
+- `fast_solver.py` — `RivalTurfFastFactory` (`skip_dsp=False`, `smp_idle_skip=True`), WRAM parser, 16-tactic parallel rollout race, and surgical chord beam search (`jobs<=4`)
+- `scripts/solve_full_game.py` — full-game Clean solver from `retro.State.NONE` with per-transition checkpoints
+- `scripts/record_full_clear.py` — blind `State.NONE` `stable-retro` replay verifier + H.264/AAC MP4 encoder
+- `scripts/boot_probe.py` — legacy reset → Stage 1 probe
+- `scripts/ram_probe.py` — Stage 1 directional delta probe
 - `scripts/setup_rom.py` — extract/link the shared ROM
 
-## RAM quick ref
+## Commands
 
-Run state `0x00AB` (`1` active), player actor `0x0200`, player X
-`0x0202`, player Y `0x0205`. Enemy slots, HP, camera, and stage are still open.
+```bash
+QT_QPA_PLATFORM=offscreen SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy uv run pytest snes/rival_turf/tests -q
+QT_QPA_PLATFORM=offscreen SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy uv run python snes/rival_turf/scripts/solve_full_game.py --jobs 4 --character oozie
+QT_QPA_PLATFORM=offscreen SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy uv run python snes/rival_turf/scripts/record_full_clear.py
+```
+
+## Traps & RAM Quick Ref
+
+- Always use `skip_dsp=False` + `smp_idle_skip=True` in `fastcore` (`skip_dsp=True` slows Rival Turf! to ~276 FPS; `skip_dsp=False, smp_idle_skip=True` runs ~1,670 FPS idle / 400–700 FPS active with 100% bit-exact WRAM parity).
+- Fighter HP at `+0x17` is **signed 16-bit (`<h`)**, NOT 8-bit — bosses exceed 127 HP (Genie=255, Sledge=334, Slasher=352/400, Captain=447, Ice Man=459, Big Al=532) and die when `< 0`.
+- Full WRAM table: [`docs/ram_map.md`](docs/ram_map.md).

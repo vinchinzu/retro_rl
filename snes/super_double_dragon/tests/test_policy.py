@@ -14,6 +14,15 @@ from retro_harness.controls import (
     SNES_Y,
 )
 from retro_harness.ram_state import EnemyState, GameMode, GameState
+from super_double_dragon.combat import (
+    M_A,
+    M_B,
+    M_R,
+    M_X,
+    default_trial_configs,
+    extended_trial_configs,
+    masks_to_actions,
+)
 from super_double_dragon.policy import Stage1Policy
 from super_double_dragon.ram import ADDR_PLAYER_PAGE, ACTOR_BASES, parse_game_state
 
@@ -230,3 +239,30 @@ def test_chin_finisher_uses_block_counter() -> None:
     assert action is not None
     assert action.reason == "counter_block"
     assert action.action[SNES_B] == 1
+
+
+def test_parser_reads_page_05_mission5_fighter() -> None:
+    ram = _ram()
+    ram[0x001C] = 0x1D
+    ram[0x0500] = 3
+    ram[0x0502] = 1
+    ram[0x0527] = 48
+    ram[0x050C] = 0x23
+    ram[0x0510] = 66
+    ram[0x0574] = 35
+    state = parse_game_state(ram)
+    assert 0x0500 in ACTOR_BASES
+    assert len(state.living_enemies) == 1
+    assert state.living_enemies[0].kind == 1
+    assert state.living_enemies[0].health == 48
+
+
+def test_masks_to_actions_and_trial_pools() -> None:
+    arr = masks_to_actions([0, M_B | M_R, M_X | M_A])
+    assert arr.shape == (3, 12)
+    assert arr.dtype == np.int8
+    assert arr[0].sum() == 0
+    assert arr[1, SNES_B] == 1 and arr[1, SNES_RIGHT] == 1
+    assert arr[2, SNES_A] == 1 and arr[2, 9] == 1
+    assert len(default_trial_configs()) == 8
+    assert len(extended_trial_configs()) == 12

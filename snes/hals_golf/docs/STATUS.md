@@ -4,29 +4,41 @@
 
 | Field | Value |
 |-------|-------|
-| Current maturity | **M2** instrumented; Bronze stroke-play clear verified |
-| Best verified result | Amateur stroke-play `course_complete` total **63** (−9); VS HAL `match_won` 3-2-7 |
-| Last verification | 2026-07-19 (VS HAL); 2026-07-18 (stroke clear) |
+| Current maturity | M8 (verified capture) |
+| Best verified result | Cold power-on Amateur stroke-play `course_complete` total **63** (−9, 0 over par, 15 putts); 62,221f clear + 1,200f ending scorecard (63,421f total) |
+| Last verification | 2026-12-12 |
 | Runtime class | Bronze |
-| Intervention class | Clean |
+| Intervention class | Clean (0 state loads, 0 RAM writes) |
 | Integration | `HalsHoleInOne-Snes` |
+
+## Verified M8 capture (2026-12-12)
+
+- **Video**: `snes/hals_golf/recordings/hals_golf_amateur_stroke_poweron_clean.mp4`
+  (H.264 512×480 @ 60 fps, scale=2 + SNES input footer, AAC stereo 32 kHz audio peak `-12.6 dB`, 63,421 frames / 1057.017 s, SHA-256 `06fff7fed57b70d01803b4b475d4938995a7953c513f3915fa79980439434a72`)
+- **Action tape**: `snes/hals_golf/recordings/hals_golf_amateur_stroke_poweron_clean.npz`
+  (63,421 `(12,)` int8 SNES button frames from `retro.State.NONE`, SHA-256 `1632f2112d22d49b0ef7acaf9ef2af1ad643c36408fe9b74a924b669c25764d9`)
+- **Manifest**: `snes/hals_golf/recordings/hals_golf_amateur_stroke_poweron_clean.json`
+- **Scorecard** (par 72): `[4, 3, 5, 2, 3, 3, 5, 3, 3, 4, 5, 4, 2, 3, 4, 4, 2, 4]` → **63 (−9)**, `over_par=[]`, confirmed visually on the sunset clubhouse final scorecard (`hole_index=18`).
+- **Determinism & integrity**: Two-stage verification — Stage 1 cold power-on dry run (`--state NONE`) produced the tape; Stage 2 blind tape replay from a fresh `retro.State.NONE` instance matched final WRAM SHA-256 bit-for-bit (`297ebe720cc48bc35321ea2b659df611624ef8ee343a333a607d4d20c37a8422`) with 0 state loads and 0 RAM writes.
 
 ## Acceptance
 
 ```bash
+HEADLESS=1 PYTHONUNBUFFERED=1 ./run_bot.sh clear --state NONE --checkpoint-state "" --post-complete-frames 1200 \
+  --tape recordings/hals_golf_amateur_stroke_poweron_clean.npz \
+  --manifest recordings/hals_golf_amateur_stroke_poweron_clean_dry.json
+# Expect: course_complete, frames=62221 (+1200 post), total=63, to_par=-9, over_par=[]
+
+PYTHONPATH=snes/hals_golf:. uv run python -m hals_golf.runtime.verify_capture
+# Expect: blind State.NONE replay matches final RAM SHA-256, hole_index=18, non-silent audio MP4
+
 HEADLESS=1 PYTHONUNBUFFERED=1 ./run_bot.sh clear --state Title
 # Expect: course_complete, total=63, to_par=-9, over_par=[], CourseComplete.state
-
-HEADLESS=1 PYTHONUNBUFFERED=1 ./run_bot.sh clear --mode vs-hal --state Title
-# Expect: match_won, VsHalWin.state
 ```
 
-Verified clear (2026-07-18): `course_complete` in 61,485 frames, **total=63**
-(−9), scorecard `[4, 3, 5, 2, 3, 3, 5, 3, 3, 4, 5, 4, 3, 3, 3, 4, 2, 4]`.
-
-Verified VS HAL win (2026-07-19): `match_won` in 70,663 frames, record
-**3-2-7**, scorecard `[3, 3, 6, 3, 4, 4, 3, 2, 2, 2, 5, 3]`.
-`record_vs_hal_win.sh` appends 1,800 post-win frames and checks audio.
+Cold power-on prefix (`power_on_to_title_frames()` in `hals_golf/tasks/menus.py`):
+664 pure-button frames (`IDLE 550, START 4, IDLE 100, B 3, IDLE 7`) land on the
+exact 0-byte WRAM state of `Title.state` before driving the menu script into Hole 1.
 
 Metal stroke-play overlays: `hals_golf/tasks/routes/metal.py` and
 [metal_stroke.md](metal_stroke.md).

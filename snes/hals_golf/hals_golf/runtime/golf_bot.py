@@ -68,6 +68,9 @@ def _play(args) -> int:
 
     bot = None
     if args.autoplay:
+        from_cold_boot = (
+            not args.skip_bootstrap and str(args.state or "").upper() == "NONE"
+        )
         mission = StrokePlayMission(
             play_mode=args.mode,
             club_set=resolve_club_set(
@@ -77,6 +80,7 @@ def _play(args) -> int:
             ),
             difficulty=args.difficulty,
             skip_bootstrap=args.skip_bootstrap,
+            from_cold_boot=from_cold_boot,
             power_delay=args.power_delay,
             impact_delay=args.impact_delay,
             max_holes=args.max_holes,

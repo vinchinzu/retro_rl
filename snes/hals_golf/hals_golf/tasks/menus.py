@@ -215,17 +215,29 @@ def title_to_vs_hal_amateur_frames(
     )
 
 
+def power_on_to_title_frames() -> list[np.ndarray]:
+    """Cold power-on (``State.NONE``) to the exact ``Title`` save-state frame.
+
+    Pure button presses (664 frames): skips the HAL intro at frame 550 and
+    presses ``B`` on the title screen at frame 654 so the mode box opens on
+    the exact same RNG/frame phase as ``Title.state`` (0-byte RAM diff).
+    """
+    return named_script(
+        [("IDLE", 550), ("START", 4), ("IDLE", 100), ("B", 3), ("IDLE", 7)]
+    )
+
+
 def cold_boot_from_none_frames(
     *,
+    play_mode: PlayMode = PlayMode.STROKE_PLAY,
     club_set: ClubSet = ClubSet.STANDARD,
     difficulty: Difficulty = Difficulty.AMATEUR,
 ) -> list[np.ndarray]:
     """Boot from power-on through Title, then the Title→Hole1 script."""
-    return named_script([("IDLE", 550), ("START", 4), ("IDLE", 100)]) + (
-        title_to_stroke_play_frames(
-            club_set=club_set,
-            difficulty=difficulty,
-        )
+    return power_on_to_title_frames() + bootstrap_frames_for_mode(
+        play_mode,
+        club_set=club_set,
+        difficulty=difficulty,
     )
 
 
@@ -277,6 +289,7 @@ class MenuBootstrapTask:
         if not self.frames:
             if self.from_cold_boot:
                 self.frames = cold_boot_from_none_frames(
+                    play_mode=self.play_mode,
                     club_set=self.club_set,
                     difficulty=self.difficulty,
                 )

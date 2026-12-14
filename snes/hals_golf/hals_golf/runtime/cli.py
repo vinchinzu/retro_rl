@@ -168,6 +168,16 @@ def build_parser() -> argparse.ArgumentParser:
         default=0,
         help="Idle after success so recordings retain result screens",
     )
+    clear.add_argument(
+        "--tape",
+        default=None,
+        help="Optional path to save the full controller action tape (.npz)",
+    )
+    clear.add_argument(
+        "--manifest",
+        default=None,
+        help="Optional path to save a Clean verification manifest (.json)",
+    )
 
     sub.add_parser("list", help="List available save states")
 

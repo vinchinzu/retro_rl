@@ -12,7 +12,9 @@ HEADLESS=1 ./run_bot.sh probe --frames 2000
 ./run_bot.sh play --autoplay --state Title
 ./run_bot.sh play --autoplay --state Hole1_Command --skip-bootstrap
 
-# Clears + video
+# Clears + video (cold power-on M8 capture & Title state)
+HEADLESS=1 ./run_bot.sh clear --state NONE --checkpoint-state "" --post-complete-frames 1200 --tape recordings/hals_golf_amateur_stroke_poweron_clean.npz
+PYTHONPATH=snes/hals_golf:. uv run python -m hals_golf.runtime.verify_capture
 HEADLESS=1 ./run_bot.sh clear --state Title
 HEADLESS=1 ./run_bot.sh clear --mode vs-hal --state Title
 HEADLESS=1 PYTHONUNBUFFERED=1 ./run_bot.sh clear --state Title --video

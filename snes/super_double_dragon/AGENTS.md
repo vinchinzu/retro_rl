@@ -1,12 +1,12 @@
 # Agent Instructions — super_double_dragon
 
-Scripted SNES completion agent for **Super Double Dragon** (linear combat track; maturity M3).
+Scripted SNES completion agent for **Super Double Dragon** (linear combat track; maturity M8).
 
 ## Identity
 
 | Field | Value |
 |-------|-------|
-| Status | Missions 1–2 complete; Mission 3/5 transition work |
+| Status | M8 Verified — Clean power-on full-game clear through Duke & Staff Credits |
 | Integration | `SuperDoubleDragon-Snes` |
 | Shared ROM zip | `roms/Super Nintendo/Super Double Dragon.zip` |
 | Local ROM | `super_double_dragon/roms/` (via `scripts/setup_rom.py`) |
@@ -20,8 +20,8 @@ goal, not the first milestone.
 
 ## Next milestone
 
-Recover the natural Mission 3 gym stair handoff (`0x19 -> 0x1A`), then
-complete the Chin brothers and replace the current Stage 4 transition clone.
+M8 verified (`recordings/full_game_clean/super_double_dragon_clean_full_run.mp4`).
+Optional polish: 1CC (0-continue) and speed optimization.
 
 ## Norms
 

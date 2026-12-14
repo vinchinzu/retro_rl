@@ -3,7 +3,10 @@
 from __future__ import annotations
 
 import argparse
+import hashlib
+import json
 import sys
+from pathlib import Path
 
 import numpy as np
 import stable_retro as retro
@@ -43,7 +46,10 @@ def run_clear(args: argparse.Namespace) -> int:
     complete_state = (
         "VsHalWin" if args.mode is PlayMode.VS_HAL else "CourseComplete"
     )
-    refresh_hole_one = not args.skip_bootstrap
+    from_cold_boot = (
+        not args.skip_bootstrap and str(args.state or "").upper() == "NONE"
+    )
+    refresh_hole_one = bool(args.checkpoint_state) and not args.skip_bootstrap
     if refresh_hole_one:
         backup_state(hole1_state, label="clear")
 
@@ -62,12 +68,16 @@ def run_clear(args: argparse.Namespace) -> int:
         ),
         difficulty=args.difficulty,
         skip_bootstrap=args.skip_bootstrap,
+        from_cold_boot=from_cold_boot,
         power_delay=args.power_delay,
         impact_delay=args.impact_delay,
         max_holes=args.max_holes,
     )
     writer = None
     exit_code = 1
+    recorded_actions: list[np.ndarray] | None = (
+        [] if (getattr(args, "tape", None) or getattr(args, "manifest", None)) else None
+    )
     try:
         obs, info = env.reset()
         writer = open_cli_video(
@@ -98,7 +108,8 @@ def run_clear(args: argparse.Namespace) -> int:
             if result.status == TaskStatus.SUCCESS:
                 card = mission.scorecard()
                 total = int(card.get("total", 0))
-                save_state(env, PROJECT_DIR, GAME, complete_state)
+                if args.checkpoint_state:
+                    save_state(env, PROJECT_DIR, GAME, complete_state)
                 if args.mode is PlayMode.VS_HAL:
                     print(
                         f"[CLEAR] complete frames={frame} "
@@ -121,7 +132,10 @@ def run_clear(args: argparse.Namespace) -> int:
                 post_frames = max(0, args.post_complete_frames)
                 recorded_post_frames = 0
                 for _ in range(post_frames):
-                    obs, _reward, terminated, truncated, info = env.step(idle())
+                    post_act = idle()
+                    if recorded_actions is not None:
+                        recorded_actions.append(np.asarray(post_act, dtype=np.int8))
+                    obs, _reward, terminated, truncated, info = env.step(post_act)
                     if writer is not None:
                         writer.write(obs, audio=env.em.get_audio())
                     recorded_post_frames += 1
@@ -132,6 +146,46 @@ def run_clear(args: argparse.Namespace) -> int:
                         f"[CLEAR] post-complete frames={recorded_post_frames} "
                         f"duration={recorded_post_frames / 60:.1f}s"
                     )
+                if recorded_actions is not None:
+                    arr = np.asarray(recorded_actions, dtype=np.int8)
+                    tape_sha = hashlib.sha256(arr.tobytes()).hexdigest()
+                    tape_arg = getattr(args, "tape", None)
+                    if tape_arg:
+                        tape_path = Path(tape_arg).expanduser().resolve()
+                        tape_path.parent.mkdir(parents=True, exist_ok=True)
+                        np.savez_compressed(tape_path, actions=arr)
+                        print(f"[TAPE] wrote {tape_path} frames={len(arr)} sha256={tape_sha[:12]}")
+                    manifest_arg = getattr(args, "manifest", None)
+                    if manifest_arg:
+                        manifest_path = Path(manifest_arg).expanduser().resolve()
+                        manifest_path.parent.mkdir(parents=True, exist_ok=True)
+                        final_ram = np.asarray(env.get_ram(), dtype=np.uint8)
+                        manifest_payload = {
+                            "game": GAME,
+                            "mode": args.mode.name.lower(),
+                            "difficulty": args.difficulty.name.lower(),
+                            "club_set": mission.club_set.name.lower(),
+                            "start_state": str(args.state),
+                            "power_on": from_cold_boot,
+                            "state_loads": 0,
+                            "ram_writes": 0,
+                            "complete_frame": int(frame),
+                            "post_complete_frames": int(recorded_post_frames),
+                            "frames": int(len(arr)),
+                            "duration_s": round(len(arr) / float(args.video_fps), 3),
+                            "tape_sha256": tape_sha,
+                            "final_ram_sha256": hashlib.sha256(final_ram.tobytes()).hexdigest(),
+                            "final_hole_index": int(read_u8(final_ram, 0x10F5)),
+                            "scorecard": card,
+                            "reason": result.reason,
+                            "video": str(writer.path) if writer is not None else None,
+                            "tape": str(Path(tape_arg).expanduser().resolve()) if tape_arg else None,
+                        }
+                        manifest_path.write_text(
+                            json.dumps(manifest_payload, indent=2) + "\n",
+                            encoding="utf-8",
+                        )
+                        print(f"[MANIFEST] wrote {manifest_path}")
                 exit_code = 0
                 break
             if result.status in {TaskStatus.FAILURE, TaskStatus.BLOCKED}:
@@ -149,6 +203,8 @@ def run_clear(args: argparse.Namespace) -> int:
                 break
 
             action = result.action.action if result.action is not None else idle()
+            if recorded_actions is not None:
+                recorded_actions.append(np.asarray(action, dtype=np.int8))
             obs, _reward, terminated, truncated, info = env.step(action)
             if writer is not None:
                 writer.write(obs, audio=env.em.get_audio())

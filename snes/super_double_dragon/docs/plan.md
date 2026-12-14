@@ -1,17 +1,16 @@
 # Plan: Super Double Dragon
 
-Verified segments are in `docs/STATUS.md`. RAM is in `docs/ram_map.md`.
+M8 Clean power-on full-game clear through Duke defeat, Staff Credits (`0x07`),
+and `THE END` is verified and recorded (see `docs/STATUS.md` and
+`recordings/full_game_clean/super_double_dragon_clean_full_run.json`).
 
-## Next
+## Optional future polish
 
-1. Natural Mission 3 stairs from area `0x19` to `0x1A`, then the gym floor and
-   the Chin brothers at `0x1B`. Compare event and camera bytes at the archived
-   stair entry with `Area19_Clear`. Replace the `Stage4` transition clone with
-   that natural boss clear.
-2. Mission 5 waves after `Stage5_FirstClear`, through area `0x1E`.
-3. Missions 6 and 7, then the ending.
-4. One title-to-ending run with `--no-dev-heal` and no transition clone.
-
-Use `scripts/run_area.py` one area at a time. Add a policy branch only for a
-collision or boss that the current policy misses. A development heal or a
-cloned transition is not a natural clear.
+1. **1CC / 0-continue optimization**: tighten wave-level search and add
+   Dragon Power Hurricane Kick / throw combos to eliminate the built-in
+   continues used in Missions 2–7.
+2. **Speed optimization**: trim boot logo wait and reduce boss-rush frame
+   count in Mission 7 (`0x20`).
+3. **Zero-replay standalone reactive policy**: distill the winning combat
+   parameters into a single deterministic reactive bot without per-chunk
+   search.

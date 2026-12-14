@@ -1,23 +1,24 @@
 # Plan: Final Fight
 
-Verified segments are in `docs/STATUS.md`. RAM is in `docs/ram_map.md`.
+M8 Clean full-game finish from cold power-on through Belger defeat and full
+staff credits is **verified** (`docs/STATUS.md`). WRAM layout is in
+`docs/ram_map.md`.
 
-## Next
+## Architecture (current M8 solver)
 
-1. Kill the Area 1 HP 250 thug from `Stage3_Area1_hp50_L1_cam2560` with
-   controller input only. No heal poke and no `--force-enemy-hp`.
-2. From that kill, reach and defeat Boss 3 without writing `game_status`.
-3. Replace the clear-area bridges after Damnd and Sodom with the natural
-   clear-round (`0x0CD2` / status `0x0A`).
-4. Only then chain a title-to-credits run with no mid-run save.
+- `final_fight/fast_solver.py`: true signed 16-bit HP + `0xA0` entity stride
+  WRAM parser, built-in Option Mode cold boot, parallel 16-tactic combat race
+  (`race_tactics`) and C++ `run_cycle` chord beam search (`ff_beam_search`) on
+  `retro_harness.fastcore` (`skip_dsp=False` for 100% bit-exact parity).
+- `final_fight/scripts/solve_full_game.py`: resumable, checkpointed full-game
+  solver from cold power-on (`retro.State.NONE`).
+- `final_fight/scripts/record_full_clear.py`: cold power-on `stable-retro`
+  verification replay + MP4/NPZ/JSON artifact generator.
 
-`edge_combat.area1_andore_action` is the current throw recipe (close to about
-dx 32, then `UP+Y`). Continuous `LEFT+Y` whiffs. Do not treat a dev Boss 3
-state as the milestone.
+## Future optional upgrades (post-M8)
 
-## Policy shape
-
-The segment tree already lives in `final_fight/policy.py` via
-`retro_harness.combat.build_segment_tree`: align, fight the nearest living
-actor, otherwise walk right. New work is a branch for a measured stall or
-boss, not a second tree.
+1. Faster/shorter full-clear route (tighten walk & wave clears, or test
+   Haggar piledriver DPS on bosses).
+2. Normal default difficulty (`DIFFICULTY..a=04`, `DIFFICULTY..b=02`, default
+   lives) Clean 1CC variant.
+3. Optional Silver runtime (online reactive policy without search lookahead).

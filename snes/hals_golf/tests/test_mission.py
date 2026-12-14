@@ -1536,3 +1536,21 @@ def test_vs_hal_records_opponent_hole_score() -> None:
     assert mission._card.opponent_holes == [5]
     assert mission._card.holes_won == 1
     assert mission.match_lead() == 1
+
+
+def test_cold_boot_prefix_prepends_power_on_to_title_frames() -> None:
+    from hals_golf.tasks.menus import (
+        cold_boot_from_none_frames,
+        power_on_to_title_frames,
+    )
+
+    prefix = power_on_to_title_frames()
+    assert len(prefix) == 664
+    stroke_cold = cold_boot_from_none_frames(play_mode=PlayMode.STROKE_PLAY)
+    stroke_title = title_to_stroke_play_frames()
+    assert len(stroke_cold) == len(prefix) + len(stroke_title)
+
+    mission = StrokePlayMission(from_cold_boot=True)
+    mission.reset(_world(hole=1, strokes=0, rest=0))
+    assert mission._bootstrap.from_cold_boot is True
+    assert len(mission._bootstrap.frames) == len(stroke_cold)

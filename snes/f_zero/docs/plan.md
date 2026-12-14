@@ -1,38 +1,33 @@
 # Plan — F-Zero
 
-Ladder #6 (tier 2). See
-`docs/GAME_SELECTION_NOTES.md` for program context.
+Ladder #6 (tier 2). See `docs/GAME_SELECTION_NOTES.md` for program context.
 
 ## Control style
 
-continuous racing (steer, accelerate, boost)
+Continuous racing (accelerate, steer, L/R lean, blast-turn, super boost) driven by
+WRAM track-centerline pure-pursuit (`0x1200`/`0x1400`/`0x1600`), rival/traffic avoidance
+(`0x0B70`/`0x0B90` slots 1..7), hairpin entry speed control, and pit-lane recovery.
 
-## Useful RAM (targets)
+## Completed milestone (M8)
 
-Confirmed: raw speed `0x0002`, lateral `0x007F`, camera Y `0x00A6`,
-finish-line HUD `0x00B8` bit 4, explosion `0x00C3` bit 6, machine power
-`0x00C9`, heading `0x0BD1`, checkpoint facing `0x00C5`. Still needed: a
-sticky lap index, rank, and a track-relative offset (crash vs finish-line
-was the M3 risk).
+Clean cold power-on Knight League (Beginner, Blue Falcon) 5-race Grand Prix clear
+through the full Victory Parade and cleared Records Menu (`60,763f` / `16:52.717`),
+with bit-for-bit blind `State.NONE` WRAM SHA-256 verification and H.264+AAC MP4 capture.
 
-The confirmed fields are in `custom_integrations/FZero-Snes/data.json`; extend
-them with controlled steering, wall-contact, and finish-line perturbations.
+## Future work (post-M8)
 
-## Development approach
-
-1. Run `uv run python scripts/setup_rom.py` (or
-   `uv run python -m retro_harness.setup_all_roms f_zero`).
-2. Boot the integration and capture development save states at useful
-   segment starts (stage open, mid-stage lock, boss door, etc.).
-3. Clear **one segment at a time** from those save states; promote policies
-   upward only after segments are stable.
-4. Later: chain segments into a continuous run (optional full-game eval).
-
-## First milestone
-
-Reset-to-`MuteCity.state` is done. Record a centerline from that checkpoint and
-complete one lap without crashing out (centerline follow + basic recovery).
+1. **All-1st-place Knight League sweep / speed optimization**: test Fire Stingray or
+   `beam_search` refinements on Mute City I, Big Blue, and Death Wind I to turn the
+   2nd-place finishes into a 5/5 1st-place sweep and lower total time.
+2. **Queen League & King League**: extend `menus.py` league selection and map pit-lane
+   windows / jump-plate alignments for Queen League (Mute City II .. Red Canyon I) and
+   King League (Mute City III .. Fire Field).
+3. **Higher difficulties**: Standard / Expert / Master Grand Prix clears using the same
+   dynamic WRAM track-geometry stack.
 
 ## Notes
 
-Record a centerline trajectory early; then add boost and collision recovery before cup runs.
+`fastcore(skip_dsp=True)` matches `stable-retro` bit-for-bit within individual races (ideal
+for 4-worker `race_trials` sweeps), but SPC700 audio uploads between Sand Ocean and Death
+Wind I introduce a 1-frame timing delta under `skip_dsp=True`. Always generate and verify
+final stitched multi-race power-on tapes directly on `stable-retro` (`use_retro=True`).

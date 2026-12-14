@@ -1,31 +1,33 @@
 # Agent instructions: final_fight
 
-SNES Final Fight. Shared helpers: `retro_harness.combat` and
-`segment_runner`. Docs: `docs/STATUS.md`, `docs/plan.md`, `docs/ram_map.md`.
+SNES Final Fight. M8 Clean 1CC verified from cold power-on through Belger
+defeat and full credits. Docs: `docs/STATUS.md`, `docs/plan.md`,
+`docs/ram_map.md`.
 
 ## Commands
 
 ```bash
 uv run python -m retro_harness.setup_all_roms final_fight
-SDL_VIDEODRIVER=dummy uv run python final_fight/scripts/boot_probe.py
-SDL_VIDEODRIVER=dummy uv run python final_fight/scripts/ram_probe.py
-uv run python final_fight/scripts/stage3_advance.py
-uv run python final_fight/scripts/stage3_area1_probe.py
-uv run --frozen pytest final_fight/tests -q
+QT_QPA_PLATFORM=offscreen SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy PYGLET_HEADLESS=1 uv run python snes/final_fight/scripts/solve_full_game.py --jobs 4
+QT_QPA_PLATFORM=offscreen SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy PYGLET_HEADLESS=1 uv run python snes/final_fight/scripts/record_full_clear.py
+QT_QPA_PLATFORM=offscreen SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy uv run pytest snes/final_fight/tests -q
 ```
 
 Save states live under `custom_integrations/FinalFight-Snes/`.
+Recordings, manifests, and stitched tapes live under `recordings/`.
 
 ## Traps
 
-- Up increases player Y.
-- `CLEAR_AREA` (`game_status` `0x08`) is a RAM write. It is not a Clean clear
-  and it is not natural entry. Damnd and Sodom underflow leave `0x0CD2` at 0,
-  so idling does not finish the round.
-- `--heal-hp` and `--force-enemy-hp` are dev-only. They do not count as the
-  Area 1 kill or as Boss 3.
-- Area 1: continuous `LEFT+Y` deals no damage. Do not hold LEFT while
-  punching (left gutter). Plant the HP 0 ghost before scrolling.
-- Prefer resume states named in `docs/STATUS.md`. Do not clobber a preferred
-  mid with a lower-HP rerun.
-- Headless probes need `SDL_VIDEODRIVER=dummy`.
+- Up increases player Y. Up Town multi-floor areas offset world Y by `+2048`
+  (A1), `+2304` (A2), and `+2560` (A3); normalize with `py % 256` for lane
+  alignment.
+- Entity HP (`+0x14`) is **signed 16-bit (`<h`)** and `hp == 0` is still alive
+  (1 pixel left); enemies and bosses die when `hp < 0`.
+- Enemy slots use uniform stride `0xA0` (`0x1000`, `0x10A0`, `0x1140`, Boss
+  `0x11E0`; objects/food start at `0x1280`).
+- `fastcore` parity: Final Fight's SPC700 reads DSP registers during gameplay
+  transitions, so always use `skip_dsp=False` (with `smp_idle_skip=True`) and
+  seed from a fresh `stable-retro` `reset()` state for 100% bit-exact parity.
+- Built-in Option Mode is opened from the Title Screen with `L + START` (`B`
+  decrements, `X` increments, `UP/DOWN` navigates).
+- Headless probes and replay require `QT_QPA_PLATFORM=offscreen SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy PYGLET_HEADLESS=1`.

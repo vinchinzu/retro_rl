@@ -106,3 +106,46 @@ def test_crashed_out_ignores_zero_power_without_finish_bit() -> None:
     assert crashed_out(0, 0) is False
     assert crashed_out(FINISH_EXPLODED, 100) is True
     assert crashed_out(0, -1) is True
+
+
+def test_parse_extended_knight_league_ram_fields() -> None:
+    from f_zero.ram import (
+        ADDR_BOOST_COUNT,
+        ADDR_CHECKPOINT,
+        ADDR_LAP,
+        ADDR_MAX_CHECKPOINT,
+        ADDR_PLAYER_X,
+        ADDR_PLAYER_Y,
+        ADDR_RACE_INDEX,
+        ADDR_RANK_ZERO_BASED,
+        ADDR_SCORE,
+        FINISH_RACE,
+    )
+
+    ram = np.zeros(0x2000, dtype=np.uint8)
+    ram[ADDR_GAMESTATE] = 2
+    ram[ADDR_GAMESTATE_SUB] = 3
+    ram[ADDR_RACE_INDEX] = 4
+    ram[ADDR_MAX_CHECKPOINT] = 78
+    ram[ADDR_BOOST_COUNT] = 2
+    _put_u16(ram, ADDR_CHECKPOINT, 54)
+    _put_u16(ram, ADDR_SCORE, 2080)
+    ram[ADDR_LAP] = 5
+    ram[ADDR_RANK_ZERO_BASED] = 0
+    _put_u16(ram, ADDR_PLAYER_X, 4368)
+    _put_u16(ram, ADDR_PLAYER_Y, 3688)
+    ram[ADDR_FINISH_STATE] = FINISH_RACE
+    _put_u16(ram, ADDR_POWER, 1200)
+
+    state = parse_game_state(ram, frame=50000)
+    assert state.stage == 4
+    assert state.room == 54
+    assert state.extras["race_index"] == 4
+    assert state.extras["lap"] == 5
+    assert state.extras["max_checkpoint"] == 78
+    assert state.extras["boosts"] == 2
+    assert state.extras["score"] == 20800
+    assert state.extras["rank"] == 1
+    assert state.extras["world_x"] == 4368
+    assert state.extras["world_y"] == 3688
+    assert state.extras["race_finished"] is True

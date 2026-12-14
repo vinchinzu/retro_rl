@@ -12,6 +12,26 @@
       "address": 71,
       "type": "|u1"
     },
+    "race_index": {
+      "address": 83,
+      "type": "|u1"
+    },
+    "gamestate": {
+      "address": 84,
+      "type": "|u1"
+    },
+    "gamestate_sub": {
+      "address": 85,
+      "type": "|u1"
+    },
+    "lives": {
+      "address": 89,
+      "type": "|u1"
+    },
+    "rank_safe": {
+      "address": 93,
+      "type": "|u1"
+    },
     "lateral": {
       "address": 127,
       "type": "<u2"
@@ -19,6 +39,10 @@
     "lateral_fine": {
       "address": 166,
       "type": "<u2"
+    },
+    "max_checkpoint": {
+      "address": 173,
+      "type": "|u1"
     },
     "screen_text": {
       "address": 184,
@@ -36,8 +60,36 @@
       "address": 201,
       "type": "<i2"
     },
+    "player_x": {
+      "address": 2928,
+      "type": "<u2"
+    },
+    "player_y": {
+      "address": 2960,
+      "type": "<u2"
+    },
     "heading": {
       "address": 3025,
+      "type": "|u1"
+    },
+    "boosts": {
+      "address": 3315,
+      "type": "|u1"
+    },
+    "checkpoint": {
+      "address": 3328,
+      "type": "<u2"
+    },
+    "score_div10": {
+      "address": 3424,
+      "type": "<u2"
+    },
+    "lap": {
+      "address": 3923,
+      "type": "|u1"
+    },
+    "rank_zero_based": {
+      "address": 4566,
       "type": "|u1"
     }
   }

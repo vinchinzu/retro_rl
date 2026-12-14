@@ -25,9 +25,9 @@ ADDR_FLOOR = 0x00DE
 # It is 0xFF while no player actor exists during an area transition.
 ADDR_PLAYER_PAGE = 0x1CF9
 
-# Pages 0x06-0x17 are fighters.  0x17 holds the leftover gym fighter on
-# Area19_Clear and a third 0x1A enemy the 0x06-0x16 window missed.
-ACTOR_BASES: tuple[int, ...] = tuple(page << 8 for page in range(0x06, 0x18))
+# Pages 0x02-0x17 are the 22 actor slots (slot id = page - 2 at +0x01).
+# Page 0x05 holds Mission 5 enemies; 0x17 holds Mission 3 gym fighters.
+ACTOR_BASES: tuple[int, ...] = tuple(page << 8 for page in range(0x02, 0x18))
 # Mission 1 area 0x10 starts here, but the actor allocator moves P1 between
 # pages at area transitions. ``PLAYER_KIND`` is only a fallback for tests and
 # transition frames; ``ADDR_PLAYER_PAGE`` is authoritative during play.
@@ -38,6 +38,8 @@ OFF_STATUS = 0x00
 OFF_KIND = 0x02
 OFF_WORLD_X = 0x0C
 OFF_Y = 0x10
+OFF_Z = 0x14
+OFF_FACING = 0x1E
 OFF_HP = 0x27
 OFF_SCREEN_Y = 0x72
 OFF_SCREEN_X = 0x74
@@ -61,7 +63,7 @@ class MissionId(IntEnum):
 
 
 MIN_GAMEPLAY_AREA = 0x10
-MAX_GAMEPLAY_AREA = 0x20
+MAX_GAMEPLAY_AREA = 0x28
 
 
 def read_u8(ram: np.ndarray, address: int) -> int:

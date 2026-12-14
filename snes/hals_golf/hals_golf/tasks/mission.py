@@ -73,6 +73,7 @@ class StrokePlayMission(InRoundPlay):
     max_holes: int = 18
     max_strokes_per_hole: int = 24
     skip_bootstrap: bool = False
+    from_cold_boot: bool = False
     power_delay: int = 42
     impact_delay: int = 26
     route_policy: RoutePolicy = field(default_factory=DeterministicRoutePolicy)
@@ -131,6 +132,7 @@ class StrokePlayMission(InRoundPlay):
             play_mode=self.play_mode,
             club_set=self.club_set,
             difficulty=self.difficulty,
+            from_cold_boot=self.from_cold_boot,
         )
         self._bootstrap.reset(world)
         self._shot = None

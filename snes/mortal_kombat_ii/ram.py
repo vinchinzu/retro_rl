@@ -15,14 +15,55 @@ import numpy as np
 
 MAX_HEALTH = 161
 GETRAM_OFFSET = 0x2001
+WRAM_FATALITY_TIMER = 0x0232
+WRAM_P1_SPRITE_X = 0x1642
 WRAM_P1_HEALTH = 0x2EFC
+WRAM_P1_ROUNDS = 0x2F04
+WRAM_P1_CHAR = 0x2F0A
 WRAM_P2_HEALTH = 0x30AA
+WRAM_P2_ROUNDS = 0x30B2
+WRAM_P2_CHAR = 0x30B8
+WRAM_TOWER_IDX = 0x3270
+WRAM_DIFFICULTY = 0x3278  # 0=Very Easy, 1=Easy, 2=Medium, 3=Hard, 4=Very Hard
+WRAM_STAGE_IDX = 0x3286
 ADDR_P1_HEALTH = WRAM_P1_HEALTH + GETRAM_OFFSET  # 0x4EFD
 ADDR_P2_HEALTH = WRAM_P2_HEALTH + GETRAM_OFFSET  # 0x50AB
 PAR_P1_HEALTH = 0x7E0000 + WRAM_P1_HEALTH
 PAR_P2_HEALTH = 0x7E0000 + WRAM_P2_HEALTH
 # Low WRAM decoys previously claimed as health in fighters/AGENTS.md.
 DECOY_NOT_HEALTH = (0x020A, 0x020E)
+
+
+@dataclass(frozen=True)
+class WramFightState:
+    """Full WRAM snapshot ($7E:0000 view) for MK2 tournament search."""
+
+    p1_hp: int
+    p2_hp: int
+    p1_rounds: int
+    p2_rounds: int
+    tower_idx: int
+    difficulty: int
+    stage_idx: int
+    p1_sprite_x: int
+    fatality_timer: int
+
+
+def parse_wram(wram: bytes | memoryview) -> WramFightState:
+    """Parse a raw 128 KiB SNES WRAM view (``fastcore`` ``env.wram`` or ``blocks[0x7E0000]``)."""
+    p1_raw = int(wram[WRAM_P1_HEALTH]) & 0xFF
+    p2_raw = int(wram[WRAM_P2_HEALTH]) & 0xFF
+    return WramFightState(
+        p1_hp=0 if p1_raw > MAX_HEALTH else p1_raw,
+        p2_hp=0 if p2_raw > MAX_HEALTH else p2_raw,
+        p1_rounds=int(wram[WRAM_P1_ROUNDS]) & 0xFF,
+        p2_rounds=int(wram[WRAM_P2_ROUNDS]) & 0xFF,
+        tower_idx=int(wram[WRAM_TOWER_IDX]) & 0xFF,
+        difficulty=int(wram[WRAM_DIFFICULTY]) & 0xFF,
+        stage_idx=int(wram[WRAM_STAGE_IDX]) & 0xFF,
+        p1_sprite_x=int(wram[WRAM_P1_SPRITE_X]) & 0xFF,
+        fatality_timer=int(wram[WRAM_FATALITY_TIMER]) & 0xFF,
+    )
 
 
 @dataclass(frozen=True)
