@@ -389,10 +389,11 @@ def test_reason_totals_and_forced_stall_writes_dump(tmp_path) -> None:
 
 
 def test_verified_tip_scan_lists_soldier_types_by_room() -> None:
-    report = census_verified_tip(
-        RECORDINGS_DIR / "verified_tip.tape.npz",
-        RECORDINGS_DIR / "scan" / "index.json",
-    )
+    tape = RECORDINGS_DIR / "verified_tip.tape.npz"
+    scan_index = RECORDINGS_DIR / "scan" / "index.json"
+    if not tape.is_file() or not scan_index.is_file():
+        pytest.skip("gitignored verified_tip recording/scan artifacts not present on disk")
+    report = census_verified_tip(tape, scan_index)
     assert report["frames_match"] is True
     assert report["tape_frames"] == 14108
     assert report["desynced"] == 0

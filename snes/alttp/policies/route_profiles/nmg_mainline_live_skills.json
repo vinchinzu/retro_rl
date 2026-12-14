@@ -1,0 +1,295 @@
+{
+  "route_id": "nmg_mainline",
+  "name": "ALttP NMG Mainline (Clean)",
+  "description": "Verified Clean power-on mainline through Sanctuary (C1) and Eastern Palace Pendant of Courage (C2), composed from swappable live skills.",
+  "source_prefix": "recordings/clean_escape_20261002/controller.tape.npz",
+  "legs": [
+    {
+      "leg_id": "c1_sanctuary",
+      "name": "Power-On -> Hyrule Castle -> Zelda Rescue -> Sanctuary",
+      "mode": "prefix",
+      "target": "recordings/clean_escape_20261002/controller.tape.npz",
+      "enabled": true,
+      "params": {},
+      "from_location": "Power-On (NONE + Blank SRAM)",
+      "to_location": "Sanctuary (0x12)",
+      "expect": {
+        "indoors": true,
+        "room_id": 18,
+        "min_hp": 10,
+        "sword": 1,
+        "lamp": 1,
+        "progress": 2,
+        "follower": 0,
+        "has_control": true
+      }
+    },
+    {
+      "leg_id": "c2_sanctuary_to_c9",
+      "name": "Sanctuary Heart -> Sahasrahla -> Eastern Palace Lobby",
+      "mode": "override",
+      "target": "recordings/ember/01-rebuild-c9/c9-controller.tape.npz",
+      "enabled": true,
+      "params": {
+        "start_frame": 36078,
+        "end_frame": 46646
+      },
+      "from_location": "Sanctuary (0x12)",
+      "to_location": "Eastern Palace Lobby (0xC9)",
+      "expect": {
+        "indoors": true,
+        "room_id": 201,
+        "min_hp": 24,
+        "max_hp": 32,
+        "sword": 1,
+        "lamp": 1,
+        "progress": 2,
+        "follower": 0,
+        "has_control": true
+      }
+    },
+    {
+      "leg_id": "c2_ep_01_c9_to_b9",
+      "name": "Eastern Lobby (0xC9) -> Cannonball Hall (0xB9)",
+      "mode": "skill",
+      "target": "alttp.routes.eastern.legs:play_eastern_01_c9_to_b9",
+      "enabled": true,
+      "params": {},
+      "from_location": "Eastern Lobby (0xC9)",
+      "to_location": "Cannonball Hall (0xB9)",
+      "expect": {
+        "indoors": true,
+        "room_id": 185,
+        "min_hp": 16
+      }
+    },
+    {
+      "leg_id": "c2_ep_02_b9_to_a9",
+      "name": "Cannonball Hall (0xB9) -> Main Hub (0xA9)",
+      "mode": "skill",
+      "target": "alttp.routes.eastern.legs:play_eastern_02_b9_to_a9",
+      "enabled": true,
+      "params": {},
+      "from_location": "Cannonball Hall (0xB9)",
+      "to_location": "Main Hub (0xA9)",
+      "expect": {
+        "indoors": true,
+        "room_id": 169,
+        "min_hp": 16
+      }
+    },
+    {
+      "leg_id": "c2_ep_03_a9_to_a8",
+      "name": "Main Hub (0xA9) -> West Stalfos Room (0xA8)",
+      "mode": "skill",
+      "target": "alttp.routes.eastern.legs:play_eastern_03_a9_to_a8",
+      "enabled": true,
+      "params": {},
+      "from_location": "Main Hub (0xA9)",
+      "to_location": "West Room (0xA8)",
+      "expect": {
+        "indoors": true,
+        "room_id": 168,
+        "min_hp": 12
+      }
+    },
+    {
+      "leg_id": "c2_ep_04_a8_to_a9_l1",
+      "name": "West Room (0xA8) -> Main Hub Upper Balcony (0xA9 L1)",
+      "mode": "skill",
+      "target": "alttp.routes.eastern.legs:play_eastern_04_a8_to_a9_l1",
+      "enabled": true,
+      "params": {},
+      "from_location": "West Room (0xA8)",
+      "to_location": "Main Hub L1 (0xA9)",
+      "expect": {
+        "indoors": true,
+        "room_id": 169,
+        "min_hp": 12
+      }
+    },
+    {
+      "leg_id": "c2_ep_05_a9l1_to_aal1",
+      "name": "Main Hub L1 (0xA9) -> East Upper Bridge (0xAA L1)",
+      "mode": "skill",
+      "target": "alttp.routes.eastern.legs:play_eastern_05_a9l1_to_aal1",
+      "enabled": true,
+      "params": {},
+      "from_location": "Main Hub L1 (0xA9)",
+      "to_location": "East Bridge L1 (0xAA)",
+      "expect": {
+        "indoors": true,
+        "room_id": 170,
+        "min_hp": 12
+      }
+    },
+    {
+      "leg_id": "c2_ep_06_aal1_to_ba",
+      "name": "East Bridge L1 (0xAA) -> Dark Key Room (0xBA)",
+      "mode": "skill",
+      "target": "alttp.routes.eastern.legs:play_eastern_06_aal1_to_ba",
+      "enabled": true,
+      "params": {},
+      "from_location": "East Bridge L1 (0xAA)",
+      "to_location": "Dark Key Room (0xBA)",
+      "expect": {
+        "indoors": true,
+        "room_id": 186,
+        "min_hp": 12
+      }
+    },
+    {
+      "leg_id": "c2_ep_07_ba_to_b9",
+      "name": "Dark Key Room (0xBA) Pot Key -> B9 Upper Balcony",
+      "mode": "skill",
+      "target": "alttp.routes.eastern.legs:play_eastern_07_ba_to_b9",
+      "enabled": true,
+      "params": {},
+      "from_location": "Dark Key Room (0xBA)",
+      "to_location": "B9 Upper Balcony (0xB9)",
+      "expect": {
+        "indoors": true,
+        "room_id": 185,
+        "min_hp": 12
+      }
+    },
+    {
+      "leg_id": "c2_ep_08_b9_to_b8",
+      "name": "B9 Upper Balcony -> Big Key Room (0xB8)",
+      "mode": "skill",
+      "target": "alttp.routes.eastern.legs:play_eastern_08_b9_to_b8",
+      "enabled": true,
+      "params": {},
+      "from_location": "B9 Upper Balcony (0xB9)",
+      "to_location": "Big Key Room (0xB8)",
+      "expect": {
+        "indoors": true,
+        "room_id": 184,
+        "min_hp": 12
+      }
+    },
+    {
+      "leg_id": "c2_ep_09_b8_to_a8",
+      "name": "Big Key Room (0xB8) Big Key -> West Room (0xA8)",
+      "mode": "skill",
+      "target": "alttp.routes.eastern.legs:play_eastern_09_b8_to_a8",
+      "enabled": true,
+      "params": {},
+      "from_location": "Big Key Room (0xB8)",
+      "to_location": "West Room (0xA8)",
+      "expect": {
+        "indoors": true,
+        "room_id": 168,
+        "min_hp": 8
+      }
+    },
+    {
+      "leg_id": "c2_ep_10_a8_to_a9l1",
+      "name": "West Room (0xA8) -> Main Hub L1 (0xA9)",
+      "mode": "skill",
+      "target": "alttp.routes.eastern.legs:play_eastern_10_a8_to_a9l1",
+      "enabled": true,
+      "params": {},
+      "from_location": "West Room (0xA8)",
+      "to_location": "Main Hub L1 (0xA9)",
+      "expect": {
+        "indoors": true,
+        "room_id": 169,
+        "min_hp": 8
+      }
+    },
+    {
+      "leg_id": "c2_ep_11_a9l1_bow_to_99",
+      "name": "Main Hub Big Chest (Bow) + Big Key Door -> Dark Eyegore (0x99)",
+      "mode": "skill",
+      "target": "alttp.routes.eastern.legs:play_eastern_11_a9l1_bow_to_99",
+      "enabled": true,
+      "params": {},
+      "from_location": "Main Hub L1 (0xA9)",
+      "to_location": "Dark Eyegore Room (0x99)",
+      "expect": {
+        "indoors": true,
+        "room_id": 153,
+        "min_hp": 8
+      }
+    },
+    {
+      "leg_id": "c2_ep_12_99_to_da",
+      "name": "Dark Eyegore (0x99) Small Key -> 2F East (0xDA)",
+      "mode": "skill",
+      "target": "alttp.routes.eastern.legs:play_eastern_12_99_to_da",
+      "enabled": true,
+      "params": {},
+      "from_location": "Dark Eyegore Room (0x99)",
+      "to_location": "2F East (0xDA)",
+      "expect": {
+        "indoors": true,
+        "room_id": 218,
+        "min_hp": 8
+      }
+    },
+    {
+      "leg_id": "c2_ep_13_da_to_d9",
+      "name": "2F East (0xDA) Arrow Refill + Switch -> 2F Cannonball (0xD9)",
+      "mode": "skill",
+      "target": "alttp.routes.eastern.legs:play_eastern_13_da_to_d9",
+      "enabled": true,
+      "params": {},
+      "from_location": "2F East (0xDA)",
+      "to_location": "2F Cannonball (0xD9)",
+      "expect": {
+        "indoors": true,
+        "room_id": 217,
+        "min_hp": 8
+      }
+    },
+    {
+      "leg_id": "c2_ep_14_d9_to_d8",
+      "name": "2F Cannonball (0xD9) -> 2F Red Eyegores (0xD8)",
+      "mode": "skill",
+      "target": "alttp.routes.eastern.legs:play_eastern_14_d9_to_d8",
+      "enabled": true,
+      "params": {},
+      "from_location": "2F Cannonball (0xD9)",
+      "to_location": "2F Red Eyegores (0xD8)",
+      "expect": {
+        "indoors": true,
+        "room_id": 216,
+        "min_hp": 8
+      }
+    },
+    {
+      "leg_id": "c2_ep_15_d8_to_c8",
+      "name": "2F Red Eyegores (0xD8) + Refill Pots -> Armos Boss Door (0xC8)",
+      "mode": "skill",
+      "target": "alttp.routes.eastern.legs:play_eastern_15_d8_to_c8",
+      "enabled": true,
+      "params": {},
+      "from_location": "2F Red Eyegores (0xD8)",
+      "to_location": "Armos Knights (0xC8)",
+      "expect": {
+        "indoors": true,
+        "room_id": 200,
+        "min_hp": 16
+      }
+    },
+    {
+      "leg_id": "c2_ep_16_c8_armos_to_ow1e",
+      "name": "Armos Knights (0xC8) + Heart Container + Pendant of Courage -> OW 0x1E",
+      "mode": "skill",
+      "target": "alttp.routes.eastern.legs:play_eastern_16_c8_armos_to_ow1e",
+      "enabled": true,
+      "params": {},
+      "from_location": "Armos Knights (0xC8)",
+      "to_location": "Eastern Palace Overworld (0x1E)",
+      "expect": {
+        "indoors": false,
+        "screen_id": 30,
+        "min_hp": 32,
+        "max_hp": 40,
+        "pendants_mask": 4,
+        "has_control": true
+      }
+    }
+  ]
+}

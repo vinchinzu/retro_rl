@@ -26,6 +26,7 @@ from alttp.ram import (
     LINK_Y,
     MODULE,
     ROOM_ID,
+    SCREEN_ID,
     SECRET_PASSAGE_ROOM,
     SUBMODULE,
     read_snapshot,
@@ -174,6 +175,7 @@ class _FakeExitEnv(_FakeSwordEnv):
         if near_stairs and holding_down and self.steps > 40:
             self._writes[INDOORS] = 0
             self._writes[MODULE] = 0x09
+            self._writes[SCREEN_ID] = 27
             self._x, self._y = 2248, 1755
             _set_xy(self._writes, self._x, self._y)
 

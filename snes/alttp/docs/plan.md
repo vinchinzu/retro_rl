@@ -1,121 +1,58 @@
 # ALTTP plan
 
-Execution order assessed 2026-10-24. Verified maturity stays in
-[STATUS.md](STATUS.md); C2 (Eastern prize from the real predecessor) is still
-open. This is the single execution sequence. [PORT_PLAN.md](PORT_PLAN.md)
-retains AP task details and checkboxes; [tasks/residual.md](tasks/residual.md)
-retains the one live route handoff. The full-clear ORDER is a logic census,
-not an executable campaign: only rows 1–4 are true, AP-105 is open, and
-AP-197 credits acceptance is unimplemented.
+Updated 2026-12-14. Verified power-on facts live in [STATUS.md](STATUS.md);
+operational commands and traps live in [../AGENTS.md](../AGENTS.md); vocabulary
+lives in [../CONTEXT.md](../CONTEXT.md).
 
-## Assessment
+## Current bottleneck
 
-- Sole working tree: `/home/v/01_projects/11_games/retro`, branch `main`,
-  HEAD `6013e537`. Eleven old Harvest worktrees are preserved in
-  `/home/v/01_projects/11_games/archive/retro-worktrees-20261024`, including
-  unmerged edits and indexes. Do not apply older Harvest code over main.
-- Grok has no active retro workflow at this audit. Its live process belongs
-  to `openage/native`. Last ALttP completion: `alttp-b9-back2`.
-- Latest development progress (2026-10-24 sitting): replayable B9 lower-channel
-  crossing from `Play_eog9_7` to `(4888,5744)`, layer 1, HP 28 throughout.
-  Forward replay: 396 frames, desync/loads/writes 0. Endpoint
-  `Dev_B9Channel20261024`; evidence and limitations in `tasks/residual.md`.
-  Room `0xA9` remains unentered. Pins 7–23 remain intact.
-- Efficiency is poor: 26 completed B9 workflows, 98 reported agent launches,
-  7.46 summed workflow-hours for this room. Whole-session usage reports
-  1,307 model calls and 107,154,310 cumulative tokens, including 91,489,920
-  cached input tokens. These are session totals, not B9-only or unique tokens.
-  Workflow completion is not room completion.
-- Before this sitting, residual, ORDER and PLAY contained about 171 KB of
-  repeated frontier prose. The current sitting archived the raw evidence
-  beside its recordings and replaced those repetitions with one residual.
-  Do not add another handoff narrative.
-- The renamed checkout broke worktree pointers and 49 local venv launcher,
-  activation and import paths. These are repaired; archived copies preserve
-  the old files. Core tests now pass after teaching the docs directory check
-  that the beads directory was deliberately retired.
-- Two ALttP offline tests remain red: the soldier census follows the old
-  absolute scan directory from `scan/index.json`; the fake stairs-exit
-  environment reports outdoors without matching the mapped destination.
-  Keep those failures visible until their contracts are repaired.
-- `bd ready` fails because there is no local database; the historical board
-  is archived as documented in the repo. Do not initialize a replacement or
-  claim that a bead was updated. AP-105 remains the existing route task.
+`v13_c12_turtle_rock_crystal7_clean` (`484,948f`, `2:14:42.47`, `0L/0W/0D`,
+independently audited PASS) arrives naturally at **Turtle Rock Exit (`DW OW 0x47
+(3848, 315)`)** with **All 7/7 Crystals (`0x7F`)**, `112/112 HP`, `128/128`
+magic, Mirror Shield (`$F35A=3`), Blue Mail, Quake, Ether, Fire Rod, Ice Rod,
+Flute Bird, Cane of Somaria, `rupees=87`, `bombs=1`, and `arrows=18`.
 
-Fresh checks on this checkout: core 552 passed; docs 8 passed; ALttP offline
-395 passed, 2 failed, 27 deselected. Doctor, editor listing/usage, play
-listing/help/rejection, adventure planning and matrix regeneration passed.
-Real-ROM forward replays of both the 36,078-frame Sanctuary tape and the
-38,277-frame Kakariko extended tape passed goal acceptance with zero desync,
-loads or RAM writes and `clean_chain=true`. The failed fresh-controller tape
-also replayed exactly, but correctly failed goal acceptance. Thus accepted
-prefix playback works; fresh controller regeneration still needs repair.
+All 14 endgame legs (`routes/ganons_tower/{legs,boss}.py`: Ganon's Tower ->
+Agahnim 2 -> Witch's Hut full heal -> Ganon Phases 1–4 -> Triforce `0x19` ->
+Staff Credits `0x1A`) are **already verified Clean NMG (`62,249f`, `0L/0W/0D`,
+`final_mode_0x1a: true`)** on dev checkpoints (`recordings/ganons_tower_c13_dev/`).
 
-## Serial work
+Only two final steps remain to reach **M8 Full-Game Clean Credits**:
 
-1. **Protect and name the accepted prefix.** Preserve accepted tapes/reports
-   before controller work. Use explicit tape paths and record their hashes;
-   never infer a tape from the report basename. The successful Kakariko
-   recordings are `recordings/clean_kakariko_20261006/extended.tape.npz` and
-   `prefix_controller.tape.npz` (38,277 frames). `controller.tape.npz` in that
-   directory is a failed 14,069-frame fresh-controller attempt, consistent
-   with the known `rr-ihr8` rescue regression; it is not the accepted tape.
-   Sanctuary C1 is `recordings/clean_escape_20261002/controller.tape.npz`
-   (36,078 frames). Keep STATUS unchanged until its owning acceptance task.
-2. **Close the health gaps.** Repair the moved-path scan lookup without
-   inventing sprite evidence; repair the fake exit's destination contract
-   without weakening real acceptance. Require the existing ALttP tests and
-   the core/docs gate to pass. Audit the archived Harvest deltas by intent
-   in a separate sitting before declaring all multi-game code integrated.
-3. **Finish B9 from the reproducible lower crossing.** The development tactic
-   `alttp.dungeon.nav:reach_cannonball_hall_clear` now crosses from
-   `Play_eog9_7` in 396 frames with a synchronized, no-damage forward replay.
-   Next prove the upper-floor exit into `0xA9`, then replay the whole room
-   from that predecessor. Use the endpoint and constraints in the living
-   residual. The exact predecessor-controller forecast count was lost in
-   a replay-harness crash; it is unknown. No AP-105 closure or continuous
-   promotion follows from this partial-room result.
-4. **Compose the continuous Eastern prefix.** Diagnose the existing
-   `eog9_spine_20261023` acceptance failure (`inventory_preserved=false`,
-   outdoor blank keys 255 versus dungeon keys 0) against the actual counter
-   semantics. Do not simply waive preservation. Replay from blank SRAM with
-   the verified prefix plus the earned B9 policy. Require goal acceptance,
-   every-frame synchronization and disclosed loads/writes/assists.
-5. **Continue the one campaign spine.** Earn Eastern's required items,
-   Armos/prize and C2 from the real predecessor before promoting that gate.
-   Then follow the dependency order in PORT_PLAN through the remaining
-   pendants, Master Sword, Agahnim, crystals, Ganon and AP-197 credits.
-   Isolated Whatif dungeon pins and census reachability cannot advance it.
+1. **Finish & verify `routes/dark_world_ow/tr_to_gt.py` (C12 -> C13 Overworld Bridge):**
+   Starting from `recordings/review/v13_c12_turtle_rock_crystal7_clean/leg_c12_tr_10_a4_trinexx_to_ow47_leave.state`:
+   - **Leg 1 (`t2g_01_47_to_tempered_sword`):** Rescues Frog `0x1A` on `DW 0x69 (608, 2704)`,
+     mirrors to `LW 0x29`, walks to Smithy `0x0121`, and completes Dwarf reunion (`fol: 8 -> 0`).
+     *Remaining fix:* verify exact Smithy talk position/prompt inside `0x0121` after re-entry
+     to pay `10r` (`sw -> 0xFF`) and pick up Tempered Sword (`sw == 3`).
+   - **Leg 2 (`t2g_02_super_bomb_pyramid_fairy`):** Bomb Hype Cave on `DW 0x74 (2440, 3200)` ->
+     talk to NPC `0xBB` at `(7552, 9078)` (`+300r` -> `377r`) -> Bomb Shop (`DW 0x6C`) Super Bomb
+     (`100r`) -> escort to Pyramid crack (`DW 0x5B (1912, 1984)`) -> Pyramid Fairy (`0x0116`)
+     **Gold Sword (`sw=4`) + Silver Arrows (`bow=4`)**.
+   - **Leg 3 (`t2g_03_dm_7crystals_gt_000c`):** Mirror `DW 0x5B -> LW 0x1B` -> Witch's Hut heal ->
+     Flute #1 Death Mountain -> `LW 0x05` lower east DW Portal -> `DW 0x45` Shop `0x0112` (buy
+     10 Bombs `50r` at `(1452, 9080)`) -> Super Bunny Cave (`0x00F8 -> 0x00E8`) -> `DW 0x43 (2302, 363)`
+     7-Crystal cutscene -> **Ganon's Tower Lobby (`IN 0x000C`)**.
+2. **Run natural Ganon's Tower + Ganon + Credits & splice `v14_m8_ganon_credits_clean`:**
+   - Run `routes/ganons_tower/legs.py --start 1 --end 14 --start-state recordings/c13_tr_to_gt_natural/gt_lobby_000c.state --out-dir recordings/ganons_tower_c13_natural --jobs 4` and `--verify`.
+   - Append the 3 `c13_ow_*` legs + 14 `c13_gt_*` legs to `policies/route_profiles/nmg_mainline.json`.
+   - Build `recordings/mainline/v14_m8_ganon_credits_clean.{npz,json}` via `alttp.splice policy build`, pass standalone `scripts/audit_master_tape.py` (`0L/0W/0D`, `mode == 0x1A`), run `alttp.review trace` + `report`, and promote ALttP to **M8** in `STATUS.md` and `docs/manifests/alttp.yaml`.
 
-## Grok run contract
+## Next acceptance test
 
-Use one route executor per bounded attempt. Add a reviewer only when an
-actual ambiguity needs review; do not repeat act/record/skeptic cycles for
-every eight pixels. Put the movement loop and RAM assertions in the
-controller, and batch collision-safe steps within one attempt. Start with
-a 15-minute sitting cap and at most two attempts at the same hypothesis.
-If neither adds a reproducible policy or proves a new transition, stop and
-report the blocker rather than launching another variant.
+1. Fix the Smithy `0x0121` post-reunion prompt in `routes/dark_world_ow/tr_to_gt.py`, run Legs `1..3` + `--verify` to produce `recordings/c13_tr_to_gt_natural/gt_lobby_000c.state`, then run natural GT Legs `1..14` + splice & audit `v14_m8_ganon_credits_clean`.
 
-Each attempt should leave one compact result: source/pin and hashes,
-committed game frames, endpoint room/xy/layer/HP, first prediction miss,
-new transition or reproducible policy, replay verdict, model-call/token
-usage and the next blocker. Compare structured integer fields, not wording.
-Archive detailed act logs with game recordings and retain only the current
-frontier, invariants and withdrawals in the living residual. This sitting consolidated the repeated ORDER/PLAY frontier into references
-to that residual, preserving raw evidence before trimming prose.
+## Parallel quality track (live skill hardening, post-M8)
 
-Progress is a verified transition, a replayable segment, or a closed maturity
-gate. A new pin is useful development evidence; count it separately.
-Do not resume unattended full-game spending from this assessment.
+- Promote `override` legs in `policies/route_profiles/nmg_mainline.json` back
+  to deterministic live `skill` / `beam` / `tas_follow` executors (starting from
+  `policies/route_profiles/nmg_mainline_live_skills.json`).
+- Trim the top review findings flagged in `recordings/review/*/review.md` via
+  `alttp.splice policy ab`.
 
-`.grok/skills/alttp-session/SKILL.md` is the process for that cap. The
-`alttp-*.rhai` scripts were removed from `.grok/workflows/` and now sit in
-`snes/alttp/scratch/retired-workflows/`. They are not registered. A finished
-script does not start the next one. Spending stays off until the user names
-the sitting.
+## Deferred / infrastructure notes
 
-Audit artifacts: `recordings/health_20261024/` for ROM replay reports and
-`.cursor/skills/verify-retro-rl/artifacts/20261024-consolidation/` at repo root
-for CLI/test logs and the workflow/usage summary. The original user handoff
-stays at `/tmp/handoff-alttp-b9-what-is-done.md`.
+- `PORT_PLAN.md` remains as historical AP task archive; live route work uses
+  `policies/route_profiles/nmg_mainline.json` and `alttp.splice` / `alttp.review`.
+- Preserve `recordings/clean_escape_20261002/` and `recordings/ember/01-rebuild-c9/`
+  untouched as historical C1/C9 prefixes.

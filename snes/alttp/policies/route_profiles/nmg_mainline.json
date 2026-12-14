@@ -1,0 +1,2910 @@
+{
+  "route_id": "nmg_mainline",
+  "name": "ALttP NMG Mainline (Clean)",
+  "description": "Verified Clean power-on mainline through Light World (C1..C5), Palace of Darkness (Crystal 1 — Hammer), Swamp Palace (Crystal 2 — Hookshot), Thieves' Town (Crystal 4 — Titan's Mitt + Blind), Skull Woods (Crystal 3 — Fire Rod + Mothula), Ice Palace (Crystal 5 — Blue Mail + Kholdstare), and Misery Mire (Crystal 6 — Ice Rod + Flute + Ether + Cane of Somaria + Vitreous -> DW OW 0x70).",
+  "source_prefix": "recordings/clean_escape_20261002/controller.tape.npz",
+  "legs": [
+    {
+      "leg_id": "c1_sanctuary",
+      "name": "Power-On -> Hyrule Castle -> Zelda Rescue -> Sanctuary",
+      "mode": "prefix",
+      "target": "recordings/clean_escape_20261002/controller.tape.npz",
+      "enabled": true,
+      "params": {},
+      "from_location": "Power-On (NONE + Blank SRAM)",
+      "to_location": "Sanctuary (0x12)",
+      "expect": {
+        "indoors": true,
+        "room_id": 18,
+        "min_hp": 10,
+        "sword": 1,
+        "lamp": 1,
+        "progress": 2,
+        "follower": 0,
+        "has_control": true
+      }
+    },
+    {
+      "leg_id": "c2_sanctuary_to_c9",
+      "name": "Sanctuary Heart -> Sahasrahla -> Eastern Palace Lobby",
+      "mode": "override",
+      "target": "recordings/ember/01-rebuild-c9/c9-controller.tape.npz",
+      "enabled": true,
+      "params": {
+        "start_frame": 36078,
+        "end_frame": 46646
+      },
+      "from_location": "Sanctuary (0x12)",
+      "to_location": "Eastern Palace Lobby (0xC9)",
+      "expect": {
+        "indoors": true,
+        "room_id": 201,
+        "min_hp": 24,
+        "max_hp": 32,
+        "sword": 1,
+        "lamp": 1,
+        "progress": 2,
+        "follower": 0,
+        "has_control": true
+      }
+    },
+    {
+      "leg_id": "c2_ep_01_c9_to_b9",
+      "name": "Eastern Lobby (0xC9) -> Cannonball Hall (0xB9)",
+      "mode": "override",
+      "target": "recordings/eastern_c2/leg_01_c9_to_b9.npz",
+      "enabled": true,
+      "params": {},
+      "from_location": "Eastern Lobby (0xC9)",
+      "to_location": "Cannonball Hall (0xB9)",
+      "expect": {
+        "indoors": true,
+        "room_id": 185,
+        "min_hp": 16
+      }
+    },
+    {
+      "leg_id": "c2_ep_02_b9_to_a9",
+      "name": "Cannonball Hall (0xB9) -> Main Hub (0xA9)",
+      "mode": "override",
+      "target": "recordings/eastern_c2/leg_02_b9_to_a9.npz",
+      "enabled": true,
+      "params": {},
+      "from_location": "Cannonball Hall (0xB9)",
+      "to_location": "Main Hub (0xA9)",
+      "expect": {
+        "indoors": true,
+        "room_id": 169,
+        "min_hp": 16
+      }
+    },
+    {
+      "leg_id": "c2_ep_03_a9_to_a8",
+      "name": "Main Hub (0xA9) -> West Stalfos Room (0xA8)",
+      "mode": "override",
+      "target": "recordings/eastern_c2/leg_03_a9_to_a8.npz",
+      "enabled": true,
+      "params": {},
+      "from_location": "Main Hub (0xA9)",
+      "to_location": "West Room (0xA8)",
+      "expect": {
+        "indoors": true,
+        "room_id": 168,
+        "min_hp": 12
+      }
+    },
+    {
+      "leg_id": "c2_ep_04_a8_to_a9_l1",
+      "name": "West Room (0xA8) -> Main Hub Upper Balcony (0xA9 L1)",
+      "mode": "override",
+      "target": "recordings/eastern_c2/leg_04_a8_to_a9_l1.npz",
+      "enabled": true,
+      "params": {},
+      "from_location": "West Room (0xA8)",
+      "to_location": "Main Hub L1 (0xA9)",
+      "expect": {
+        "indoors": true,
+        "room_id": 169,
+        "min_hp": 12
+      }
+    },
+    {
+      "leg_id": "c2_ep_05_a9l1_to_aal1",
+      "name": "Main Hub L1 (0xA9) -> East Upper Bridge (0xAA L1)",
+      "mode": "override",
+      "target": "recordings/eastern_c2/leg_05_a9l1_to_aal1.npz",
+      "enabled": true,
+      "params": {},
+      "from_location": "Main Hub L1 (0xA9)",
+      "to_location": "East Bridge L1 (0xAA)",
+      "expect": {
+        "indoors": true,
+        "room_id": 170,
+        "min_hp": 12
+      }
+    },
+    {
+      "leg_id": "c2_ep_06_aal1_to_ba",
+      "name": "East Bridge L1 (0xAA) -> Dark Key Room (0xBA)",
+      "mode": "override",
+      "target": "recordings/eastern_c2/leg_06_aal1_to_ba.npz",
+      "enabled": true,
+      "params": {},
+      "from_location": "East Bridge L1 (0xAA)",
+      "to_location": "Dark Key Room (0xBA)",
+      "expect": {
+        "indoors": true,
+        "room_id": 186,
+        "min_hp": 12
+      }
+    },
+    {
+      "leg_id": "c2_ep_07_ba_to_b9",
+      "name": "Dark Key Room (0xBA) Pot Key -> B9 Upper Balcony",
+      "mode": "override",
+      "target": "recordings/eastern_c2/leg_07_ba_to_b9.npz",
+      "enabled": true,
+      "params": {},
+      "from_location": "Dark Key Room (0xBA)",
+      "to_location": "B9 Upper Balcony (0xB9)",
+      "expect": {
+        "indoors": true,
+        "room_id": 185,
+        "min_hp": 12
+      }
+    },
+    {
+      "leg_id": "c2_ep_08_b9_to_b8",
+      "name": "B9 Upper Balcony -> Big Key Room (0xB8)",
+      "mode": "override",
+      "target": "recordings/eastern_c2/leg_08_b9_to_b8.npz",
+      "enabled": true,
+      "params": {},
+      "from_location": "B9 Upper Balcony (0xB9)",
+      "to_location": "Big Key Room (0xB8)",
+      "expect": {
+        "indoors": true,
+        "room_id": 184,
+        "min_hp": 12
+      }
+    },
+    {
+      "leg_id": "c2_ep_09_b8_to_a8",
+      "name": "Big Key Room (0xB8) Big Key -> West Room (0xA8)",
+      "mode": "override",
+      "target": "recordings/eastern_c2/leg_09_b8_to_a8.npz",
+      "enabled": true,
+      "params": {},
+      "from_location": "Big Key Room (0xB8)",
+      "to_location": "West Room (0xA8)",
+      "expect": {
+        "indoors": true,
+        "room_id": 168,
+        "min_hp": 8
+      }
+    },
+    {
+      "leg_id": "c2_ep_10_a8_to_a9l1",
+      "name": "West Room (0xA8) -> Main Hub L1 (0xA9)",
+      "mode": "override",
+      "target": "recordings/eastern_c2/leg_10_a8_to_a9l1.npz",
+      "enabled": true,
+      "params": {},
+      "from_location": "West Room (0xA8)",
+      "to_location": "Main Hub L1 (0xA9)",
+      "expect": {
+        "indoors": true,
+        "room_id": 169,
+        "min_hp": 8
+      }
+    },
+    {
+      "leg_id": "c2_ep_11_a9l1_bow_to_99",
+      "name": "Main Hub Big Chest (Bow) + Big Key Door -> Dark Eyegore (0x99)",
+      "mode": "override",
+      "target": "recordings/eastern_c2/leg_11_a9l1_bow_to_99.npz",
+      "enabled": true,
+      "params": {},
+      "from_location": "Main Hub L1 (0xA9)",
+      "to_location": "Dark Eyegore Room (0x99)",
+      "expect": {
+        "indoors": true,
+        "room_id": 153,
+        "min_hp": 8
+      }
+    },
+    {
+      "leg_id": "c2_ep_12_99_to_da",
+      "name": "Dark Eyegore (0x99) Small Key -> 2F East (0xDA)",
+      "mode": "override",
+      "target": "recordings/eastern_c2/leg_12_99_to_da.npz",
+      "enabled": true,
+      "params": {},
+      "from_location": "Dark Eyegore Room (0x99)",
+      "to_location": "2F East (0xDA)",
+      "expect": {
+        "indoors": true,
+        "room_id": 218,
+        "min_hp": 8
+      }
+    },
+    {
+      "leg_id": "c2_ep_13_da_to_d9",
+      "name": "2F East (0xDA) Arrow Refill + Switch -> 2F Cannonball (0xD9)",
+      "mode": "override",
+      "target": "recordings/eastern_c2/leg_13_da_to_d9.npz",
+      "enabled": true,
+      "params": {},
+      "from_location": "2F East (0xDA)",
+      "to_location": "2F Cannonball (0xD9)",
+      "expect": {
+        "indoors": true,
+        "room_id": 217,
+        "min_hp": 8
+      }
+    },
+    {
+      "leg_id": "c2_ep_14_d9_to_d8",
+      "name": "2F Cannonball (0xD9) -> 2F Red Eyegores (0xD8)",
+      "mode": "override",
+      "target": "recordings/eastern_c2/leg_14_d9_to_d8.npz",
+      "enabled": true,
+      "params": {},
+      "from_location": "2F Cannonball (0xD9)",
+      "to_location": "2F Red Eyegores (0xD8)",
+      "expect": {
+        "indoors": true,
+        "room_id": 216,
+        "min_hp": 8
+      }
+    },
+    {
+      "leg_id": "c2_ep_15_d8_to_c8",
+      "name": "2F Red Eyegores (0xD8) + Refill Pots -> Armos Boss Door (0xC8)",
+      "mode": "override",
+      "target": "recordings/eastern_c2/leg_15_d8_to_c8.npz",
+      "enabled": true,
+      "params": {},
+      "from_location": "2F Red Eyegores (0xD8)",
+      "to_location": "Armos Knights (0xC8)",
+      "expect": {
+        "indoors": true,
+        "room_id": 200,
+        "min_hp": 16
+      }
+    },
+    {
+      "leg_id": "c2_ep_16_c8_armos_to_ow1e",
+      "name": "Armos Knights (0xC8) + Heart Container + Pendant of Courage -> OW 0x1E",
+      "mode": "override",
+      "target": "recordings/eastern_c2/leg_16_c8_armos_to_ow1e.npz",
+      "enabled": true,
+      "params": {},
+      "from_location": "Armos Knights (0xC8)",
+      "to_location": "Eastern Palace Overworld (0x1E)",
+      "expect": {
+        "indoors": false,
+        "screen_id": 30,
+        "min_hp": 32,
+        "max_hp": 40,
+        "pendants_mask": 4,
+        "has_control": true
+      }
+    },
+    {
+      "leg_id": "c3_ow_01_to_sahasrahla",
+      "name": "Eastern Exit (OW 0x1E) -> Sahasrahla's Hut (0x0105)",
+      "mode": "override",
+      "target": "recordings/c2_to_desert/01_ow1e_to_sahasrahla.npz",
+      "enabled": true,
+      "params": {},
+      "from_location": "Eastern Palace Overworld (0x1E)",
+      "to_location": "Sahasrahla's Hut (0x0105)",
+      "expect": {
+        "indoors": true,
+        "room_id": 261,
+        "min_hp": 32,
+        "pendants_mask": 4,
+        "has_control": true
+      }
+    },
+    {
+      "leg_id": "c3_ow_02_sahasrahla_boots",
+      "name": "Sahasrahla Dialogue -> Pegasus Boots -> OW 0x1E",
+      "mode": "override",
+      "target": "recordings/c2_to_desert/02_sahasrahla_boots.npz",
+      "enabled": true,
+      "params": {},
+      "from_location": "Sahasrahla's Hut (0x0105)",
+      "to_location": "Sahasrahla Exterior (0x1E)",
+      "expect": {
+        "indoors": false,
+        "screen_id": 30,
+        "min_hp": 32,
+        "boots": 1,
+        "pendants_mask": 4,
+        "has_control": true
+      }
+    },
+    {
+      "leg_id": "c3_ow_03_sahasrahla_to_library",
+      "name": "Sahasrahla (0x1E) -> Kakariko Library (0x0107)",
+      "mode": "override",
+      "target": "recordings/c2_to_desert/03_sahasrahla_to_library.npz",
+      "enabled": true,
+      "params": {},
+      "from_location": "Sahasrahla Exterior (0x1E)",
+      "to_location": "Kakariko Library (0x0107)",
+      "expect": {
+        "indoors": true,
+        "room_id": 263,
+        "min_hp": 32,
+        "boots": 1,
+        "has_control": true
+      }
+    },
+    {
+      "leg_id": "c3_ow_04_library_book",
+      "name": "Library Dash-Bonk -> Book of Mudora -> OW 0x29",
+      "mode": "override",
+      "target": "recordings/c2_to_desert/04_library_book.npz",
+      "enabled": true,
+      "params": {},
+      "from_location": "Kakariko Library (0x0107)",
+      "to_location": "South Kakariko (0x29)",
+      "expect": {
+        "indoors": false,
+        "screen_id": 41,
+        "min_hp": 32,
+        "boots": 1,
+        "has_control": true
+      }
+    },
+    {
+      "leg_id": "c3_ow_05_library_to_desert",
+      "name": "South Kakariko (0x29) -> Desert of Mystery (0x30)",
+      "mode": "override",
+      "target": "recordings/c2_to_desert/05_library_to_desert.npz",
+      "enabled": true,
+      "params": {},
+      "from_location": "South Kakariko (0x29)",
+      "to_location": "Desert of Mystery (0x30)",
+      "expect": {
+        "indoors": false,
+        "screen_id": 48,
+        "min_hp": 32,
+        "boots": 1,
+        "has_control": true
+      }
+    },
+    {
+      "leg_id": "c3_ow_06_desert_tablet_entry",
+      "name": "Desert Mudora Prayer -> Desert Palace Lobby (0x0084)",
+      "mode": "override",
+      "target": "recordings/c2_to_desert/06_desert_tablet_entry.npz",
+      "enabled": true,
+      "params": {},
+      "from_location": "Desert of Mystery (0x30)",
+      "to_location": "Desert Palace Lobby (0x0084)",
+      "expect": {
+        "indoors": true,
+        "room_id": 132,
+        "min_hp": 32,
+        "boots": 1,
+        "pendants_mask": 4,
+        "has_control": true
+      }
+    },
+    {
+      "leg_id": "c3_dp_086_in_lw_r0084",
+      "name": "Desert Palace leg 086 (086_in_lw_r0084) [direct_replay]",
+      "mode": "override",
+      "target": "recordings/c3_desert_natural/086_in_lw_r0084.npz",
+      "enabled": true,
+      "params": {},
+      "from_location": "086_in_lw_r0084",
+      "to_location": "IN 0x0074",
+      "expect": {
+        "indoors": true,
+        "min_hp": 16,
+        "room_id": 116
+      }
+    },
+    {
+      "leg_id": "c3_dp_087_in_lw_r0074",
+      "name": "Desert Palace leg 087 (087_in_lw_r0074) [direct_replay]",
+      "mode": "override",
+      "target": "recordings/c3_desert_natural/087_in_lw_r0074.npz",
+      "enabled": true,
+      "params": {},
+      "from_location": "087_in_lw_r0074",
+      "to_location": "IN 0x0073",
+      "expect": {
+        "indoors": true,
+        "min_hp": 16,
+        "room_id": 115
+      }
+    },
+    {
+      "leg_id": "c3_dp_088_in_lw_r0073",
+      "name": "Desert Palace leg 088 (088_in_lw_r0073) [direct_replay]",
+      "mode": "override",
+      "target": "recordings/c3_desert_natural/088_in_lw_r0073.npz",
+      "enabled": true,
+      "params": {},
+      "from_location": "088_in_lw_r0073",
+      "to_location": "IN 0x0074",
+      "expect": {
+        "indoors": true,
+        "min_hp": 16,
+        "room_id": 116
+      }
+    },
+    {
+      "leg_id": "c3_dp_089_in_lw_r0074",
+      "name": "Desert Palace leg 089 (089_in_lw_r0074) [direct_replay]",
+      "mode": "override",
+      "target": "recordings/c3_desert_natural/089_in_lw_r0074.npz",
+      "enabled": true,
+      "params": {},
+      "from_location": "089_in_lw_r0074",
+      "to_location": "IN 0x0075",
+      "expect": {
+        "indoors": true,
+        "min_hp": 16,
+        "room_id": 117
+      }
+    },
+    {
+      "leg_id": "c3_dp_090_in_lw_r0075",
+      "name": "Desert Palace leg 090 (090_in_lw_r0075) [direct_replay]",
+      "mode": "override",
+      "target": "recordings/c3_desert_natural/090_in_lw_r0075.npz",
+      "enabled": true,
+      "params": {},
+      "from_location": "090_in_lw_r0075",
+      "to_location": "IN 0x0085",
+      "expect": {
+        "indoors": true,
+        "min_hp": 16,
+        "room_id": 133
+      }
+    },
+    {
+      "leg_id": "c3_dp_091_in_lw_r0085",
+      "name": "Desert Palace leg 091 (091_in_lw_r0085) [direct_replay]",
+      "mode": "override",
+      "target": "recordings/c3_desert_natural/091_in_lw_r0085.npz",
+      "enabled": true,
+      "params": {},
+      "from_location": "091_in_lw_r0085",
+      "to_location": "IN 0x0075",
+      "expect": {
+        "indoors": true,
+        "min_hp": 16,
+        "room_id": 117
+      }
+    },
+    {
+      "leg_id": "c3_dp_092_in_lw_r0075",
+      "name": "Desert Palace leg 092 (092_in_lw_r0075) [seeded_pickup_tas_follow]",
+      "mode": "override",
+      "target": "recordings/c3_desert_natural/092_in_lw_r0075.npz",
+      "enabled": true,
+      "params": {},
+      "from_location": "092_in_lw_r0075",
+      "to_location": "IN 0x0085",
+      "expect": {
+        "indoors": true,
+        "min_hp": 16,
+        "room_id": 133
+      }
+    },
+    {
+      "leg_id": "c3_dp_093_in_lw_r0085",
+      "name": "Desert Palace leg 093 (093_in_lw_r0085) [direct_replay]",
+      "mode": "override",
+      "target": "recordings/c3_desert_natural/093_in_lw_r0085.npz",
+      "enabled": true,
+      "params": {},
+      "from_location": "093_in_lw_r0085",
+      "to_location": "IN 0x0075",
+      "expect": {
+        "indoors": true,
+        "min_hp": 16,
+        "room_id": 117
+      }
+    },
+    {
+      "leg_id": "c3_dp_094_in_lw_r0075",
+      "name": "Desert Palace leg 094 (094_in_lw_r0075) [direct_replay]",
+      "mode": "override",
+      "target": "recordings/c3_desert_natural/094_in_lw_r0075.npz",
+      "enabled": true,
+      "params": {},
+      "from_location": "094_in_lw_r0075",
+      "to_location": "IN 0x0074",
+      "expect": {
+        "indoors": true,
+        "min_hp": 16,
+        "room_id": 116
+      }
+    },
+    {
+      "leg_id": "c3_dp_095_in_lw_r0074",
+      "name": "Desert Palace leg 095 (095_in_lw_r0074) [direct_replay]",
+      "mode": "override",
+      "target": "recordings/c3_desert_natural/095_in_lw_r0074.npz",
+      "enabled": true,
+      "params": {},
+      "from_location": "095_in_lw_r0074",
+      "to_location": "IN 0x0073",
+      "expect": {
+        "indoors": true,
+        "min_hp": 16,
+        "room_id": 115
+      }
+    },
+    {
+      "leg_id": "c3_dp_096_in_lw_r0073",
+      "name": "Desert Palace leg 096 (096_in_lw_r0073) [direct_replay]",
+      "mode": "override",
+      "target": "recordings/c3_desert_natural/096_in_lw_r0073.npz",
+      "enabled": true,
+      "params": {},
+      "from_location": "096_in_lw_r0073",
+      "to_location": "IN 0x0083",
+      "expect": {
+        "indoors": true,
+        "min_hp": 16,
+        "room_id": 131
+      }
+    },
+    {
+      "leg_id": "c3_dp_097_in_lw_r0083",
+      "name": "Desert Palace leg 097 (097_in_lw_r0083) [direct_replay]",
+      "mode": "override",
+      "target": "recordings/c3_desert_natural/097_in_lw_r0083.npz",
+      "enabled": true,
+      "params": {},
+      "from_location": "097_in_lw_r0083",
+      "to_location": "OW 0x30",
+      "expect": {
+        "indoors": false,
+        "min_hp": 16,
+        "screen_id": 48
+      }
+    },
+    {
+      "leg_id": "c3_dp_098_ow_lw_s30",
+      "name": "Desert Palace leg 098 (098_ow_lw_s30) [direct_replay]",
+      "mode": "override",
+      "target": "recordings/c3_desert_natural/098_ow_lw_s30.npz",
+      "enabled": true,
+      "params": {},
+      "from_location": "098_ow_lw_s30",
+      "to_location": "IN 0x0063",
+      "expect": {
+        "indoors": true,
+        "min_hp": 16,
+        "room_id": 99
+      }
+    },
+    {
+      "leg_id": "c3_dp_099_in_lw_r0063",
+      "name": "Desert Palace leg 099 (099_in_lw_r0063) [direct_replay]",
+      "mode": "override",
+      "target": "recordings/c3_desert_natural/099_in_lw_r0063.npz",
+      "enabled": true,
+      "params": {},
+      "from_location": "099_in_lw_r0063",
+      "to_location": "IN 0x0053",
+      "expect": {
+        "indoors": true,
+        "min_hp": 16,
+        "room_id": 83
+      }
+    },
+    {
+      "leg_id": "c3_dp_100_in_lw_r0053",
+      "name": "Desert Palace leg 100 (100_in_lw_r0053) [seeded_shutter_direct]",
+      "mode": "override",
+      "target": "recordings/c3_desert_natural/100_in_lw_r0053.npz",
+      "enabled": true,
+      "params": {},
+      "from_location": "100_in_lw_r0053",
+      "to_location": "IN 0x0043",
+      "expect": {
+        "indoors": true,
+        "min_hp": 16,
+        "room_id": 67
+      }
+    },
+    {
+      "leg_id": "c3_dp_101_in_lw_r0043",
+      "name": "Desert Palace leg 101 (101_in_lw_r0043) [direct_replay]",
+      "mode": "override",
+      "target": "recordings/c3_desert_natural/101_in_lw_r0043.npz",
+      "enabled": true,
+      "params": {},
+      "from_location": "101_in_lw_r0043",
+      "to_location": "IN 0x0033",
+      "expect": {
+        "indoors": true,
+        "min_hp": 16,
+        "room_id": 51
+      }
+    },
+    {
+      "leg_id": "c3_dp_102_in_lw_r0033",
+      "name": "Desert Palace leg 102 (102_in_lw_r0033) [lanmolas_hybrid]",
+      "mode": "override",
+      "target": "recordings/c3_desert_natural/102_in_lw_r0033.npz",
+      "enabled": true,
+      "params": {},
+      "from_location": "102_in_lw_r0033",
+      "to_location": "OW 0x30",
+      "expect": {
+        "indoors": false,
+        "min_hp": 16,
+        "screen_id": 48,
+        "max_hp": 48,
+        "pendants_mask": 6,
+        "has_control": true
+      }
+    },
+    {
+      "leg_id": "c4_dm_to_hera_entry",
+      "name": "Desert Exit (0x30) -> Death Mountain -> Magic Mirror -> Tower of Hera Entry (0x0077)",
+      "mode": "override",
+      "target": "recordings/c4_hera/c4_full.npz",
+      "enabled": true,
+      "params": {
+        "start_frame": 0,
+        "end_frame": 11404
+      },
+      "from_location": "Desert Exit (OW 0x30)",
+      "to_location": "Tower of Hera Lobby (0x0077)",
+      "expect": {
+        "indoors": true,
+        "room_id": 119,
+        "min_hp": 16,
+        "pendants_mask": 6,
+        "has_control": true
+      }
+    },
+    {
+      "leg_id": "c4_hera_134_in_lw_r0077",
+      "name": "Tower of Hera 134_in_lw_r0077",
+      "mode": "override",
+      "target": "recordings/c4_hera/134_in_lw_r0077.npz",
+      "enabled": true,
+      "params": {},
+      "from_location": "134_in_lw_r0077",
+      "to_location": "IN 0x0087",
+      "expect": {
+        "indoors": true,
+        "min_hp": 8,
+        "room_id": 135
+      }
+    },
+    {
+      "leg_id": "c4_hera_135_in_lw_r0087",
+      "name": "Tower of Hera 135_in_lw_r0087",
+      "mode": "override",
+      "target": "recordings/c4_hera/135_in_lw_r0087.npz",
+      "enabled": true,
+      "params": {},
+      "from_location": "135_in_lw_r0087",
+      "to_location": "IN 0x0077",
+      "expect": {
+        "indoors": true,
+        "min_hp": 8,
+        "room_id": 119
+      }
+    },
+    {
+      "leg_id": "c4_hera_136_in_lw_r0077",
+      "name": "Tower of Hera 136_in_lw_r0077",
+      "mode": "override",
+      "target": "recordings/c4_hera/136_in_lw_r0077.npz",
+      "enabled": true,
+      "params": {},
+      "from_location": "136_in_lw_r0077",
+      "to_location": "IN 0x0087",
+      "expect": {
+        "indoors": true,
+        "min_hp": 8,
+        "room_id": 135
+      }
+    },
+    {
+      "leg_id": "c4_hera_137_in_lw_r0087",
+      "name": "Tower of Hera 137_in_lw_r0087",
+      "mode": "override",
+      "target": "recordings/c4_hera/137_in_lw_r0087.npz",
+      "enabled": true,
+      "params": {},
+      "from_location": "137_in_lw_r0087",
+      "to_location": "IN 0x0077",
+      "expect": {
+        "indoors": true,
+        "min_hp": 8,
+        "room_id": 119
+      }
+    },
+    {
+      "leg_id": "c4_hera_138_in_lw_r0077",
+      "name": "Tower of Hera 138_in_lw_r0077",
+      "mode": "override",
+      "target": "recordings/c4_hera/138_in_lw_r0077.npz",
+      "enabled": true,
+      "params": {},
+      "from_location": "138_in_lw_r0077",
+      "to_location": "IN 0x0031",
+      "expect": {
+        "indoors": true,
+        "min_hp": 8,
+        "room_id": 49
+      }
+    },
+    {
+      "leg_id": "c4_hera_139_in_lw_r0031",
+      "name": "Tower of Hera 139_in_lw_r0031",
+      "mode": "override",
+      "target": "recordings/c4_hera/139_in_lw_r0031.npz",
+      "enabled": true,
+      "params": {},
+      "from_location": "139_in_lw_r0031",
+      "to_location": "IN 0x0027",
+      "expect": {
+        "indoors": true,
+        "min_hp": 8,
+        "room_id": 39
+      }
+    },
+    {
+      "leg_id": "c4_hera_140_in_lw_r0027",
+      "name": "Tower of Hera 140_in_lw_r0027",
+      "mode": "override",
+      "target": "recordings/c4_hera/140_in_lw_r0027.npz",
+      "enabled": true,
+      "params": {},
+      "from_location": "140_in_lw_r0027",
+      "to_location": "IN 0x0017",
+      "expect": {
+        "indoors": true,
+        "min_hp": 8,
+        "room_id": 23
+      }
+    },
+    {
+      "leg_id": "c4_hera_141_in_lw_r0017",
+      "name": "Tower of Hera 141_in_lw_r0017",
+      "mode": "override",
+      "target": "recordings/c4_hera/141_in_lw_r0017.npz",
+      "enabled": true,
+      "params": {},
+      "from_location": "141_in_lw_r0017",
+      "to_location": "IN 0x0027",
+      "expect": {
+        "indoors": true,
+        "min_hp": 8,
+        "room_id": 39
+      }
+    },
+    {
+      "leg_id": "c4_hera_142_in_lw_r0027",
+      "name": "Tower of Hera 142_in_lw_r0027",
+      "mode": "override",
+      "target": "recordings/c4_hera/142_in_lw_r0027.npz",
+      "enabled": true,
+      "params": {},
+      "from_location": "142_in_lw_r0027",
+      "to_location": "IN 0x0017",
+      "expect": {
+        "indoors": true,
+        "min_hp": 8,
+        "room_id": 23
+      }
+    },
+    {
+      "leg_id": "c4_hera_143_in_lw_r0017",
+      "name": "Tower of Hera 143_in_lw_r0017",
+      "mode": "override",
+      "target": "recordings/c4_hera/143_in_lw_r0017.npz",
+      "enabled": true,
+      "params": {},
+      "from_location": "143_in_lw_r0017",
+      "to_location": "IN 0x0007",
+      "expect": {
+        "indoors": true,
+        "min_hp": 8,
+        "room_id": 7
+      }
+    },
+    {
+      "leg_id": "c4_hera_144_in_lw_r0007",
+      "name": "Tower of Hera 144_in_lw_r0007",
+      "mode": "override",
+      "target": "recordings/c4_hera/144_in_lw_r0007.npz",
+      "enabled": true,
+      "params": {},
+      "from_location": "144_in_lw_r0007",
+      "to_location": "OW 0x03",
+      "expect": {
+        "indoors": false,
+        "min_hp": 8,
+        "screen_id": 3,
+        "max_hp": 56,
+        "pendants_mask": 7,
+        "has_control": true
+      }
+    },
+    {
+      "leg_id": "c5_ow_hera_to_master_sword",
+      "name": "Tower of Hera Exit (0x03) -> Lost Woods -> Master Sword -> OW 0x11",
+      "mode": "override",
+      "target": "recordings/c5_master_sword_agahnim/c5_full.npz",
+      "enabled": true,
+      "params": {
+        "start_frame": 0,
+        "end_frame": 8905
+      },
+      "from_location": "Death Mountain Hera Exit (OW 0x03)",
+      "to_location": "South of Lost Woods (OW 0x11)",
+      "expect": {
+        "indoors": false,
+        "screen_id": 17,
+        "min_hp": 40,
+        "sword": 2,
+        "pendants_mask": 7,
+        "has_control": true
+      }
+    },
+    {
+      "leg_id": "c5_ow_master_sword_to_ct_entry",
+      "name": "Lost Woods Exit (0x11) -> Hyrule Castle Barrier Slash -> Castle Tower Lobby (0x00E0)",
+      "mode": "override",
+      "target": "recordings/c5_master_sword_agahnim/c5_full.npz",
+      "enabled": true,
+      "params": {
+        "start_frame": 8905,
+        "end_frame": 11857
+      },
+      "from_location": "South of Lost Woods (OW 0x11)",
+      "to_location": "Hyrule Castle Tower Lobby (0x00E0)",
+      "expect": {
+        "indoors": true,
+        "room_id": 224,
+        "min_hp": 40,
+        "sword": 2,
+        "has_control": true
+      }
+    },
+    {
+      "leg_id": "c5_ct_01_e0_to_d0",
+      "name": "Hyrule Castle Tower ct_01_e0_to_d0",
+      "mode": "override",
+      "target": "recordings/c5_master_sword_agahnim/ct_01_e0_to_d0.npz",
+      "enabled": true,
+      "params": {},
+      "from_location": "ct_01_e0_to_d0",
+      "to_location": "IN 0x00D0",
+      "expect": {
+        "indoors": true,
+        "min_hp": 24,
+        "sword": 2,
+        "room_id": 208
+      }
+    },
+    {
+      "leg_id": "c5_ct_02_d0_to_c0",
+      "name": "Hyrule Castle Tower ct_02_d0_to_c0",
+      "mode": "override",
+      "target": "recordings/c5_master_sword_agahnim/ct_02_d0_to_c0.npz",
+      "enabled": true,
+      "params": {},
+      "from_location": "ct_02_d0_to_c0",
+      "to_location": "IN 0x00C0",
+      "expect": {
+        "indoors": true,
+        "min_hp": 24,
+        "sword": 2,
+        "room_id": 192
+      }
+    },
+    {
+      "leg_id": "c5_ct_03_c0_to_b0",
+      "name": "Hyrule Castle Tower ct_03_c0_to_b0",
+      "mode": "override",
+      "target": "recordings/c5_master_sword_agahnim/ct_03_c0_to_b0.npz",
+      "enabled": true,
+      "params": {},
+      "from_location": "ct_03_c0_to_b0",
+      "to_location": "IN 0x00B0",
+      "expect": {
+        "indoors": true,
+        "min_hp": 24,
+        "sword": 2,
+        "room_id": 176
+      }
+    },
+    {
+      "leg_id": "c5_ct_04_b0_to_40",
+      "name": "Hyrule Castle Tower ct_04_b0_to_40",
+      "mode": "override",
+      "target": "recordings/c5_master_sword_agahnim/ct_04_b0_to_40.npz",
+      "enabled": true,
+      "params": {},
+      "from_location": "ct_04_b0_to_40",
+      "to_location": "IN 0x0040",
+      "expect": {
+        "indoors": true,
+        "min_hp": 24,
+        "sword": 2,
+        "room_id": 64
+      }
+    },
+    {
+      "leg_id": "c5_ct_05_40_to_30",
+      "name": "Hyrule Castle Tower ct_05_40_to_30",
+      "mode": "override",
+      "target": "recordings/c5_master_sword_agahnim/ct_05_40_to_30.npz",
+      "enabled": true,
+      "params": {},
+      "from_location": "ct_05_40_to_30",
+      "to_location": "IN 0x0030",
+      "expect": {
+        "indoors": true,
+        "min_hp": 24,
+        "sword": 2,
+        "room_id": 48
+      }
+    },
+    {
+      "leg_id": "c5_ct_06_30_to_20",
+      "name": "Hyrule Castle Tower ct_06_30_to_20",
+      "mode": "override",
+      "target": "recordings/c5_master_sword_agahnim/ct_06_30_to_20.npz",
+      "enabled": true,
+      "params": {},
+      "from_location": "ct_06_30_to_20",
+      "to_location": "IN 0x0020",
+      "expect": {
+        "indoors": true,
+        "min_hp": 24,
+        "sword": 2,
+        "room_id": 32
+      }
+    },
+    {
+      "leg_id": "c5_ct_07_20_agahnim_to_dw5b",
+      "name": "Hyrule Castle Tower ct_07_20_agahnim_to_dw5b",
+      "mode": "override",
+      "target": "recordings/c5_master_sword_agahnim/ct_07_20_agahnim_to_dw5b.npz",
+      "enabled": true,
+      "params": {},
+      "from_location": "ct_07_20_agahnim_to_dw5b",
+      "to_location": "DW OW 0x5B",
+      "expect": {
+        "indoors": false,
+        "min_hp": 24,
+        "sword": 2,
+        "dark_world": true,
+        "screen_id": 91,
+        "progress": 3,
+        "pendants_mask": 7,
+        "has_control": true
+      }
+    },
+    {
+      "leg_id": "c6_dw_pyramid_to_pod_entry",
+      "name": "Dark World Pyramid (0x5B) -> Kiki (110 rupees) -> Palace of Darkness Lobby (0x004A)",
+      "mode": "override",
+      "target": "recordings/c6_pyramid_to_pod/pyramid_to_pod_full.npz",
+      "enabled": true,
+      "params": {},
+      "from_location": "Dark World Pyramid (OW 0x5B)",
+      "to_location": "Palace of Darkness Lobby (0x004A)",
+      "expect": {
+        "indoors": true,
+        "dark_world": true,
+        "room_id": 74,
+        "min_hp": 40,
+        "sword": 2,
+        "progress": 3,
+        "has_control": true
+      }
+    },
+    {
+      "leg_id": "c6_pod_01_4a_to_09",
+      "name": "Palace of Darkness 01_4a_to_09",
+      "mode": "override",
+      "target": "recordings/pod_c6_natural/144_in_dw_r004a.npz",
+      "enabled": true,
+      "params": {},
+      "from_location": "IN 0x004A",
+      "to_location": "IN 0x0009",
+      "expect": {
+        "indoors": true,
+        "dark_world": true,
+        "room_id": 9,
+        "min_hp": 24,
+        "sword": 2
+      }
+    },
+    {
+      "leg_id": "c6_pod_02_09_key1_mirror",
+      "name": "Palace of Darkness 02_09_key1_mirror",
+      "mode": "override",
+      "target": "recordings/pod_c6_natural/145_in_dw_r0009.npz",
+      "enabled": true,
+      "params": {},
+      "from_location": "IN 0x0009",
+      "to_location": "IN 0x004A",
+      "expect": {
+        "indoors": true,
+        "dark_world": true,
+        "room_id": 74,
+        "min_hp": 16,
+        "keys_delta": 1
+      }
+    },
+    {
+      "leg_id": "c6_pod_03_4a_to_3a",
+      "name": "Palace of Darkness 03_4a_to_3a",
+      "mode": "override",
+      "target": "recordings/pod_c6_natural/146_in_dw_r004a.npz",
+      "enabled": true,
+      "params": {},
+      "from_location": "IN 0x004A",
+      "to_location": "IN 0x003A",
+      "expect": {
+        "indoors": true,
+        "dark_world": true,
+        "room_id": 58,
+        "min_hp": 16
+      }
+    },
+    {
+      "leg_id": "c6_pod_04_3a_to_0a",
+      "name": "Palace of Darkness 04_3a_to_0a",
+      "mode": "override",
+      "target": "recordings/pod_c6_natural/147_in_dw_r003a.npz",
+      "enabled": true,
+      "params": {},
+      "from_location": "IN 0x003A",
+      "to_location": "IN 0x000A",
+      "expect": {
+        "indoors": true,
+        "dark_world": true,
+        "room_id": 10,
+        "min_hp": 16
+      }
+    },
+    {
+      "leg_id": "c6_pod_05_0a_key2_mirror",
+      "name": "Palace of Darkness 05_0a_key2_mirror",
+      "mode": "override",
+      "target": "recordings/pod_c6_natural/148_in_dw_r000a.npz",
+      "enabled": true,
+      "params": {},
+      "from_location": "IN 0x000A",
+      "to_location": "IN 0x004A",
+      "expect": {
+        "indoors": true,
+        "dark_world": true,
+        "room_id": 74,
+        "min_hp": 16,
+        "keys_delta": 1
+      }
+    },
+    {
+      "leg_id": "c6_pod_06_4a_to_3a",
+      "name": "Palace of Darkness 06_4a_to_3a",
+      "mode": "override",
+      "target": "recordings/pod_c6_natural/149_in_dw_r004a.npz",
+      "enabled": true,
+      "params": {},
+      "from_location": "IN 0x004A",
+      "to_location": "IN 0x003A",
+      "expect": {
+        "indoors": true,
+        "dark_world": true,
+        "room_id": 58,
+        "min_hp": 16
+      }
+    },
+    {
+      "leg_id": "c6_pod_07_3a_bomb_to_0a",
+      "name": "Palace of Darkness 07_3a_bomb_to_0a",
+      "mode": "override",
+      "target": "recordings/pod_c6_natural/150_in_dw_r003a.npz",
+      "enabled": true,
+      "params": {},
+      "from_location": "IN 0x003A",
+      "to_location": "IN 0x000A",
+      "expect": {
+        "indoors": true,
+        "dark_world": true,
+        "room_id": 10,
+        "min_hp": 16
+      }
+    },
+    {
+      "leg_id": "c6_pod_08_0a_to_3a_bk",
+      "name": "Palace of Darkness 08_0a_to_3a_bk (Arrow Pot + Stairs)",
+      "mode": "override",
+      "target": "recordings/pod_c6_natural/151_in_dw_r000a.npz",
+      "enabled": true,
+      "params": {},
+      "from_location": "IN 0x000A",
+      "to_location": "IN 0x003A",
+      "expect": {
+        "indoors": true,
+        "dark_world": true,
+        "room_id": 58,
+        "min_hp": 16
+      }
+    },
+    {
+      "leg_id": "c6_pod_09_3a_bigkey_mirror",
+      "name": "Palace of Darkness 09_3a_bigkey_mirror",
+      "mode": "override",
+      "target": "recordings/pod_c6_natural/152_in_dw_r003a.npz",
+      "enabled": true,
+      "params": {},
+      "from_location": "IN 0x003A",
+      "to_location": "IN 0x004A",
+      "expect": {
+        "indoors": true,
+        "dark_world": true,
+        "room_id": 74,
+        "min_hp": 16
+      }
+    },
+    {
+      "leg_id": "c6_pod_10_4a_to_3a",
+      "name": "Palace of Darkness 10_4a_to_3a",
+      "mode": "override",
+      "target": "recordings/pod_c6_natural/153_in_dw_r004a.npz",
+      "enabled": true,
+      "params": {},
+      "from_location": "IN 0x004A",
+      "to_location": "IN 0x003A",
+      "expect": {
+        "indoors": true,
+        "dark_world": true,
+        "room_id": 58,
+        "min_hp": 16
+      }
+    },
+    {
+      "leg_id": "c6_pod_11_3a_to_2a",
+      "name": "Palace of Darkness 11_3a_to_2a",
+      "mode": "override",
+      "target": "recordings/pod_c6_natural/154_in_dw_r003a.npz",
+      "enabled": true,
+      "params": {},
+      "from_location": "IN 0x003A",
+      "to_location": "IN 0x002A",
+      "expect": {
+        "indoors": true,
+        "dark_world": true,
+        "room_id": 42,
+        "min_hp": 16
+      }
+    },
+    {
+      "leg_id": "c6_pod_12_2a_key_to_1a",
+      "name": "Palace of Darkness 12_2a_key_to_1a",
+      "mode": "override",
+      "target": "recordings/pod_c6_natural/155_in_dw_r002a.npz",
+      "enabled": true,
+      "params": {},
+      "from_location": "IN 0x002A",
+      "to_location": "IN 0x001A",
+      "expect": {
+        "indoors": true,
+        "dark_world": true,
+        "room_id": 26,
+        "min_hp": 16
+      }
+    },
+    {
+      "leg_id": "c6_pod_13_1a_hammer_mirror",
+      "name": "Palace of Darkness 13_1a_hammer_mirror (Magic Hammer)",
+      "mode": "override",
+      "target": "recordings/pod_c6_natural/156_hammer_mirror.npz",
+      "enabled": true,
+      "params": {},
+      "from_location": "IN 0x001A",
+      "to_location": "IN 0x004A",
+      "expect": {
+        "indoors": true,
+        "dark_world": true,
+        "room_id": 74,
+        "min_hp": 8
+      }
+    },
+    {
+      "leg_id": "c6_pod_14_east_key_fairies",
+      "name": "Palace of Darkness 14_east_key_fairies (Fairies + Arrow Pots + East Key)",
+      "mode": "override",
+      "target": "recordings/pod_c6_natural/157_east_key_mirror.npz",
+      "enabled": true,
+      "params": {},
+      "from_location": "IN 0x004A",
+      "to_location": "IN 0x004A",
+      "expect": {
+        "indoors": true,
+        "dark_world": true,
+        "room_id": 74,
+        "min_hp": 40,
+        "keys_delta": 1
+      }
+    },
+    {
+      "leg_id": "c6_pod_15_4a_to_3a",
+      "name": "Palace of Darkness 15_4a_to_3a",
+      "mode": "override",
+      "target": "recordings/pod_c6_natural/158_in_dw_r004a.npz",
+      "enabled": true,
+      "params": {},
+      "from_location": "IN 0x004A",
+      "to_location": "IN 0x003A",
+      "expect": {
+        "indoors": true,
+        "dark_world": true,
+        "room_id": 58,
+        "min_hp": 40
+      }
+    },
+    {
+      "leg_id": "c6_pod_16_3a_to_2a",
+      "name": "Palace of Darkness 16_3a_to_2a",
+      "mode": "override",
+      "target": "recordings/pod_c6_natural/159_in_dw_r003a.npz",
+      "enabled": true,
+      "params": {},
+      "from_location": "IN 0x003A",
+      "to_location": "IN 0x002A",
+      "expect": {
+        "indoors": true,
+        "dark_world": true,
+        "room_id": 42,
+        "min_hp": 40
+      }
+    },
+    {
+      "leg_id": "c6_pod_17_2a_switch_to_2b",
+      "name": "Palace of Darkness 17_2a_switch_to_2b",
+      "mode": "override",
+      "target": "recordings/pod_c6_natural/160_in_dw_r002a.npz",
+      "enabled": true,
+      "params": {},
+      "from_location": "IN 0x002A",
+      "to_location": "IN 0x002B",
+      "expect": {
+        "indoors": true,
+        "dark_world": true,
+        "room_id": 43,
+        "min_hp": 40
+      }
+    },
+    {
+      "leg_id": "c6_pod_18_2b_to_1b",
+      "name": "Palace of Darkness 18_2b_to_1b",
+      "mode": "override",
+      "target": "recordings/pod_c6_natural/161_in_dw_r002b.npz",
+      "enabled": true,
+      "params": {},
+      "from_location": "IN 0x002B",
+      "to_location": "IN 0x001B",
+      "expect": {
+        "indoors": true,
+        "dark_world": true,
+        "room_id": 27,
+        "min_hp": 40
+      }
+    },
+    {
+      "leg_id": "c6_pod_19_1b_mimics_eye_to_0b",
+      "name": "Palace of Darkness 19_1b_mimics_eye_to_0b",
+      "mode": "override",
+      "target": "recordings/pod_c6_natural/162_in_dw_r001b.npz",
+      "enabled": true,
+      "params": {},
+      "from_location": "IN 0x001B",
+      "to_location": "IN 0x000B",
+      "expect": {
+        "indoors": true,
+        "dark_world": true,
+        "room_id": 11,
+        "min_hp": 40
+      }
+    },
+    {
+      "leg_id": "c6_pod_20_0b_basement_to_6a",
+      "name": "Palace of Darkness 20_0b_basement_to_6a",
+      "mode": "override",
+      "target": "recordings/pod_c6_natural/234_in_dw_r000b.npz",
+      "enabled": true,
+      "params": {},
+      "from_location": "IN 0x000B",
+      "to_location": "IN 0x006A",
+      "expect": {
+        "indoors": true,
+        "dark_world": true,
+        "room_id": 106,
+        "min_hp": 16
+      }
+    },
+    {
+      "leg_id": "c6_pod_21_6a_pegs_to_5a",
+      "name": "Palace of Darkness 21_6a_pegs_to_5a",
+      "mode": "override",
+      "target": "recordings/pod_c6_natural/235_in_dw_r006a.npz",
+      "enabled": true,
+      "params": {},
+      "from_location": "IN 0x006A",
+      "to_location": "IN 0x005A",
+      "expect": {
+        "indoors": true,
+        "dark_world": true,
+        "room_id": 90,
+        "min_hp": 16
+      }
+    },
+    {
+      "leg_id": "c6_pod_22_5a_helmasaur_to_ow5e",
+      "name": "Palace of Darkness 22_5a_helmasaur_to_ow5e (Helmasaur King + Heart Container + Crystal 1)",
+      "mode": "override",
+      "target": "recordings/pod_c6_natural/236_in_dw_r005a.npz",
+      "enabled": true,
+      "params": {},
+      "from_location": "IN 0x005A",
+      "to_location": "DW OW 0x5E",
+      "expect": {
+        "indoors": false,
+        "dark_world": true,
+        "screen_id": 94,
+        "min_hp": 56,
+        "max_hp": 64,
+        "sword": 2,
+        "progress": 3,
+        "pendants_mask": 7,
+        "crystals_mask": 2,
+        "has_control": true
+      }
+    },
+    {
+      "leg_id": "c7_ow_01_mirror_to_1e",
+      "name": "PoD Exit (DW 0x5E) -> Magic Mirror -> Eastern OW (LW 0x1E)",
+      "mode": "override",
+      "target": "recordings/c7_pod_to_swamp_dev/p2s_01_mirror_to_1e.npz",
+      "enabled": true,
+      "params": {},
+      "from_location": "DW OW 0x5E",
+      "to_location": "LW OW 0x1E",
+      "expect": {
+        "indoors": false,
+        "dark_world": false,
+        "screen_id": 30,
+        "min_hp": 40,
+        "has_control": true
+      }
+    },
+    {
+      "leg_id": "c7_ow_02_sahasrahla_100r",
+      "name": "Sahasrahla Back Room (+100r + Bombs) -> LW 0x1E",
+      "mode": "override",
+      "target": "recordings/c7_pod_to_swamp_dev/p2s_02_sahasrahla_100r.npz",
+      "enabled": true,
+      "params": {},
+      "from_location": "LW OW 0x1E",
+      "to_location": "LW OW 0x1E",
+      "expect": {
+        "indoors": false,
+        "dark_world": false,
+        "screen_id": 30,
+        "min_hp": 40,
+        "has_control": true
+      }
+    },
+    {
+      "leg_id": "c7_ow_03_1e_to_kakariko",
+      "name": "Eastern OW (0x1E) -> Kakariko Village (LW 0x18)",
+      "mode": "override",
+      "target": "recordings/c7_pod_to_swamp_dev/p2s_03_1e_to_kakariko.npz",
+      "enabled": true,
+      "params": {},
+      "from_location": "LW OW 0x1E",
+      "to_location": "LW OW 0x18",
+      "expect": {
+        "indoors": false,
+        "dark_world": false,
+        "screen_id": 24,
+        "min_hp": 24,
+        "has_control": true
+      }
+    },
+    {
+      "leg_id": "c7_ow_04_blinds_hideout_100r",
+      "name": "Blind's Hideout Basement (+100r) -> Kakariko (LW 0x18)",
+      "mode": "override",
+      "target": "recordings/c7_pod_to_swamp_dev/p2s_04_blinds_hideout_100r.npz",
+      "enabled": true,
+      "params": {},
+      "from_location": "LW OW 0x18",
+      "to_location": "LW OW 0x18",
+      "expect": {
+        "indoors": false,
+        "dark_world": false,
+        "screen_id": 24,
+        "min_hp": 24,
+        "has_control": true
+      }
+    },
+    {
+      "leg_id": "c7_ow_05_nw_portal_c_house_300r",
+      "name": "NW Kakariko Hammer Portal -> C-Shaped House (+300r) -> Village of Outcasts (DW 0x58)",
+      "mode": "override",
+      "target": "recordings/c7_pod_to_swamp_dev/p2s_05_nw_portal_c_house_300r.npz",
+      "enabled": true,
+      "params": {},
+      "from_location": "LW OW 0x18",
+      "to_location": "DW OW 0x58",
+      "expect": {
+        "indoors": false,
+        "dark_world": true,
+        "screen_id": 88,
+        "min_hp": 24,
+        "has_control": true
+      }
+    },
+    {
+      "leg_id": "c7_ow_06_58_to_7b_mirror",
+      "name": "Village of Outcasts (DW 0x58) -> Swamp Ruins (DW 0x7B) -> Mirror -> Dam (LW 0x3B)",
+      "mode": "override",
+      "target": "recordings/c7_pod_to_swamp_dev/p2s_06_58_to_7b_mirror.npz",
+      "enabled": true,
+      "params": {},
+      "from_location": "DW OW 0x58",
+      "to_location": "LW OW 0x3B",
+      "expect": {
+        "indoors": false,
+        "dark_world": false,
+        "screen_id": 59,
+        "min_hp": 24,
+        "has_control": true
+      }
+    },
+    {
+      "leg_id": "c7_ow_07_3b_to_zora_flippers",
+      "name": "Dam (LW 0x3B) -> Zora's Domain -> Buy Flippers (500r) -> LW 0x0F",
+      "mode": "override",
+      "target": "recordings/c7_pod_to_swamp_dev/p2s_07_3b_to_zora_flippers.npz",
+      "enabled": true,
+      "params": {},
+      "from_location": "LW OW 0x3B",
+      "to_location": "LW OW 0x0F",
+      "expect": {
+        "indoors": false,
+        "dark_world": false,
+        "screen_id": 15,
+        "min_hp": 8,
+        "has_control": true
+      }
+    },
+    {
+      "leg_id": "c7_ow_08_zora_to_swamp_0028",
+      "name": "Zora Exit (0x0F) -> Whirlpool -> Dam Drain + Fairies -> DW Portal -> Swamp Palace Lobby (0x0028)",
+      "mode": "override",
+      "target": "recordings/c7_pod_to_swamp_dev/p2s_08_zora_to_swamp_0028.npz",
+      "enabled": true,
+      "params": {},
+      "from_location": "LW OW 0x0F",
+      "to_location": "Swamp Palace Lobby (0x0028)",
+      "expect": {
+        "indoors": true,
+        "dark_world": true,
+        "room_id": 40,
+        "min_hp": 48,
+        "has_control": true
+      }
+    },
+    {
+      "leg_id": "c7_swamp_palace_clear",
+      "name": "Swamp Palace Full Clear (27 legs: Hookshot + Arrghus + Heart Container + Crystal 2 -> DW OW 0x7B)",
+      "mode": "override",
+      "target": "recordings/c7_pod_to_swamp_dev/swamp_chain_full.npz",
+      "enabled": true,
+      "params": {},
+      "from_location": "Swamp Palace Lobby (0x0028)",
+      "to_location": "DW OW 0x7B",
+      "expect": {
+        "indoors": false,
+        "dark_world": true,
+        "screen_id": 123,
+        "min_hp": 48,
+        "max_hp": 72,
+        "sword": 2,
+        "progress": 3,
+        "pendants_mask": 7,
+        "crystals_mask": 18,
+        "has_control": true
+      }
+    },
+    {
+      "leg_id": "c8_ow_01_7b_to_58",
+      "name": "Swamp Exit (DW 0x7B) -> Mirror -> NW Kakariko Portal -> Village of Outcasts (DW 0x58)",
+      "mode": "override",
+      "target": "recordings/c8_swamp_to_thieves_dev/s2t_01_7b_to_58.npz",
+      "enabled": true,
+      "params": {},
+      "from_location": "DW OW 0x7B",
+      "to_location": "DW OW 0x58",
+      "expect": {
+        "indoors": false,
+        "dark_world": true,
+        "screen_id": 88,
+        "min_hp": 48,
+        "has_control": true
+      }
+    },
+    {
+      "leg_id": "c8_ow_02_58_gargoyle_to_00db",
+      "name": "Village of Outcasts (DW 0x58) Gargoyle Pull -> Thieves' Town Lobby (0x00DB)",
+      "mode": "override",
+      "target": "recordings/c8_swamp_to_thieves_dev/s2t_02_58_gargoyle_to_00db.npz",
+      "enabled": true,
+      "params": {},
+      "from_location": "DW OW 0x58",
+      "to_location": "Thieves' Town Lobby (0x00DB)",
+      "expect": {
+        "indoors": true,
+        "dark_world": true,
+        "room_id": 219,
+        "min_hp": 48,
+        "has_control": true
+      }
+    },
+    {
+      "leg_id": "c8_tt_01_db_entry_to_cb",
+      "name": "Thieves' Town 01_db_entry_to_cb",
+      "mode": "override",
+      "target": "recordings/thieves_c8_natural/313_in_dw_r00db.npz",
+      "enabled": true,
+      "params": {},
+      "from_location": "IN 0x00DB",
+      "to_location": "IN 0x00CB",
+      "expect": {
+        "indoors": true,
+        "dark_world": true,
+        "room_id": 203,
+        "min_hp": 32
+      }
+    },
+    {
+      "leg_id": "c8_tt_02_cb_to_cc",
+      "name": "Thieves' Town 02_cb_to_cc",
+      "mode": "override",
+      "target": "recordings/thieves_c8_natural/314_in_dw_r00cb.npz",
+      "enabled": true,
+      "params": {},
+      "from_location": "IN 0x00CB",
+      "to_location": "IN 0x00CC",
+      "expect": {
+        "indoors": true,
+        "dark_world": true,
+        "room_id": 204,
+        "min_hp": 32
+      }
+    },
+    {
+      "leg_id": "c8_tt_03_cc_to_dc",
+      "name": "Thieves' Town 03_cc_to_dc",
+      "mode": "override",
+      "target": "recordings/thieves_c8_natural/315_in_dw_r00cc.npz",
+      "enabled": true,
+      "params": {},
+      "from_location": "IN 0x00CC",
+      "to_location": "IN 0x00DC",
+      "expect": {
+        "indoors": true,
+        "dark_world": true,
+        "room_id": 220,
+        "min_hp": 32
+      }
+    },
+    {
+      "leg_id": "c8_tt_04_dc_to_db",
+      "name": "Thieves' Town 04_dc_to_db",
+      "mode": "override",
+      "target": "recordings/thieves_c8_natural/316_in_dw_r00dc.npz",
+      "enabled": true,
+      "params": {},
+      "from_location": "IN 0x00DC",
+      "to_location": "IN 0x00DB",
+      "expect": {
+        "indoors": true,
+        "dark_world": true,
+        "room_id": 219,
+        "min_hp": 32
+      }
+    },
+    {
+      "leg_id": "c8_tt_05_db_bigkey_to_dc",
+      "name": "Thieves' Town 05_db_bigkey_to_dc (Big Key)",
+      "mode": "override",
+      "target": "recordings/thieves_c8_natural/317_in_dw_r00db.npz",
+      "enabled": true,
+      "params": {},
+      "from_location": "IN 0x00DB",
+      "to_location": "IN 0x00DC",
+      "expect": {
+        "indoors": true,
+        "dark_world": true,
+        "room_id": 220,
+        "min_hp": 32
+      }
+    },
+    {
+      "leg_id": "c8_tt_06_dc_to_cc",
+      "name": "Thieves' Town 06_dc_to_cc",
+      "mode": "override",
+      "target": "recordings/thieves_c8_natural/318_in_dw_r00dc.npz",
+      "enabled": true,
+      "params": {},
+      "from_location": "IN 0x00DC",
+      "to_location": "IN 0x00CC",
+      "expect": {
+        "indoors": true,
+        "dark_world": true,
+        "room_id": 204,
+        "min_hp": 32
+      }
+    },
+    {
+      "leg_id": "c8_tt_07_cc_bigdoor_to_bc",
+      "name": "Thieves' Town 07_cc_bigdoor_to_bc",
+      "mode": "override",
+      "target": "recordings/thieves_c8_natural/319_in_dw_r00cc.npz",
+      "enabled": true,
+      "params": {},
+      "from_location": "IN 0x00CC",
+      "to_location": "IN 0x00BC",
+      "expect": {
+        "indoors": true,
+        "dark_world": true,
+        "room_id": 188,
+        "min_hp": 32
+      }
+    },
+    {
+      "leg_id": "c8_tt_08_bc_to_bb",
+      "name": "Thieves' Town 08_bc_to_bb",
+      "mode": "override",
+      "target": "recordings/thieves_c8_natural/320_in_dw_r00bc.npz",
+      "enabled": true,
+      "params": {},
+      "from_location": "IN 0x00BC",
+      "to_location": "IN 0x00BB",
+      "expect": {
+        "indoors": true,
+        "dark_world": true,
+        "room_id": 187,
+        "min_hp": 32
+      }
+    },
+    {
+      "leg_id": "c8_tt_09_bb_to_ab",
+      "name": "Thieves' Town 09_bb_to_ab",
+      "mode": "override",
+      "target": "recordings/thieves_c8_natural/321_in_dw_r00bb.npz",
+      "enabled": true,
+      "params": {},
+      "from_location": "IN 0x00BB",
+      "to_location": "IN 0x00AB",
+      "expect": {
+        "indoors": true,
+        "dark_world": true,
+        "room_id": 171,
+        "min_hp": 32
+      }
+    },
+    {
+      "leg_id": "c8_tt_10_ab_stairs_to_64",
+      "name": "Thieves' Town 10_ab_stairs_to_64",
+      "mode": "override",
+      "target": "recordings/thieves_c8_natural/322_in_dw_r00ab.npz",
+      "enabled": true,
+      "params": {},
+      "from_location": "IN 0x00AB",
+      "to_location": "IN 0x0064",
+      "expect": {
+        "indoors": true,
+        "dark_world": true,
+        "room_id": 100,
+        "min_hp": 32
+      }
+    },
+    {
+      "leg_id": "c8_tt_11_64_attic_to_65",
+      "name": "Thieves' Town 11_64_attic_to_65",
+      "mode": "override",
+      "target": "recordings/thieves_c8_natural/323_in_dw_r0064.npz",
+      "enabled": true,
+      "params": {},
+      "from_location": "IN 0x0064",
+      "to_location": "IN 0x0065",
+      "expect": {
+        "indoors": true,
+        "dark_world": true,
+        "room_id": 101,
+        "min_hp": 32
+      }
+    },
+    {
+      "leg_id": "c8_tt_12_65_bomb_crack_to_64",
+      "name": "Thieves' Town 12_65_bomb_crack_to_64 (Attic Sunlight Crack)",
+      "mode": "override",
+      "target": "recordings/thieves_c8_natural/324_in_dw_r0065.npz",
+      "enabled": true,
+      "params": {},
+      "from_location": "IN 0x0065",
+      "to_location": "IN 0x0064",
+      "expect": {
+        "indoors": true,
+        "dark_world": true,
+        "room_id": 100,
+        "min_hp": 32
+      }
+    },
+    {
+      "leg_id": "c8_tt_13_64_stairs_to_ab",
+      "name": "Thieves' Town 13_64_stairs_to_ab",
+      "mode": "override",
+      "target": "recordings/thieves_c8_natural/325_in_dw_r0064.npz",
+      "enabled": true,
+      "params": {},
+      "from_location": "IN 0x0064",
+      "to_location": "IN 0x00AB",
+      "expect": {
+        "indoors": true,
+        "dark_world": true,
+        "room_id": 171,
+        "min_hp": 32
+      }
+    },
+    {
+      "leg_id": "c8_tt_14_ab_to_bb",
+      "name": "Thieves' Town 14_ab_to_bb",
+      "mode": "override",
+      "target": "recordings/thieves_c8_natural/326_in_dw_r00ab.npz",
+      "enabled": true,
+      "params": {},
+      "from_location": "IN 0x00AB",
+      "to_location": "IN 0x00BB",
+      "expect": {
+        "indoors": true,
+        "dark_world": true,
+        "room_id": 187,
+        "min_hp": 32
+      }
+    },
+    {
+      "leg_id": "c8_tt_15_bb_to_bc",
+      "name": "Thieves' Town 15_bb_to_bc",
+      "mode": "override",
+      "target": "recordings/thieves_c8_natural/327_in_dw_r00bb.npz",
+      "enabled": true,
+      "params": {},
+      "from_location": "IN 0x00BB",
+      "to_location": "IN 0x00BC",
+      "expect": {
+        "indoors": true,
+        "dark_world": true,
+        "room_id": 188,
+        "min_hp": 32
+      }
+    },
+    {
+      "leg_id": "c8_tt_16_bc_stairs_to_45",
+      "name": "Thieves' Town 16_bc_stairs_to_45",
+      "mode": "override",
+      "target": "recordings/thieves_c8_natural/328_in_dw_r00bc.npz",
+      "enabled": true,
+      "params": {},
+      "from_location": "IN 0x00BC",
+      "to_location": "IN 0x0045",
+      "expect": {
+        "indoors": true,
+        "dark_world": true,
+        "room_id": 69,
+        "min_hp": 32
+      }
+    },
+    {
+      "leg_id": "c8_tt_17_45_maiden_to_44",
+      "name": "Thieves' Town 17_45_maiden_to_44 (Maiden Escort)",
+      "mode": "override",
+      "target": "recordings/thieves_c8_natural/329_in_dw_r0045.npz",
+      "enabled": true,
+      "params": {},
+      "from_location": "IN 0x0045",
+      "to_location": "IN 0x0044",
+      "expect": {
+        "indoors": true,
+        "dark_world": true,
+        "room_id": 68,
+        "min_hp": 32,
+        "follower": 6
+      }
+    },
+    {
+      "leg_id": "c8_tt_18_44_mitt_to_45",
+      "name": "Thieves' Town 18_44_mitt_to_45 (Titan's Mitt)",
+      "mode": "override",
+      "target": "recordings/thieves_c8_natural/330_in_dw_r0044.npz",
+      "enabled": true,
+      "params": {},
+      "from_location": "IN 0x0044",
+      "to_location": "IN 0x0045",
+      "expect": {
+        "indoors": true,
+        "dark_world": true,
+        "room_id": 69,
+        "min_hp": 32,
+        "follower": 6
+      }
+    },
+    {
+      "leg_id": "c8_tt_19_45_stairs_to_bc",
+      "name": "Thieves' Town 19_45_stairs_to_bc",
+      "mode": "override",
+      "target": "recordings/thieves_c8_natural/331_in_dw_r0045.npz",
+      "enabled": true,
+      "params": {},
+      "from_location": "IN 0x0045",
+      "to_location": "IN 0x00BC",
+      "expect": {
+        "indoors": true,
+        "dark_world": true,
+        "room_id": 188,
+        "min_hp": 32,
+        "follower": 6
+      }
+    },
+    {
+      "leg_id": "c8_tt_20_bc_to_ac_boss",
+      "name": "Thieves' Town 20_bc_to_ac_boss",
+      "mode": "override",
+      "target": "recordings/thieves_c8_natural/332_in_dw_r00bc.npz",
+      "enabled": true,
+      "params": {},
+      "from_location": "IN 0x00BC",
+      "to_location": "IN 0x00AC",
+      "expect": {
+        "indoors": true,
+        "dark_world": true,
+        "room_id": 172,
+        "min_hp": 32,
+        "follower": 6
+      }
+    },
+    {
+      "leg_id": "c8_tt_21_ac_blind_to_ow58",
+      "name": "Thieves' Town 21_ac_blind_to_ow58 (Blind the Thief + Heart Container + Crystal 4 -> DW OW 0x58)",
+      "mode": "override",
+      "target": "recordings/thieves_c8_natural/333_in_dw_r00ac.npz",
+      "enabled": true,
+      "params": {},
+      "from_location": "IN 0x00AC",
+      "to_location": "DW OW 0x58",
+      "expect": {
+        "indoors": false,
+        "dark_world": true,
+        "screen_id": 88,
+        "min_hp": 56,
+        "max_hp": 80,
+        "sword": 2,
+        "progress": 3,
+        "pendants_mask": 7,
+        "crystals_mask": 50,
+        "follower": 0,
+        "has_control": true
+      }
+    },
+    {
+      "leg_id": "c9_ow_00_58_to_40",
+      "name": "Village of Outcasts (DW 0x58) -> DW 0x50 -> Skull Woods South Entry (DW 0x40)",
+      "mode": "override",
+      "target": "recordings/skull_woods_c9_natural/00_ow58_to_ow40.npz",
+      "enabled": true,
+      "params": {},
+      "from_location": "DW OW 0x58",
+      "to_location": "DW OW 0x40",
+      "expect": {
+        "indoors": false,
+        "dark_world": true,
+        "screen_id": 64,
+        "min_hp": 48,
+        "has_control": true
+      }
+    },
+    {
+      "leg_id": "c9_sw_01_ow40_to_67",
+      "name": "Skull Woods 01_ow40_to_67 (South Entry -> East Drop Hole -> IN 0x0067)",
+      "mode": "override",
+      "target": "recordings/skull_woods_c9_natural/01_ow40_to_67.npz",
+      "enabled": true,
+      "params": {},
+      "from_location": "DW OW 0x40",
+      "to_location": "IN 0x0067",
+      "expect": {
+        "indoors": true,
+        "dark_world": true,
+        "room_id": 103,
+        "min_hp": 48
+      }
+    },
+    {
+      "leg_id": "c9_sw_02_67_to_57",
+      "name": "Skull Woods 02_67_to_57 (IN 0x0067 -> IN 0x0057 BR)",
+      "mode": "override",
+      "target": "recordings/skull_woods_c9_natural/02_67_to_57.npz",
+      "enabled": true,
+      "params": {},
+      "from_location": "IN 0x0067",
+      "to_location": "IN 0x0057",
+      "expect": {
+        "indoors": true,
+        "dark_world": true,
+        "room_id": 87,
+        "min_hp": 40
+      }
+    },
+    {
+      "leg_id": "c9_sw_03_57_key1_to_ow40",
+      "name": "Skull Woods 03_57_key1_to_ow40 (Pot Prison Key #1 -> IN 0x0058 BL -> DW OW 0x40)",
+      "mode": "override",
+      "target": "recordings/skull_woods_c9_natural/03_57_key1_to_ow40.npz",
+      "enabled": true,
+      "params": {},
+      "from_location": "IN 0x0057",
+      "to_location": "DW OW 0x40",
+      "expect": {
+        "indoors": false,
+        "dark_world": true,
+        "screen_id": 64,
+        "min_hp": 32,
+        "has_control": true
+      }
+    },
+    {
+      "leg_id": "c9_sw_04_ow40_to_sec2",
+      "name": "Skull Woods 04_ow40_to_sec2 (DW OW 0x40 Double Ribcage -> IN 0x0057 BL)",
+      "mode": "override",
+      "target": "recordings/skull_woods_c9_natural/04_ow40_to_sec2.npz",
+      "enabled": true,
+      "params": {},
+      "from_location": "DW OW 0x40",
+      "to_location": "IN 0x0057",
+      "expect": {
+        "indoors": true,
+        "dark_world": true,
+        "room_id": 87,
+        "min_hp": 32
+      }
+    },
+    {
+      "leg_id": "c9_sw_05_57_bigkey_to_ow40",
+      "name": "Skull Woods 05_57_bigkey_to_ow40 (Statue Pull -> Big Key -> DW OW 0x40)",
+      "mode": "override",
+      "target": "recordings/skull_woods_c9_natural/05_57_bigkey_to_ow40.npz",
+      "enabled": true,
+      "params": {},
+      "from_location": "IN 0x0057",
+      "to_location": "DW OW 0x40",
+      "expect": {
+        "indoors": false,
+        "dark_world": true,
+        "screen_id": 64,
+        "min_hp": 16,
+        "has_control": true
+      }
+    },
+    {
+      "leg_id": "c9_sw_06_ow40_to_north_hole",
+      "name": "Skull Woods 06_ow40_to_north_hole (DW OW 0x40 North Drop Hole -> IN 0x0058 TR)",
+      "mode": "override",
+      "target": "recordings/skull_woods_c9_natural/06_ow40_to_north_hole.npz",
+      "enabled": true,
+      "params": {},
+      "from_location": "DW OW 0x40",
+      "to_location": "IN 0x0058",
+      "expect": {
+        "indoors": true,
+        "dark_world": true,
+        "room_id": 88,
+        "min_hp": 8
+      }
+    },
+    {
+      "leg_id": "c9_sw_07_58_fire_rod_to_ow40",
+      "name": "Skull Woods 07_58_fire_rod_to_ow40 (Star Flip + Bomb + Lever -> Fire Rod -> DW OW 0x40)",
+      "mode": "override",
+      "target": "recordings/skull_woods_c9_natural/07_58_fire_rod_to_ow40.npz",
+      "enabled": true,
+      "params": {},
+      "from_location": "IN 0x0058",
+      "to_location": "DW OW 0x40",
+      "expect": {
+        "indoors": false,
+        "dark_world": true,
+        "screen_id": 64,
+        "min_hp": 32,
+        "has_control": true
+      }
+    },
+    {
+      "leg_id": "c9_sw_08_ow40_to_west_key2",
+      "name": "Skull Woods 08_ow40_to_west_key2 (Second Section West -> Pot Key #2 -> DW OW 0x40 West)",
+      "mode": "override",
+      "target": "recordings/skull_woods_c9_natural/08_ow40_to_west_key2.npz",
+      "enabled": true,
+      "params": {},
+      "from_location": "DW OW 0x40",
+      "to_location": "DW OW 0x40",
+      "expect": {
+        "indoors": false,
+        "dark_world": true,
+        "screen_id": 64,
+        "min_hp": 32,
+        "has_control": true
+      }
+    },
+    {
+      "leg_id": "c9_sw_09_burn_skull_to_59",
+      "name": "Skull Woods 09_burn_skull_to_59 (Burn Giant Skull -> Final Section IN 0x0059)",
+      "mode": "override",
+      "target": "recordings/skull_woods_c9_natural/09_burn_skull_to_59.npz",
+      "enabled": true,
+      "params": {},
+      "from_location": "DW OW 0x40",
+      "to_location": "IN 0x0059",
+      "expect": {
+        "indoors": true,
+        "dark_world": true,
+        "room_id": 89,
+        "min_hp": 32
+      }
+    },
+    {
+      "leg_id": "c9_sw_10_59_to_49",
+      "name": "Skull Woods 10_59_to_49 (Center Bridge + Unlock Key #2 -> IN 0x0049 BL)",
+      "mode": "override",
+      "target": "recordings/skull_woods_c9_natural/10_59_to_49.npz",
+      "enabled": true,
+      "params": {},
+      "from_location": "IN 0x0059",
+      "to_location": "IN 0x0049",
+      "expect": {
+        "indoors": true,
+        "dark_world": true,
+        "room_id": 73,
+        "min_hp": 24
+      }
+    },
+    {
+      "leg_id": "c9_sw_11_49_to_39",
+      "name": "Skull Woods 11_49_to_39 (Hookshot Skip + 4-Torch Boots Sprint + Curtain -> IN 0x0039)",
+      "mode": "override",
+      "target": "recordings/skull_woods_c9_natural/11_49_to_39.npz",
+      "enabled": true,
+      "params": {},
+      "from_location": "IN 0x0049",
+      "to_location": "IN 0x0039",
+      "expect": {
+        "indoors": true,
+        "dark_world": true,
+        "room_id": 57,
+        "min_hp": 16
+      }
+    },
+    {
+      "leg_id": "c9_sw_12_39_to_29",
+      "name": "Skull Woods 12_39_to_29 (Key Gibdo + Magic Pot -> Mothula Arena IN 0x0029)",
+      "mode": "override",
+      "target": "recordings/skull_woods_c9_natural/12_39_to_29.npz",
+      "enabled": true,
+      "params": {},
+      "from_location": "IN 0x0039",
+      "to_location": "IN 0x0029",
+      "expect": {
+        "indoors": true,
+        "dark_world": true,
+        "room_id": 41,
+        "min_hp": 16
+      }
+    },
+    {
+      "leg_id": "c9_sw_13_29_mothula",
+      "name": "Skull Woods 13_29_mothula (Mothula + Heart Container + Crystal 3 -> DW OW 0x40)",
+      "mode": "override",
+      "target": "recordings/skull_woods_c9_natural/13_29_mothula.npz",
+      "enabled": true,
+      "params": {},
+      "from_location": "IN 0x0029",
+      "to_location": "DW OW 0x40",
+      "expect": {
+        "indoors": false,
+        "dark_world": true,
+        "screen_id": 64,
+        "min_hp": 64,
+        "max_hp": 88,
+        "sword": 2,
+        "progress": 3,
+        "pendants_mask": 7,
+        "crystals_mask": 114,
+        "follower": 0,
+        "has_control": true
+      }
+    },
+    {
+      "leg_id": "c10_ow_01_40_mirror_to_2c",
+      "name": "Skull Woods Exit (DW 0x40) -> Mirror LW 0x00 -> Link's House Heal (LW 0x2C)",
+      "mode": "override",
+      "target": "recordings/c10_skull_to_ice_dev/v10_poweron/s2i_01_40_mirror_to_2c.npz",
+      "enabled": true,
+      "params": {},
+      "from_location": "DW OW 0x40",
+      "to_location": "LW OW 0x2C",
+      "expect": {
+        "indoors": false,
+        "dark_world": false,
+        "screen_id": 44,
+        "min_hp": 72,
+        "has_control": true
+      }
+    },
+    {
+      "leg_id": "c10_ow_02_2c_to_35_island",
+      "name": "Link's House (LW 0x2C) -> Lake Hylia Ice Palace Island (LW 0x35)",
+      "mode": "override",
+      "target": "recordings/c10_skull_to_ice_dev/v10_poweron/s2i_02_2c_to_35_island.npz",
+      "enabled": true,
+      "params": {},
+      "from_location": "LW OW 0x2C",
+      "to_location": "LW OW 0x35",
+      "expect": {
+        "indoors": false,
+        "dark_world": false,
+        "screen_id": 53,
+        "min_hp": 72,
+        "has_control": true
+      }
+    },
+    {
+      "leg_id": "c10_ow_03_35_portal_to_000e",
+      "name": "Lake Hylia Island Portal (LW 0x35 -> DW 0x75) -> Ice Palace Lobby (IN 0x000E)",
+      "mode": "override",
+      "target": "recordings/c10_skull_to_ice_dev/v10_poweron/s2i_03_35_portal_to_000e.npz",
+      "enabled": true,
+      "params": {},
+      "from_location": "LW OW 0x35",
+      "to_location": "IN 0x000E",
+      "expect": {
+        "indoors": true,
+        "dark_world": true,
+        "room_id": 14,
+        "min_hp": 72,
+        "has_control": true
+      }
+    },
+    {
+      "leg_id": "c10_ip_01_0e_to_1e",
+      "name": "Ice Palace 01_0e_to_1e (Freezor + Blue Bari Key -> IN 0x001E)",
+      "mode": "override",
+      "target": "recordings/ice_palace_c10_natural/01_0e_to_1e.npz",
+      "enabled": true,
+      "params": {},
+      "from_location": "IN 0x000E",
+      "to_location": "IN 0x001E",
+      "expect": {
+        "indoors": true,
+        "dark_world": true,
+        "room_id": 30,
+        "min_hp": 48
+      }
+    },
+    {
+      "leg_id": "c10_ip_02_1e_to_3e",
+      "name": "Ice Palace 02_1e_to_3e (B1 Switch + 0x001F SW + Bomb Drop -> IN 0x003E)",
+      "mode": "override",
+      "target": "recordings/ice_palace_c10_natural/02_1e_to_3e.npz",
+      "enabled": true,
+      "params": {},
+      "from_location": "IN 0x001E",
+      "to_location": "IN 0x003E",
+      "expect": {
+        "indoors": true,
+        "dark_world": true,
+        "room_id": 62,
+        "min_hp": 16
+      }
+    },
+    {
+      "leg_id": "c10_ip_03_3e_to_4e",
+      "name": "Ice Palace 03_3e_to_4e (Stalfos Knights + Conveyor Bari Key -> IN 0x004E)",
+      "mode": "override",
+      "target": "recordings/ice_palace_c10_natural/03_3e_to_4e.npz",
+      "enabled": true,
+      "params": {},
+      "from_location": "IN 0x003E",
+      "to_location": "IN 0x004E",
+      "expect": {
+        "indoors": true,
+        "dark_world": true,
+        "room_id": 78,
+        "min_hp": 8
+      }
+    },
+    {
+      "leg_id": "c10_ip_04_4e_to_6e",
+      "name": "Ice Palace 04_4e_to_6e (Pot Switch -> Stairs Down to IN 0x006E)",
+      "mode": "override",
+      "target": "recordings/ice_palace_c10_natural/04_4e_to_6e.npz",
+      "enabled": true,
+      "params": {},
+      "from_location": "IN 0x004E",
+      "to_location": "IN 0x006E",
+      "expect": {
+        "indoors": true,
+        "dark_world": true,
+        "room_id": 110,
+        "min_hp": 8
+      }
+    },
+    {
+      "leg_id": "c10_ip_05_6e_to_5e",
+      "name": "Ice Palace 05_6e_to_5e (Pengator Spin Clear -> IN 0x005E)",
+      "mode": "override",
+      "target": "recordings/ice_palace_c10_natural/05_6e_to_5e.npz",
+      "enabled": true,
+      "params": {},
+      "from_location": "IN 0x006E",
+      "to_location": "IN 0x005E",
+      "expect": {
+        "indoors": true,
+        "dark_world": true,
+        "room_id": 94,
+        "min_hp": 8
+      }
+    },
+    {
+      "leg_id": "c10_ip_06_5e_to_7e",
+      "name": "Ice Palace 06_5e_to_7e (Spike Block + Ice Firebar -> IN 0x007E)",
+      "mode": "override",
+      "target": "recordings/ice_palace_c10_natural/06_5e_to_7e.npz",
+      "enabled": true,
+      "params": {},
+      "from_location": "IN 0x005E",
+      "to_location": "IN 0x007E",
+      "expect": {
+        "indoors": true,
+        "dark_world": true,
+        "room_id": 126,
+        "min_hp": 8
+      }
+    },
+    {
+      "leg_id": "c10_ip_07_7e_to_af",
+      "name": "Ice Palace 07_7e_to_af (Drop 0x009E Key + Hearts + 0x009F -> IN 0x00AF)",
+      "mode": "override",
+      "target": "recordings/ice_palace_c10_natural/07_7e_to_af.npz",
+      "enabled": true,
+      "params": {},
+      "from_location": "IN 0x007E",
+      "to_location": "IN 0x00AF",
+      "expect": {
+        "indoors": true,
+        "dark_world": true,
+        "room_id": 175,
+        "min_hp": 16
+      }
+    },
+    {
+      "leg_id": "c10_ip_08_af_to_8e",
+      "name": "Ice Palace 08_af_to_8e (0x00AF Bridge + 0x00AE Key -> IN 0x008E)",
+      "mode": "override",
+      "target": "recordings/ice_palace_c10_natural/08_af_to_8e.npz",
+      "enabled": true,
+      "params": {},
+      "from_location": "IN 0x00AF",
+      "to_location": "IN 0x008E",
+      "expect": {
+        "indoors": true,
+        "dark_world": true,
+        "room_id": 142,
+        "min_hp": 16
+      }
+    },
+    {
+      "leg_id": "c10_ip_09_8e_to_7f",
+      "name": "Ice Palace 09_8e_to_7f (Unlock 0x008E -> 0x007E NE -> IN 0x007F)",
+      "mode": "override",
+      "target": "recordings/ice_palace_c10_natural/09_8e_to_7f.npz",
+      "enabled": true,
+      "params": {},
+      "from_location": "IN 0x008E",
+      "to_location": "IN 0x007F",
+      "expect": {
+        "indoors": true,
+        "dark_world": true,
+        "room_id": 127,
+        "min_hp": 8
+      }
+    },
+    {
+      "leg_id": "c10_ip_10_7f_to_5f",
+      "name": "Ice Palace 10_7f_to_5f (Hookshot Pit + Spike Traps -> IN 0x005F)",
+      "mode": "override",
+      "target": "recordings/ice_palace_c10_natural/10_7f_to_5f.npz",
+      "enabled": true,
+      "params": {},
+      "from_location": "IN 0x007F",
+      "to_location": "IN 0x005F",
+      "expect": {
+        "indoors": true,
+        "dark_world": true,
+        "room_id": 95,
+        "min_hp": 4
+      }
+    },
+    {
+      "leg_id": "c10_ip_11_5f_to_3f",
+      "name": "Ice Palace 11_5f_to_3f (Hookshot Spike Room + Chest Switch -> IN 0x003F)",
+      "mode": "override",
+      "target": "recordings/ice_palace_c10_natural/11_5f_to_3f.npz",
+      "enabled": true,
+      "params": {},
+      "from_location": "IN 0x005F",
+      "to_location": "IN 0x003F",
+      "expect": {
+        "indoors": true,
+        "dark_world": true,
+        "room_id": 63,
+        "min_hp": 4
+      }
+    },
+    {
+      "leg_id": "c10_ip_12_3f_to_1f_bigkey",
+      "name": "Ice Palace 12_3f_to_1f_bigkey (Hammer Pegs + Tongue Switch -> Big Key IN 0x001F)",
+      "mode": "override",
+      "target": "recordings/ice_palace_c10_natural/12_3f_to_1f_bigkey.npz",
+      "enabled": true,
+      "params": {},
+      "from_location": "IN 0x003F",
+      "to_location": "IN 0x001F",
+      "expect": {
+        "indoors": true,
+        "dark_world": true,
+        "room_id": 31,
+        "min_hp": 4
+      }
+    },
+    {
+      "leg_id": "c10_ip_13_1f_to_5e_return",
+      "name": "Ice Palace 13_1f_to_5e_return (Return 0x001F -> 0x003F -> 0x005F Key -> IN 0x005E)",
+      "mode": "override",
+      "target": "recordings/ice_palace_c10_natural/13_1f_to_5e_return.npz",
+      "enabled": true,
+      "params": {},
+      "from_location": "IN 0x001F",
+      "to_location": "IN 0x005E",
+      "expect": {
+        "indoors": true,
+        "dark_world": true,
+        "room_id": 94,
+        "min_hp": 4
+      }
+    },
+    {
+      "leg_id": "c10_ip_14_5e_to_be_bluemail",
+      "name": "Ice Palace 14_5e_to_be_bluemail (Bomb Drop -> Blue Mail + Big Key Door -> IN 0x00BE)",
+      "mode": "override",
+      "target": "recordings/ice_palace_c10_natural/14_5e_to_be_bluemail.npz",
+      "enabled": true,
+      "params": {},
+      "from_location": "IN 0x005E",
+      "to_location": "IN 0x00BE",
+      "expect": {
+        "indoors": true,
+        "dark_world": true,
+        "room_id": 190,
+        "min_hp": 4
+      }
+    },
+    {
+      "leg_id": "c10_ip_15_be_switch_to_8e",
+      "name": "Ice Palace 15_be_switch_to_8e (0x00BF Switch + 0x004F Fairy Fountain -> IN 0x008E)",
+      "mode": "override",
+      "target": "recordings/ice_palace_c10_natural/15_be_switch_to_8e.npz",
+      "enabled": true,
+      "params": {},
+      "from_location": "IN 0x00BE",
+      "to_location": "IN 0x008E",
+      "expect": {
+        "indoors": true,
+        "dark_world": true,
+        "room_id": 142,
+        "min_hp": 48
+      }
+    },
+    {
+      "leg_id": "c10_ip_16_8e_loop_to_de",
+      "name": "Ice Palace 16_8e_loop_to_de (Block Drop Loop + 0x00CE Magic -> Kholdstare IN 0x00DE)",
+      "mode": "override",
+      "target": "recordings/ice_palace_c10_natural/16_8e_loop_to_de.npz",
+      "enabled": true,
+      "params": {},
+      "from_location": "IN 0x008E",
+      "to_location": "IN 0x00DE",
+      "expect": {
+        "indoors": true,
+        "dark_world": true,
+        "room_id": 222,
+        "min_hp": 48
+      }
+    },
+    {
+      "leg_id": "c10_ip_17_kholdstare_to_ow75",
+      "name": "Ice Palace 17_kholdstare_to_ow75 (Kholdstare + Heart Container + Crystal 5 -> DW OW 0x75)",
+      "mode": "override",
+      "target": "recordings/ice_palace_c10_natural/17_kholdstare_to_ow75.npz",
+      "enabled": true,
+      "params": {},
+      "from_location": "IN 0x00DE",
+      "to_location": "DW OW 0x75",
+      "expect": {
+        "indoors": false,
+        "dark_world": true,
+        "screen_id": 117,
+        "min_hp": 80,
+        "max_hp": 96,
+        "sword": 2,
+        "progress": 3,
+        "pendants_mask": 7,
+        "crystals_mask": 118,
+        "follower": 0,
+        "has_control": true
+      }
+    },
+    {
+      "leg_id": "c11_ow_01_75_mirror_to_6a_shovel",
+      "name": "Ice Palace Exit (DW 0x75) -> Pond of Happiness (35 Arrows) -> NW Portal -> DW 0x6A Shovel",
+      "mode": "override",
+      "target": "recordings/c11_ice_to_mire_natural/i2m_01_75_mirror_to_6a_shovel.npz",
+      "enabled": true,
+      "params": {},
+      "from_location": "DW OW 0x75",
+      "to_location": "DW OW 0x6A",
+      "expect": {
+        "indoors": false,
+        "dark_world": true,
+        "screen_id": 106,
+        "min_hp": 64,
+        "has_control": true
+      }
+    },
+    {
+      "leg_id": "c11_ow_02_6a_flute_bird",
+      "name": "DW 0x6A -> Dig Flute -> Kakariko Weathervane Bird + Kakariko Well (+3 Bombs, +60r)",
+      "mode": "override",
+      "target": "recordings/c11_ice_to_mire_natural/i2m_02_6a_flute_bird.npz",
+      "enabled": true,
+      "params": {},
+      "from_location": "DW OW 0x6A",
+      "to_location": "LW OW 0x18",
+      "expect": {
+        "indoors": false,
+        "dark_world": false,
+        "screen_id": 24,
+        "min_hp": 64,
+        "has_control": true
+      }
+    },
+    {
+      "leg_id": "c11_ow_03_flute8_ice_rod",
+      "name": "Flute #8 -> LW 0x3F -> LW 0x37 Ice Rod Cave (0x0120) -> Ice Rod",
+      "mode": "override",
+      "target": "recordings/c11_ice_to_mire_natural/i2m_03_flute8_ice_rod.npz",
+      "enabled": true,
+      "params": {},
+      "from_location": "LW OW 0x18",
+      "to_location": "LW OW 0x37",
+      "expect": {
+        "indoors": false,
+        "dark_world": false,
+        "screen_id": 55,
+        "min_hp": 64,
+        "has_control": true
+      }
+    },
+    {
+      "leg_id": "c11_ow_04_flute1_ether_tablet",
+      "name": "Flute #1 -> Death Mountain (LW 0x03 -> DW 0x43 -> Mirror) -> Ether Medallion",
+      "mode": "override",
+      "target": "recordings/c11_ice_to_mire_natural/i2m_04_flute1_ether_tablet.npz",
+      "enabled": true,
+      "params": {},
+      "from_location": "LW OW 0x37",
+      "to_location": "LW OW 0x03",
+      "expect": {
+        "indoors": false,
+        "dark_world": false,
+        "screen_id": 3,
+        "min_hp": 48,
+        "has_control": true
+      }
+    },
+    {
+      "leg_id": "c11_ow_05_flute6_mire_0098",
+      "name": "Flute #6 -> Mire Portal (DW 0x70) -> Cast Ether -> Misery Mire Lobby (IN 0x0098)",
+      "mode": "override",
+      "target": "recordings/c11_ice_to_mire_natural/i2m_05_flute6_mire_0098.npz",
+      "enabled": true,
+      "params": {},
+      "from_location": "LW OW 0x03",
+      "to_location": "IN 0x0098",
+      "expect": {
+        "indoors": true,
+        "dark_world": true,
+        "room_id": 152,
+        "min_hp": 64,
+        "has_control": true
+      }
+    },
+    {
+      "leg_id": "c11_mm_01_98_d2_to_c2",
+      "name": "Misery Mire 01_98_d2_to_c2 (Hookshot Gap + 0x00D2 Kill Room -> Main Hub IN 0x00C2)",
+      "mode": "override",
+      "target": "recordings/misery_mire_c11_natural/01_98_d2_to_c2.npz",
+      "enabled": true,
+      "params": {},
+      "from_location": "IN 0x0098",
+      "to_location": "IN 0x00C2",
+      "expect": {
+        "indoors": true,
+        "dark_world": true,
+        "room_id": 194,
+        "min_hp": 48
+      }
+    },
+    {
+      "leg_id": "c11_mm_02_c2_b3key_to_c1",
+      "name": "Misery Mire 02_c2_b3key_to_c1 (0x00B3 Pot Key -> Unlock West Door -> IN 0x00C1)",
+      "mode": "override",
+      "target": "recordings/misery_mire_c11_natural/02_c2_b3key_to_c1.npz",
+      "enabled": true,
+      "params": {},
+      "from_location": "IN 0x00C2",
+      "to_location": "IN 0x00C1",
+      "expect": {
+        "indoors": true,
+        "dark_world": true,
+        "room_id": 193,
+        "min_hp": 40
+      }
+    },
+    {
+      "leg_id": "c11_mm_03_c1_97_d1_bigkey",
+      "name": "Misery Mire 03_c1_97_d1_bigkey (Bari Key + 0x0097 4-Torch Moving Wall -> Big Key IN 0x00D1)",
+      "mode": "override",
+      "target": "recordings/misery_mire_c11_natural/03_c1_97_d1_bigkey.npz",
+      "enabled": true,
+      "params": {},
+      "from_location": "IN 0x00C1",
+      "to_location": "IN 0x00D1",
+      "expect": {
+        "indoors": true,
+        "dark_world": true,
+        "room_id": 209,
+        "min_hp": 32
+      }
+    },
+    {
+      "leg_id": "c11_mm_04_d1_somaria_to_b2",
+      "name": "Misery Mire 04_d1_somaria_to_b2 (Warp 0x00B1 -> 0x00C3 Big Chest Cane of Somaria -> IN 0x00B2)",
+      "mode": "override",
+      "target": "recordings/misery_mire_c11_natural/04_d1_somaria_to_b2.npz",
+      "enabled": true,
+      "params": {},
+      "from_location": "IN 0x00D1",
+      "to_location": "IN 0x00B2",
+      "expect": {
+        "indoors": true,
+        "dark_world": true,
+        "room_id": 178,
+        "min_hp": 20
+      }
+    },
+    {
+      "leg_id": "c11_mm_05_b2_bigkey_to_93",
+      "name": "Misery Mire 05_b2_bigkey_to_93 (0x00A2 Bridge Key + Big Key Door -> IN 0x0093)",
+      "mode": "override",
+      "target": "recordings/misery_mire_c11_natural/05_b2_bigkey_to_93.npz",
+      "enabled": true,
+      "params": {},
+      "from_location": "IN 0x00B2",
+      "to_location": "IN 0x0093",
+      "expect": {
+        "indoors": true,
+        "dark_world": true,
+        "room_id": 147,
+        "min_hp": 16
+      }
+    },
+    {
+      "leg_id": "c11_mm_06_93_92_91_a0_to_boss",
+      "name": "Misery Mire 06_93_92_91_a0_to_boss (Somaria Switch + 0x0092 Bow/Bomb -> Vitreous IN 0x0090)",
+      "mode": "override",
+      "target": "recordings/misery_mire_c11_natural/06_93_92_91_a0_to_boss.npz",
+      "enabled": true,
+      "params": {},
+      "from_location": "IN 0x0093",
+      "to_location": "IN 0x0090",
+      "expect": {
+        "indoors": true,
+        "dark_world": true,
+        "room_id": 144,
+        "min_hp": 12
+      }
+    },
+    {
+      "leg_id": "c11_mm_07_90_vitreous_to_ow70",
+      "name": "Misery Mire 07_90_vitreous_to_ow70 (Vitreous + Heart Container + Crystal 6 -> DW OW 0x70)",
+      "mode": "override",
+      "target": "recordings/misery_mire_c11_natural/07_90_vitreous_to_ow70.npz",
+      "enabled": true,
+      "params": {},
+      "from_location": "IN 0x0090",
+      "to_location": "DW OW 0x70",
+      "expect": {
+        "indoors": false,
+        "dark_world": true,
+        "screen_id": 112,
+        "min_hp": 88,
+        "max_hp": 104,
+        "sword": 2,
+        "progress": 3,
+        "pendants_mask": 7,
+        "crystals_mask": 119,
+        "follower": 0,
+        "has_control": true
+      }
+    },
+    {
+      "leg_id": "c12_ow_01_70_to_4f_quake",
+      "name": "DW OW 0x70 -> Catfish Lake of Ill Omen (DW 0x4F) -> Quake Medallion",
+      "mode": "override",
+      "target": "recordings/c12_mire_to_tr_natural/m2t_01_70_to_4f_quake.npz",
+      "enabled": true,
+      "params": {},
+      "from_location": "DW OW 0x70",
+      "to_location": "DW OW 0x4F",
+      "expect": {
+        "indoors": false,
+        "dark_world": true,
+        "screen_id": 79,
+        "min_hp": 56,
+        "has_control": true
+      }
+    },
+    {
+      "leg_id": "c12_ow_02_4f_heal_to_07",
+      "name": "DW 0x4F -> Heal + Death Mountain East (LW OW 0x07 Turtle Rock Pegs)",
+      "mode": "override",
+      "target": "recordings/c12_mire_to_tr_natural/m2t_02_4f_heal_to_07.npz",
+      "enabled": true,
+      "params": {},
+      "from_location": "DW OW 0x4F",
+      "to_location": "LW OW 0x07",
+      "expect": {
+        "indoors": false,
+        "dark_world": false,
+        "screen_id": 7,
+        "min_hp": 72,
+        "has_control": true
+      }
+    },
+    {
+      "leg_id": "c12_ow_03_07_pegs_quake_00d6",
+      "name": "LW 0x07 Hammer Pegs -> DW 0x47 Cast Quake -> Turtle Rock Lobby (IN 0x00D6)",
+      "mode": "override",
+      "target": "recordings/c12_mire_to_tr_natural/m2t_03_07_pegs_quake_00d6.npz",
+      "enabled": true,
+      "params": {},
+      "from_location": "LW OW 0x07",
+      "to_location": "IN 0x00D6",
+      "expect": {
+        "indoors": true,
+        "dark_world": true,
+        "room_id": 214,
+        "min_hp": 72,
+        "has_control": true
+      }
+    },
+    {
+      "leg_id": "c12_tr_01_d6_c6_c7_to_b7",
+      "name": "Turtle Rock 01_d6_c6_c7_to_b7 (Somaria Track + 0x00C7 4-Torches -> IN 0x00B7)",
+      "mode": "override",
+      "target": "recordings/turtle_rock_c12_natural/01_d6_c6_c7_to_b7.npz",
+      "enabled": true,
+      "params": {},
+      "from_location": "IN 0x00D6",
+      "to_location": "IN 0x00B7",
+      "expect": {
+        "indoors": true,
+        "dark_world": true,
+        "room_id": 183,
+        "min_hp": 64
+      }
+    },
+    {
+      "leg_id": "c12_tr_02_b7_key1_to_b6",
+      "name": "Turtle Rock 02_b7_key1_to_b6 (0x00B7 Key #1 + Magic -> IN 0x00B6)",
+      "mode": "override",
+      "target": "recordings/turtle_rock_c12_natural/02_b7_key1_to_b6.npz",
+      "enabled": true,
+      "params": {},
+      "from_location": "IN 0x00B7",
+      "to_location": "IN 0x00B6",
+      "expect": {
+        "indoors": true,
+        "dark_world": true,
+        "room_id": 182,
+        "min_hp": 40
+      }
+    },
+    {
+      "leg_id": "c12_tr_03_b6_pokey_chomps_to_15",
+      "name": "Turtle Rock 03_b6_pokey_chomps_to_15 (0x00B6 Pokey + Chain Chomp Keys -> IN 0x0015)",
+      "mode": "override",
+      "target": "recordings/turtle_rock_c12_natural/03_b6_pokey_chomps_to_15.npz",
+      "enabled": true,
+      "params": {},
+      "from_location": "IN 0x00B6",
+      "to_location": "IN 0x0015",
+      "expect": {
+        "indoors": true,
+        "dark_world": true,
+        "room_id": 21,
+        "min_hp": 40
+      }
+    },
+    {
+      "leg_id": "c12_tr_04_15_13_14_bigkey",
+      "name": "Turtle Rock 04_15_13_14_bigkey (Pipes + 0x0013 Pokey Key #4 -> 0x0014 Big Key)",
+      "mode": "override",
+      "target": "recordings/turtle_rock_c12_natural/04_15_13_14_bigkey.npz",
+      "enabled": true,
+      "params": {},
+      "from_location": "IN 0x0015",
+      "to_location": "IN 0x0014",
+      "expect": {
+        "indoors": true,
+        "dark_world": true,
+        "room_id": 20,
+        "min_hp": 24
+      }
+    },
+    {
+      "leg_id": "c12_tr_05_14_magic_24_mirror_to_04",
+      "name": "Turtle Rock 05_14_magic_24_mirror_to_04 (Full Magic + Mirror Shield -> IN 0x0004)",
+      "mode": "override",
+      "target": "recordings/turtle_rock_c12_natural/05_14_magic_24_mirror_to_04.npz",
+      "enabled": true,
+      "params": {},
+      "from_location": "IN 0x0014",
+      "to_location": "IN 0x0004",
+      "expect": {
+        "indoors": true,
+        "dark_world": true,
+        "room_id": 4,
+        "min_hp": 16
+      }
+    },
+    {
+      "leg_id": "c12_tr_06_04_crystaroller_to_b5",
+      "name": "Turtle Rock 06_04_crystaroller_to_b5 (Crystaroller Key #5 -> IN 0x00B5)",
+      "mode": "override",
+      "target": "recordings/turtle_rock_c12_natural/06_04_crystaroller_to_b5.npz",
+      "enabled": true,
+      "params": {},
+      "from_location": "IN 0x0004",
+      "to_location": "IN 0x00B5",
+      "expect": {
+        "indoors": true,
+        "dark_world": true,
+        "room_id": 181,
+        "min_hp": 16
+      }
+    },
+    {
+      "leg_id": "c12_tr_07_b5_dark_maze_to_c5",
+      "name": "Turtle Rock 07_b5_dark_maze_to_c5 (Dark Maze Somaria Track -> IN 0x00C5)",
+      "mode": "override",
+      "target": "recordings/turtle_rock_c12_natural/07_b5_dark_maze_to_c5.npz",
+      "enabled": true,
+      "params": {},
+      "from_location": "IN 0x00B5",
+      "to_location": "IN 0x00C5",
+      "expect": {
+        "indoors": true,
+        "dark_world": true,
+        "room_id": 197,
+        "min_hp": 16
+      }
+    },
+    {
+      "leg_id": "c12_tr_08_c5_d5_key6_to_c4",
+      "name": "Turtle Rock 08_c5_d5_key6_to_c4 (Laser Bridge + Key #6 -> IN 0x00C4)",
+      "mode": "override",
+      "target": "recordings/turtle_rock_c12_natural/08_c5_d5_key6_to_c4.npz",
+      "enabled": true,
+      "params": {},
+      "from_location": "IN 0x00C5",
+      "to_location": "IN 0x00C4",
+      "expect": {
+        "indoors": true,
+        "dark_world": true,
+        "room_id": 196,
+        "min_hp": 16
+      }
+    },
+    {
+      "leg_id": "c12_tr_09_c4_b4_to_a4_boss",
+      "name": "Turtle Rock 09_c4_b4_to_a4_boss (0x00C4 Bow + 0x00B4 Somaria -> Trinexx IN 0x00A4)",
+      "mode": "override",
+      "target": "recordings/turtle_rock_c12_natural/09_c4_b4_to_a4_boss.npz",
+      "enabled": true,
+      "params": {},
+      "from_location": "IN 0x00C4",
+      "to_location": "IN 0x00A4",
+      "expect": {
+        "indoors": true,
+        "dark_world": true,
+        "room_id": 164,
+        "min_hp": 16
+      }
+    },
+    {
+      "leg_id": "c12_tr_10_a4_trinexx_to_ow47",
+      "name": "Turtle Rock 10_a4_trinexx_to_ow47 (Trinexx + Heart Container + Crystal 7 -> DW OW 0x47)",
+      "mode": "override",
+      "target": "recordings/turtle_rock_c12_natural/10_a4_trinexx_to_ow47.npz",
+      "enabled": true,
+      "params": {},
+      "from_location": "IN 0x00A4",
+      "to_location": "DW OW 0x47",
+      "expect": {
+        "indoors": false,
+        "dark_world": true,
+        "screen_id": 71,
+        "min_hp": 96,
+        "max_hp": 112,
+        "sword": 2,
+        "progress": 3,
+        "pendants_mask": 7,
+        "crystals_mask": 127,
+        "follower": 0,
+        "has_control": true
+      }
+    }
+  ]
+}

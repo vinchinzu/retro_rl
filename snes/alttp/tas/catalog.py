@@ -134,6 +134,49 @@ MOVIES: tuple[MovieRef, ...] = (
         emulator="BizHawk 2.3 BSNES",
         tags=("100%", "published", "glitch"),
     ),
+    MovieRef(
+        filename="cal_statue_100.lsmv",
+        url=f"{_UF}/639272993801019773?handler=Download",
+        kind="lsmv",
+        source="Cal Statue 100% userfile",
+        notes=(
+            "JP 1.0 100% userfile (264,781f). Native lsnes oracle verified through "
+            "Sanctuary, all 3 Pendants, Master Sword, Agahnim, PoD, Swamp, Thieves' Town, "
+            "Tempered Sword, and into Misery Mire."
+        ),
+        category="100%",
+        sha256="ebd24e3dfdb5549ac6702eb37b33d281fa605b1fb617a8b6f65ca8da46590c98",
+        expected_frames=264_781,
+        emulator="lsnes (bsnes v085)",
+        region="JP",
+        tags=("100%", "oracle", "userfile"),
+    ),
+    MovieRef(
+        filename="fmp_100_v2.bk2",
+        url=f"{_UF}/49706505707207229?handler=Download",
+        kind="bk2",
+        source="fatmanspanda 100% v2 userfile",
+        notes="JP 1.0 100% v2 userfile (BizHawk 2.3 BSNES).",
+        category="100%",
+        sha256="c95bbc74ba68d6181fff4cf7b927395287cb00f623faa09b10820523d5c3b937",
+        expected_frames=210_195,
+        emulator="BizHawk 2.3 BSNES",
+        region="JP",
+        tags=("100%", "userfile"),
+    ),
+    MovieRef(
+        filename="ace_rta_usa.bk2",
+        url=f"{_UF}/638368048061441682?handler=Download",
+        kind="bk2",
+        source="USA RTA ACE userfile",
+        notes="USA ROM BizHawk 2.9.1 BSNESv115+ userfile.",
+        category="ace",
+        sha256="6bf7ddf46cb5a408eced69d4efaebd1d51acf1e6bf5067fad503a2e79aaf9bab",
+        expected_frames=32_618,
+        emulator="BizHawk 2.9.1 BSNESv115+",
+        region="US",
+        tags=("ace", "usa", "userfile"),
+    ),
 )
 
 
