@@ -1,0 +1,409 @@
+{
+  "action": "record_sail_genoa_athens",
+  "from_state": "sail_to_genoa",
+  "final_state_name": "Genoa_Dock_Harbor",
+  "recorded_at": "2026-04-15T10:09:07.735934",
+  "completed_with_f6": true,
+  "total_frames": 2945,
+  "inputs": [
+    [
+      "IDLE",
+      89
+    ],
+    [
+      "UP",
+      161
+    ],
+    [
+      "UP+A",
+      9
+    ],
+    [
+      "IDLE",
+      4
+    ],
+    [
+      "A",
+      7
+    ],
+    [
+      "IDLE",
+      3
+    ],
+    [
+      "A",
+      9
+    ],
+    [
+      "IDLE",
+      3
+    ],
+    [
+      "A",
+      8
+    ],
+    [
+      "IDLE",
+      6
+    ],
+    [
+      "A",
+      5
+    ],
+    [
+      "IDLE",
+      7
+    ],
+    [
+      "A",
+      7
+    ],
+    [
+      "IDLE",
+      14
+    ],
+    [
+      "A",
+      8
+    ],
+    [
+      "IDLE",
+      35
+    ],
+    [
+      "A",
+      8
+    ],
+    [
+      "IDLE",
+      66
+    ],
+    [
+      "A",
+      8
+    ],
+    [
+      "IDLE",
+      61
+    ],
+    [
+      "A",
+      10
+    ],
+    [
+      "IDLE",
+      8
+    ],
+    [
+      "A",
+      9
+    ],
+    [
+      "IDLE",
+      9
+    ],
+    [
+      "A",
+      9
+    ],
+    [
+      "IDLE",
+      242
+    ],
+    [
+      "DOWN",
+      1
+    ],
+    [
+      "DOWN+RIGHT",
+      51
+    ],
+    [
+      "IDLE",
+      111
+    ],
+    [
+      "DOWN",
+      21
+    ],
+    [
+      "IDLE",
+      62
+    ],
+    [
+      "R",
+      10
+    ],
+    [
+      "IDLE",
+      15
+    ],
+    [
+      "RIGHT",
+      7
+    ],
+    [
+      "DOWN+RIGHT",
+      2
+    ],
+    [
+      "IDLE",
+      26
+    ],
+    [
+      "R",
+      9
+    ],
+    [
+      "IDLE",
+      6
+    ],
+    [
+      "DOWN+RIGHT",
+      19
+    ],
+    [
+      "IDLE",
+      108
+    ],
+    [
+      "L",
+      9
+    ],
+    [
+      "IDLE",
+      47
+    ],
+    [
+      "RIGHT",
+      15
+    ],
+    [
+      "IDLE",
+      76
+    ],
+    [
+      "DOWN",
+      2
+    ],
+    [
+      "DOWN+RIGHT",
+      10
+    ],
+    [
+      "IDLE",
+      92
+    ],
+    [
+      "R",
+      10
+    ],
+    [
+      "IDLE",
+      44
+    ],
+    [
+      "RIGHT",
+      16
+    ],
+    [
+      "IDLE",
+      299
+    ],
+    [
+      "R",
+      8
+    ],
+    [
+      "IDLE",
+      4
+    ],
+    [
+      "L",
+      9
+    ],
+    [
+      "IDLE",
+      8
+    ],
+    [
+      "DOWN",
+      58
+    ],
+    [
+      "DOWN+RIGHT",
+      28
+    ],
+    [
+      "DOWN",
+      16
+    ],
+    [
+      "DOWN+RIGHT",
+      8
+    ],
+    [
+      "RIGHT",
+      46
+    ],
+    [
+      "DOWN+RIGHT",
+      38
+    ],
+    [
+      "RIGHT",
+      56
+    ],
+    [
+      "IDLE",
+      55
+    ],
+    [
+      "RIGHT",
+      1
+    ],
+    [
+      "UP+RIGHT",
+      33
+    ],
+    [
+      "UP",
+      33
+    ],
+    [
+      "IDLE",
+      107
+    ],
+    [
+      "RIGHT",
+      11
+    ],
+    [
+      "IDLE",
+      25
+    ],
+    [
+      "UP",
+      34
+    ],
+    [
+      "UP+LEFT",
+      57
+    ],
+    [
+      "UP",
+      48
+    ],
+    [
+      "IDLE",
+      67
+    ],
+    [
+      "A",
+      8
+    ],
+    [
+      "IDLE",
+      314
+    ]
+  ],
+  "input_metadata": {
+    "label_semantics": "SNES internal button names after controller mapping and direction sanitization",
+    "mapping": {
+      "swap_ab": true,
+      "swap_xy": true,
+      "controller_buttons": {
+        "0": "B",
+        "1": "A",
+        "2": "Y",
+        "3": "X",
+        "4": "L",
+        "5": "R",
+        "6": "SELECT",
+        "7": "START"
+      },
+      "fallback_buttons": {
+        "8": "SELECT",
+        "9": "START"
+      },
+      "dpad_buttons": null
+    }
+  },
+  "initial_snapshot": {
+    "ram_sha256": "6f668bc2c8e97eedb0c9fe1a061ea57175de8e1b7dbecb16b110295711a74d19",
+    "screen": "PORT_OVERVIEW",
+    "state": {
+      "game_mode": 64,
+      "port_id": 40,
+      "port_rom_index": 8,
+      "menu_open": 64,
+      "menu_depth": 4,
+      "menu_cursor_pos": 0,
+      "dialog_active": 16,
+      "text_scrolling": null,
+      "input_locked": null,
+      "quantity_active": 0,
+      "quantity_value": 0,
+      "selected_good_id": null,
+      "gold": 65299,
+      "adventure_fame": 280,
+      "supplies_food": 214,
+      "supplies_water": 214,
+      "supplies_lumber": 0,
+      "supplies_shot": 0,
+      "crew_count": 11,
+      "local_x": 2,
+      "local_y": 7,
+      "indoor_x": 7,
+      "menu_flag_alt": 0,
+      "menu_indicator": 16,
+      "world_x": 231,
+      "world_y": 322,
+      "sea_input_dir": 0,
+      "time_hour": 8,
+      "time_sub_hour": 72,
+      "time_day": 49,
+      "market_rate_display_percent": null,
+      "market_rate_subindices": null
+    }
+  },
+  "final_snapshot": {
+    "ram_sha256": "bc0493a0b7e63eca9c42871004989f1c78845e4cdb6f36b84cb812968f8616fe",
+    "screen": "UNKNOWN",
+    "state": {
+      "game_mode": 80,
+      "port_id": 9,
+      "port_rom_index": 16,
+      "menu_open": 80,
+      "menu_depth": 1,
+      "menu_cursor_pos": 0,
+      "dialog_active": 16,
+      "text_scrolling": null,
+      "input_locked": null,
+      "quantity_active": 0,
+      "quantity_value": 0,
+      "selected_good_id": null,
+      "gold": 65299,
+      "adventure_fame": 280,
+      "supplies_food": 59,
+      "supplies_water": 59,
+      "supplies_lumber": 0,
+      "supplies_shot": 0,
+      "crew_count": 11,
+      "local_x": 0,
+      "local_y": 7,
+      "indoor_x": 7,
+      "menu_flag_alt": 0,
+      "menu_indicator": 16,
+      "world_x": 323,
+      "world_y": 368,
+      "sea_input_dir": 0,
+      "time_hour": 1,
+      "time_sub_hour": 72,
+      "time_day": 49,
+      "market_rate_display_percent": null,
+      "market_rate_subindices": null
+    }
+  },
+  "note": "Manual recording of record_sail_genoa_athens"
+}

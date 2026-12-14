@@ -1,0 +1,8 @@
+# Local game artifacts (inherited rules also in repo root .gitignore)
+roms/
+recordings/
+debug_ram/
+debug_screens/
+logs/
+custom_integrations/**/rom.sfc
+custom_integrations/**/rom.smc

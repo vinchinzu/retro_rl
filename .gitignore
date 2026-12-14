@@ -272,7 +272,7 @@ harvest/tasks/
 
 # Third-party/reference source trees are cloned separately.
 harvest/HM-Decomp/
-uwnh/
+/uwnh/
 super_metroid_rl/
 alttp/refs/z3-json-data/
 snes/alttp/refs/z3-json-data/

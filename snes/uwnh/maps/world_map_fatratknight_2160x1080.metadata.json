@@ -1,0 +1,18 @@
+{
+  "asset_path": "debug_maps/external_refs/world_map_fatratknight_2160x1080.png",
+  "source_image_url": "http://www.unchartedwatersnewhorizons.com/files/uwnhmap.png",
+  "source_page_url": "https://gamefaqs.gamespot.com/boards/588823-new-horizons/69973495",
+  "source_author": "FatRatKnight",
+  "requested_reference_url": "https://gamefaqs.gamespot.com/snes/588823-new-horizons/map/17310-world-map",
+  "requested_reference_author": "Gilmok",
+  "requested_reference_last_updated": "2022-03-21",
+  "captured_on": "2026-04-05",
+  "sha256": "b1760cd154393c9b49e9015a03e4855d6c4e019bc54ba14acda7521425345221",
+  "width": 2160,
+  "height": 1080,
+  "notes": [
+    "Board thread says the map uses 16 colors.",
+    "Board thread says each pixel corresponds to one in-game tile.",
+    "Use as an external visual reference only until coordinates are validated against ROM or RAM."
+  ]
+}

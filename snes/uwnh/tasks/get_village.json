@@ -1,0 +1,545 @@
+{
+  "action": "get_village",
+  "from_state": "timbuktu",
+  "final_state_name": "timbuktu_post_discovery",
+  "recorded_at": "2026-04-14T10:28:38.736692",
+  "completed_with_f6": true,
+  "total_frames": 2455,
+  "inputs": [
+    [
+      "IDLE",
+      136
+    ],
+    [
+      "UP",
+      36
+    ],
+    [
+      "IDLE",
+      109
+    ],
+    [
+      "UP",
+      25
+    ],
+    [
+      "UP+A",
+      8
+    ],
+    [
+      "UP",
+      6
+    ],
+    [
+      "A",
+      5
+    ],
+    [
+      "IDLE",
+      6
+    ],
+    [
+      "A",
+      7
+    ],
+    [
+      "IDLE",
+      17
+    ],
+    [
+      "A",
+      7
+    ],
+    [
+      "IDLE",
+      19
+    ],
+    [
+      "A",
+      7
+    ],
+    [
+      "IDLE",
+      31
+    ],
+    [
+      "A",
+      7
+    ],
+    [
+      "IDLE",
+      38
+    ],
+    [
+      "DOWN",
+      6
+    ],
+    [
+      "IDLE",
+      11
+    ],
+    [
+      "A",
+      4
+    ],
+    [
+      "IDLE",
+      6
+    ],
+    [
+      "A",
+      7
+    ],
+    [
+      "IDLE",
+      23
+    ],
+    [
+      "A",
+      4
+    ],
+    [
+      "IDLE",
+      6
+    ],
+    [
+      "A",
+      5
+    ],
+    [
+      "IDLE",
+      7
+    ],
+    [
+      "A",
+      5
+    ],
+    [
+      "IDLE",
+      6
+    ],
+    [
+      "A",
+      6
+    ],
+    [
+      "IDLE",
+      5
+    ],
+    [
+      "A",
+      5
+    ],
+    [
+      "IDLE",
+      7
+    ],
+    [
+      "A",
+      4
+    ],
+    [
+      "IDLE",
+      7
+    ],
+    [
+      "A",
+      5
+    ],
+    [
+      "IDLE",
+      7
+    ],
+    [
+      "A",
+      3
+    ],
+    [
+      "IDLE",
+      9
+    ],
+    [
+      "A",
+      7
+    ],
+    [
+      "IDLE",
+      7
+    ],
+    [
+      "A",
+      5
+    ],
+    [
+      "IDLE",
+      6
+    ],
+    [
+      "A",
+      6
+    ],
+    [
+      "IDLE",
+      5
+    ],
+    [
+      "A",
+      6
+    ],
+    [
+      "IDLE",
+      5
+    ],
+    [
+      "A",
+      6
+    ],
+    [
+      "IDLE",
+      5
+    ],
+    [
+      "A",
+      6
+    ],
+    [
+      "IDLE",
+      15
+    ],
+    [
+      "A",
+      4
+    ],
+    [
+      "IDLE",
+      12
+    ],
+    [
+      "A",
+      4
+    ],
+    [
+      "IDLE",
+      18
+    ],
+    [
+      "A",
+      7
+    ],
+    [
+      "IDLE",
+      5
+    ],
+    [
+      "A",
+      6
+    ],
+    [
+      "IDLE",
+      7
+    ],
+    [
+      "A",
+      6
+    ],
+    [
+      "IDLE",
+      10
+    ],
+    [
+      "A",
+      8
+    ],
+    [
+      "IDLE",
+      8
+    ],
+    [
+      "A",
+      7
+    ],
+    [
+      "IDLE",
+      23
+    ],
+    [
+      "A",
+      7
+    ],
+    [
+      "IDLE",
+      57
+    ],
+    [
+      "A",
+      9
+    ],
+    [
+      "IDLE",
+      8
+    ],
+    [
+      "A",
+      9
+    ],
+    [
+      "IDLE",
+      8
+    ],
+    [
+      "A",
+      7
+    ],
+    [
+      "IDLE",
+      20
+    ],
+    [
+      "A",
+      10
+    ],
+    [
+      "IDLE",
+      242
+    ],
+    [
+      "RIGHT",
+      80
+    ],
+    [
+      "IDLE",
+      35
+    ],
+    [
+      "UP",
+      1
+    ],
+    [
+      "UP+RIGHT",
+      6
+    ],
+    [
+      "RIGHT",
+      39
+    ],
+    [
+      "DOWN+RIGHT",
+      13
+    ],
+    [
+      "IDLE",
+      6
+    ],
+    [
+      "A",
+      9
+    ],
+    [
+      "IDLE",
+      38
+    ],
+    [
+      "RIGHT",
+      5
+    ],
+    [
+      "IDLE",
+      5
+    ],
+    [
+      "A",
+      5
+    ],
+    [
+      "IDLE",
+      21
+    ],
+    [
+      "RIGHT",
+      9
+    ],
+    [
+      "IDLE",
+      9
+    ],
+    [
+      "RIGHT",
+      7
+    ],
+    [
+      "IDLE",
+      10
+    ],
+    [
+      "RIGHT",
+      5
+    ],
+    [
+      "IDLE",
+      16
+    ],
+    [
+      "A",
+      7
+    ],
+    [
+      "IDLE",
+      65
+    ],
+    [
+      "A",
+      7
+    ],
+    [
+      "IDLE",
+      116
+    ],
+    [
+      "DOWN",
+      7
+    ],
+    [
+      "IDLE",
+      5
+    ],
+    [
+      "A",
+      8
+    ],
+    [
+      "IDLE",
+      45
+    ],
+    [
+      "A",
+      8
+    ],
+    [
+      "IDLE",
+      26
+    ],
+    [
+      "A",
+      8
+    ],
+    [
+      "IDLE",
+      51
+    ],
+    [
+      "A",
+      11
+    ],
+    [
+      "IDLE",
+      143
+    ],
+    [
+      "A",
+      9
+    ],
+    [
+      "IDLE",
+      427
+    ]
+  ],
+  "input_metadata": {
+    "label_semantics": "SNES internal button names after controller mapping and direction sanitization",
+    "mapping": {
+      "swap_ab": true,
+      "swap_xy": true,
+      "controller_buttons": {
+        "0": "B",
+        "1": "A",
+        "2": "Y",
+        "3": "X",
+        "4": "L",
+        "5": "R",
+        "6": "SELECT",
+        "7": "START"
+      },
+      "fallback_buttons": {
+        "8": "SELECT",
+        "9": "START"
+      },
+      "dpad_buttons": null
+    }
+  },
+  "initial_snapshot": {
+    "ram_sha256": "87c58c5833bc9f788d308394585e98952025fad668402b00ddc3028560f05957",
+    "screen": "PORT_OVERVIEW",
+    "state": {
+      "game_mode": 64,
+      "port_id": 42,
+      "port_rom_index": 64,
+      "menu_open": 64,
+      "menu_depth": 4,
+      "menu_cursor_pos": null,
+      "dialog_active": 16,
+      "text_scrolling": null,
+      "input_locked": null,
+      "quantity_active": 0,
+      "quantity_value": 0,
+      "selected_good_id": null,
+      "gold": 65379,
+      "adventure_fame": 730,
+      "supplies_food": 277,
+      "supplies_water": 40,
+      "supplies_lumber": 0,
+      "supplies_shot": 0,
+      "crew_count": 11,
+      "local_x": 15,
+      "local_y": 7,
+      "indoor_x": 7,
+      "menu_flag_alt": 0,
+      "menu_indicator": 16,
+      "world_x": 156,
+      "world_y": 531,
+      "sea_input_dir": 6,
+      "time_hour": 0,
+      "time_sub_hour": 0,
+      "time_day": 0,
+      "market_rate_display_percent": null,
+      "market_rate_subindices": null
+    }
+  },
+  "final_snapshot": {
+    "ram_sha256": "8c9cb701dcb13516bf3a0c9e981af36720c1d6ac832d8d368ce858d70df5b182",
+    "screen": "SYSTEM_MENU",
+    "state": {
+      "game_mode": 80,
+      "port_id": 5,
+      "port_rom_index": 255,
+      "menu_open": 80,
+      "menu_depth": 144,
+      "menu_cursor_pos": null,
+      "dialog_active": 80,
+      "text_scrolling": null,
+      "input_locked": null,
+      "quantity_active": 129,
+      "quantity_value": 1,
+      "selected_good_id": null,
+      "gold": 65511,
+      "adventure_fame": 730,
+      "supplies_food": 345,
+      "supplies_water": 338,
+      "supplies_lumber": 0,
+      "supplies_shot": 0,
+      "crew_count": 11,
+      "local_x": 0,
+      "local_y": 7,
+      "indoor_x": 7,
+      "menu_flag_alt": 0,
+      "menu_indicator": 80,
+      "world_x": 164,
+      "world_y": 528,
+      "sea_input_dir": 3,
+      "time_hour": 0,
+      "time_sub_hour": 0,
+      "time_day": 0,
+      "market_rate_display_percent": null,
+      "market_rate_subindices": null
+    }
+  },
+  "note": "in timbuktu nav to village and get discovery"
+}

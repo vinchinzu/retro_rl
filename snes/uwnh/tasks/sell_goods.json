@@ -1,0 +1,319 @@
+{
+  "action": "sell_goods",
+  "from_state": "Market_Seville_PriceList",
+  "final_state_name": "Market_Seville_SellQuantity",
+  "recorded_at": "2026-04-04T19:06:58.647079",
+  "completed_with_f6": true,
+  "total_frames": 1141,
+  "inputs": [
+    [
+      "IDLE",
+      178
+    ],
+    [
+      "A",
+      10
+    ],
+    [
+      "IDLE",
+      39
+    ],
+    [
+      "B",
+      6
+    ],
+    [
+      "IDLE",
+      10
+    ],
+    [
+      "B",
+      6
+    ],
+    [
+      "IDLE",
+      8
+    ],
+    [
+      "B",
+      6
+    ],
+    [
+      "IDLE",
+      6
+    ],
+    [
+      "B",
+      5
+    ],
+    [
+      "IDLE",
+      5
+    ],
+    [
+      "B",
+      6
+    ],
+    [
+      "IDLE",
+      5
+    ],
+    [
+      "B",
+      7
+    ],
+    [
+      "IDLE",
+      5
+    ],
+    [
+      "B",
+      6
+    ],
+    [
+      "IDLE",
+      6
+    ],
+    [
+      "B",
+      6
+    ],
+    [
+      "IDLE",
+      6
+    ],
+    [
+      "B",
+      6
+    ],
+    [
+      "IDLE",
+      6
+    ],
+    [
+      "B",
+      6
+    ],
+    [
+      "IDLE",
+      5
+    ],
+    [
+      "B",
+      6
+    ],
+    [
+      "IDLE",
+      5
+    ],
+    [
+      "B",
+      6
+    ],
+    [
+      "IDLE",
+      5
+    ],
+    [
+      "B",
+      6
+    ],
+    [
+      "IDLE",
+      6
+    ],
+    [
+      "B",
+      6
+    ],
+    [
+      "IDLE",
+      7
+    ],
+    [
+      "B",
+      5
+    ],
+    [
+      "IDLE",
+      7
+    ],
+    [
+      "B",
+      6
+    ],
+    [
+      "IDLE",
+      7
+    ],
+    [
+      "B",
+      5
+    ],
+    [
+      "IDLE",
+      7
+    ],
+    [
+      "B",
+      6
+    ],
+    [
+      "IDLE",
+      5
+    ],
+    [
+      "B",
+      7
+    ],
+    [
+      "IDLE",
+      6
+    ],
+    [
+      "B",
+      6
+    ],
+    [
+      "IDLE",
+      7
+    ],
+    [
+      "B",
+      5
+    ],
+    [
+      "IDLE",
+      8
+    ],
+    [
+      "B",
+      5
+    ],
+    [
+      "IDLE",
+      22
+    ],
+    [
+      "B",
+      7
+    ],
+    [
+      "IDLE",
+      7
+    ],
+    [
+      "B",
+      6
+    ],
+    [
+      "IDLE",
+      6
+    ],
+    [
+      "B",
+      7
+    ],
+    [
+      "IDLE",
+      152
+    ],
+    [
+      "B",
+      8
+    ],
+    [
+      "IDLE",
+      50
+    ],
+    [
+      "DOWN",
+      9
+    ],
+    [
+      "IDLE",
+      21
+    ],
+    [
+      "A",
+      7
+    ],
+    [
+      "IDLE",
+      71
+    ],
+    [
+      "A",
+      7
+    ],
+    [
+      "IDLE",
+      80
+    ],
+    [
+      "A",
+      9
+    ],
+    [
+      "IDLE",
+      184
+    ]
+  ],
+  "initial_snapshot": {
+    "ram_sha256": "8dd066d6c9ce5374d014552cb172e5b05e4e0ee8c43526c719e30ca4566b49b5",
+    "screen": "MARKET_MENU",
+    "state": {
+      "game_mode": 0,
+      "port_id": 200,
+      "menu_open": 0,
+      "menu_depth": 1,
+      "menu_cursor_pos": null,
+      "dialog_active": 15,
+      "text_scrolling": null,
+      "input_locked": null,
+      "quantity_active": 129,
+      "quantity_value": 1,
+      "selected_good_id": null,
+      "gold": 36,
+      "supplies_food": 0,
+      "supplies_water": null,
+      "supplies_lumber": null,
+      "supplies_shot": null,
+      "crew_count": 10,
+      "local_x": 0,
+      "local_y": 9,
+      "indoor_x": 10,
+      "menu_flag_alt": 0,
+      "menu_indicator": 15
+    }
+  },
+  "final_snapshot": {
+    "ram_sha256": "f566566daae60fed68ad96453473f664d06cc05157c24632a44da5d5b2b0b4b7",
+    "screen": "QUANTITY_PROMPT",
+    "state": {
+      "game_mode": 8,
+      "port_id": 0,
+      "menu_open": 8,
+      "menu_depth": 3,
+      "menu_cursor_pos": null,
+      "dialog_active": 16,
+      "text_scrolling": null,
+      "input_locked": null,
+      "quantity_active": 128,
+      "quantity_value": 0,
+      "selected_good_id": null,
+      "gold": 36,
+      "supplies_food": 0,
+      "supplies_water": null,
+      "supplies_lumber": null,
+      "supplies_shot": null,
+      "crew_count": 10,
+      "local_x": 0,
+      "local_y": 9,
+      "indoor_x": 10,
+      "menu_flag_alt": 0,
+      "menu_indicator": 16
+    }
+  },
+  "note": "Navigate to Sell, choose one cargo item, stop on the\n  quantity prompt, press F6."
+}

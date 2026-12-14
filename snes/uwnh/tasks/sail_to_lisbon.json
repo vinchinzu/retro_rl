@@ -1,0 +1,645 @@
+{
+  "action": "sail_to_lisbon",
+  "from_state": "pick_up_ship",
+  "final_state_name": "lisbon_meet_king",
+  "recorded_at": "2026-04-15T17:39:27.306230",
+  "completed_with_f6": true,
+  "total_frames": 3787,
+  "inputs": [
+    [
+      "IDLE",
+      143
+    ],
+    [
+      "A",
+      8
+    ],
+    [
+      "IDLE",
+      50
+    ],
+    [
+      "B",
+      7
+    ],
+    [
+      "IDLE",
+      19
+    ],
+    [
+      "B",
+      5
+    ],
+    [
+      "IDLE",
+      65
+    ],
+    [
+      "DOWN",
+      11
+    ],
+    [
+      "IDLE",
+      105
+    ],
+    [
+      "DOWN",
+      101
+    ],
+    [
+      "DOWN+LEFT",
+      2
+    ],
+    [
+      "LEFT",
+      96
+    ],
+    [
+      "IDLE",
+      72
+    ],
+    [
+      "UP",
+      174
+    ],
+    [
+      "UP+A",
+      7
+    ],
+    [
+      "UP",
+      2
+    ],
+    [
+      "IDLE",
+      3
+    ],
+    [
+      "A",
+      6
+    ],
+    [
+      "IDLE",
+      5
+    ],
+    [
+      "A",
+      5
+    ],
+    [
+      "IDLE",
+      190
+    ],
+    [
+      "A",
+      9
+    ],
+    [
+      "IDLE",
+      43
+    ],
+    [
+      "DOWN",
+      4
+    ],
+    [
+      "IDLE",
+      15
+    ],
+    [
+      "A",
+      6
+    ],
+    [
+      "IDLE",
+      29
+    ],
+    [
+      "A",
+      7
+    ],
+    [
+      "IDLE",
+      7
+    ],
+    [
+      "A",
+      4
+    ],
+    [
+      "IDLE",
+      12
+    ],
+    [
+      "A",
+      6
+    ],
+    [
+      "IDLE",
+      6
+    ],
+    [
+      "A",
+      4
+    ],
+    [
+      "IDLE",
+      7
+    ],
+    [
+      "A",
+      4
+    ],
+    [
+      "IDLE",
+      8
+    ],
+    [
+      "A",
+      3
+    ],
+    [
+      "IDLE",
+      9
+    ],
+    [
+      "A",
+      7
+    ],
+    [
+      "IDLE",
+      18
+    ],
+    [
+      "A",
+      6
+    ],
+    [
+      "IDLE",
+      5
+    ],
+    [
+      "A",
+      6
+    ],
+    [
+      "IDLE",
+      5
+    ],
+    [
+      "A",
+      6
+    ],
+    [
+      "IDLE",
+      5
+    ],
+    [
+      "A",
+      5
+    ],
+    [
+      "IDLE",
+      8
+    ],
+    [
+      "A",
+      7
+    ],
+    [
+      "IDLE",
+      31
+    ],
+    [
+      "A",
+      5
+    ],
+    [
+      "IDLE",
+      7
+    ],
+    [
+      "A",
+      6
+    ],
+    [
+      "IDLE",
+      5
+    ],
+    [
+      "A",
+      5
+    ],
+    [
+      "IDLE",
+      5
+    ],
+    [
+      "A",
+      5
+    ],
+    [
+      "IDLE",
+      5
+    ],
+    [
+      "A",
+      5
+    ],
+    [
+      "IDLE",
+      10
+    ],
+    [
+      "A",
+      5
+    ],
+    [
+      "IDLE",
+      6
+    ],
+    [
+      "A",
+      5
+    ],
+    [
+      "IDLE",
+      5
+    ],
+    [
+      "A",
+      6
+    ],
+    [
+      "IDLE",
+      5
+    ],
+    [
+      "A",
+      6
+    ],
+    [
+      "IDLE",
+      5
+    ],
+    [
+      "A",
+      7
+    ],
+    [
+      "IDLE",
+      4
+    ],
+    [
+      "A",
+      6
+    ],
+    [
+      "IDLE",
+      6
+    ],
+    [
+      "A",
+      5
+    ],
+    [
+      "IDLE",
+      29
+    ],
+    [
+      "A",
+      7
+    ],
+    [
+      "IDLE",
+      31
+    ],
+    [
+      "A",
+      7
+    ],
+    [
+      "IDLE",
+      21
+    ],
+    [
+      "A",
+      7
+    ],
+    [
+      "IDLE",
+      191
+    ],
+    [
+      "DOWN",
+      25
+    ],
+    [
+      "IDLE",
+      18
+    ],
+    [
+      "LEFT",
+      102
+    ],
+    [
+      "DOWN+LEFT",
+      27
+    ],
+    [
+      "IDLE",
+      26
+    ],
+    [
+      "R",
+      8
+    ],
+    [
+      "IDLE",
+      40
+    ],
+    [
+      "R",
+      10
+    ],
+    [
+      "IDLE",
+      28
+    ],
+    [
+      "LEFT",
+      11
+    ],
+    [
+      "LEFT+R",
+      3
+    ],
+    [
+      "R",
+      8
+    ],
+    [
+      "IDLE",
+      197
+    ],
+    [
+      "R",
+      9
+    ],
+    [
+      "IDLE",
+      66
+    ],
+    [
+      "R",
+      9
+    ],
+    [
+      "IDLE",
+      97
+    ],
+    [
+      "R",
+      12
+    ],
+    [
+      "IDLE",
+      11
+    ],
+    [
+      "DOWN",
+      41
+    ],
+    [
+      "IDLE",
+      267
+    ],
+    [
+      "RIGHT",
+      15
+    ],
+    [
+      "DOWN+RIGHT",
+      3
+    ],
+    [
+      "DOWN",
+      25
+    ],
+    [
+      "DOWN+RIGHT",
+      4
+    ],
+    [
+      "RIGHT",
+      16
+    ],
+    [
+      "IDLE",
+      38
+    ],
+    [
+      "A",
+      8
+    ],
+    [
+      "IDLE",
+      7
+    ],
+    [
+      "A",
+      8
+    ],
+    [
+      "IDLE",
+      27
+    ],
+    [
+      "A",
+      10
+    ],
+    [
+      "IDLE",
+      167
+    ],
+    [
+      "A",
+      9
+    ],
+    [
+      "IDLE",
+      196
+    ],
+    [
+      "LEFT",
+      28
+    ],
+    [
+      "UP+LEFT",
+      1
+    ],
+    [
+      "UP",
+      3
+    ],
+    [
+      "UP+RIGHT",
+      24
+    ],
+    [
+      "RIGHT",
+      9
+    ],
+    [
+      "UP+RIGHT",
+      1
+    ],
+    [
+      "UP",
+      10
+    ],
+    [
+      "IDLE",
+      28
+    ],
+    [
+      "UP",
+      19
+    ],
+    [
+      "IDLE",
+      33
+    ],
+    [
+      "UP",
+      93
+    ],
+    [
+      "IDLE",
+      32
+    ],
+    [
+      "UP",
+      4
+    ],
+    [
+      "IDLE",
+      19
+    ],
+    [
+      "DOWN",
+      6
+    ],
+    [
+      "IDLE",
+      139
+    ]
+  ],
+  "input_metadata": {
+    "label_semantics": "SNES internal button names after controller mapping and direction sanitization",
+    "mapping": {
+      "swap_ab": true,
+      "swap_xy": true,
+      "controller_buttons": {
+        "0": "B",
+        "1": "A",
+        "2": "Y",
+        "3": "X",
+        "4": "L",
+        "5": "R",
+        "6": "SELECT",
+        "7": "START"
+      },
+      "fallback_buttons": {
+        "8": "SELECT",
+        "9": "START"
+      },
+      "dpad_buttons": null
+    }
+  },
+  "initial_snapshot": {
+    "ram_sha256": "c1f867ad6a2abc20634b462ea8ddc32cf1735c4e40df8ae94614b82719e21f36",
+    "screen": "DIALOGUE",
+    "state": {
+      "game_mode": 144,
+      "port_id": 53,
+      "port_rom_index": 27,
+      "menu_open": 144,
+      "menu_depth": 0,
+      "menu_cursor_pos": 2,
+      "dialog_active": 9,
+      "text_scrolling": null,
+      "input_locked": null,
+      "quantity_active": 147,
+      "quantity_value": 19,
+      "selected_good_id": null,
+      "gold": 64980,
+      "adventure_fame": 28060,
+      "supplies_food": 0,
+      "supplies_water": 0,
+      "supplies_lumber": 0,
+      "supplies_shot": 0,
+      "crew_count": 251,
+      "local_x": 0,
+      "local_y": 5,
+      "indoor_x": 7,
+      "menu_flag_alt": 0,
+      "menu_indicator": 9,
+      "world_x": 171,
+      "world_y": 312,
+      "sea_input_dir": 4,
+      "flagship_speed": 255,
+      "wind_direction": 270,
+      "wind_force": 8,
+      "nav_angle": 129,
+      "time_hour": 13,
+      "time_sub_hour": 72,
+      "time_day": 49,
+      "market_rate_display_percent": null,
+      "market_rate_subindices": null
+    }
+  },
+  "final_snapshot": {
+    "ram_sha256": "d25041117a334a8bbb45139d18332f39f221e7c5533eccec75b1de5de1382d07",
+    "screen": "PORT_OVERVIEW",
+    "state": {
+      "game_mode": 64,
+      "port_id": 31,
+      "port_rom_index": 0,
+      "menu_open": 64,
+      "menu_depth": 4,
+      "menu_cursor_pos": 0,
+      "dialog_active": 16,
+      "text_scrolling": null,
+      "input_locked": null,
+      "quantity_active": 0,
+      "quantity_value": 0,
+      "selected_good_id": null,
+      "gold": 64780,
+      "adventure_fame": 28060,
+      "supplies_food": 0,
+      "supplies_water": 0,
+      "supplies_lumber": 0,
+      "supplies_shot": 0,
+      "crew_count": 251,
+      "local_x": 9,
+      "local_y": 6,
+      "indoor_x": 7,
+      "menu_flag_alt": 0,
+      "menu_indicator": 16,
+      "world_x": 118,
+      "world_y": 359,
+      "sea_input_dir": 2,
+      "flagship_speed": 255,
+      "wind_direction": 242,
+      "wind_force": 5,
+      "nav_angle": 109,
+      "time_hour": 13,
+      "time_sub_hour": 72,
+      "time_day": 49,
+      "market_rate_display_percent": null,
+      "market_rate_subindices": null
+    }
+  },
+  "note": "Manual recording of sail_to_lisbon"
+}

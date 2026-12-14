@@ -1,0 +1,17 @@
+{
+  "asset_path": "debug_maps/external_refs/world_map_gilmok_4320x2160.png",
+  "source_saved_page": "docs/New Horizons World Map Map for Super Nintendo by Gilmok - GameFAQs.html",
+  "source_saved_asset": "docs/New Horizons World Map Map for Super Nintendo by Gilmok - GameFAQs_files/17310.png",
+  "source_page_url": "https://gamefaqs.gamespot.com/snes/588823-new-horizons/map/17310-world-map",
+  "source_author": "Gilmok",
+  "source_page_last_updated": "2022-03-21",
+  "captured_on": "2026-04-05",
+  "sha256": "aba2a8e41ed0fa610c2f6f1e258110fd68778ffbf309a4b7151981684dcc9f0b",
+  "width": 4320,
+  "height": 2160,
+  "notes": [
+    "Extracted from the locally saved GameFAQs page bundle in docs/.",
+    "This is the exact requested map reference and is the primary local detail asset.",
+    "Use as an external visual reference until coordinates are validated against ROM or RAM."
+  ]
+}
