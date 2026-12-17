@@ -25,8 +25,10 @@ export QT_QPA_PLATFORM=offscreen SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy PYG
   - Level 1 -> Level 2: `uv run python snes/toys/scripts/run_segment.py --verify-level1`
   - Levels 1–2 -> Level 3: `uv run python snes/toys/scripts/run_segment.py --verify-level2`
   - Levels 1–3 -> Level 4: `uv run python snes/toys/scripts/run_segment.py --verify-level3`
-  - **Full Game (Levels 1–4 -> Ending, 186 segments, 242,585f):** `uv run python snes/toys/scripts/run_segment.py --verify-full`
-- Render 1080p60 rich-sidebar output MP4 (parallel 16 workers, updates manifest): `uv run python snes/toys/scripts/render_video.py --workers 16 --update-manifest --cleanup`
+  - **Full TAS (68,656f, 19:04.27):** `uv run python snes/toys/scripts/verify_factory.py --full`
+  - **Original Full Game (Levels 1–4 -> Ending, 186 segments, 242,585f):** `uv run python snes/toys/scripts/run_segment.py --verify-full`
+- Render the 19:04.27 TAS with strategy notes and replay evidence (12 workers, ~13 GB scratch): `uv run python snes/toys/scripts/render_tas.py`
+- Render original route 1080p60 rich-sidebar output MP4 (parallel 16 workers, updates manifest): `uv run python snes/toys/scripts/render_video.py --workers 16 --update-manifest --cleanup`
 - Run ROM-free unit tests: `uv run pytest snes/toys/tests -q`
 
 ## Pitfalls & Notes
@@ -39,3 +41,8 @@ export QT_QPA_PLATFORM=offscreen SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy PYG
 - **WRAM tilemap A\* (`extract_solid_grid_16`):** Mirrors `$82:9F4E` (`0 < tid < $1905` walls, `tid >= max(0x260, $1907)` obstacles, excluding translucent glass `0x256`). In Level 3 (`$1907 = 0x027C`), tiles `0x261..0x27B` along the bottom wall are walkable.
 - **Level 4 flight (`flight.py`, `mp = 83:A8BE`, 112×1 screens):** Sky tile is `0x0168`; airplane battery `$188E` (`0..16`) drains ~95 f/pip and stalls at 0 (`$1AB7 = 0x20`). Recharge inside `81:A31F` Red Coils at safe tunnel `y ∈ [170, 176]` while holding `B` (top metal rim `y <= 164` is solid). Ending settles at `mp = 80:D344`, `$1AA9 = 14`.
 - **Exact-parity fastcore & single-reset cold boot:** Use `SnesFastFactory(rom, skip_dsp=False)` for exact combat parity with `stable-retro`. Never double-call `env.reset()` before `00_boot` — run boot directly from a fresh single-reset `retro.State.NONE` env so chained cold-boot replay matches bit-for-bit.
+- **Fastcore power-on drift:** `SnesFastFactory` diverges from stable-retro during boot. Boot 1,410 frames in stable-retro, then load that state into fastcore; from there tapes replay bit-exact.
+- **Warehouse ammo boxes:** solid floor boxes (`88:B860`) give +24 to the selected toy only after their camera reaches status 3, and refuse a pickup that would reach 50 (`$189C`). Take them at 25 balls or fewer.
+- **Flight hits are expensive:** a hit knocks the plane back ~40 px and resets speed to 80 (~75 frames lost). Respawn is at the last coil touched, from a standstill.
+- **Ending skip:** hold A and press START once at +96 and once at +228 frames after `$1AA9` first sets; mashing START breaks the ending.
+- **Killing scratch jobs:** `pkill -f <script>` matches the shell that runs it; anchor the pattern at the interpreter path.

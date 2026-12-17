@@ -14,20 +14,21 @@ transfer_value: medium
 ending_definition: Zevo Command Center DOS terminal shutdown & final score after Level 4 Manhattan Model
 start_contract: power_on
 completion_contract: full_credits
-best_manifest: snes/toys/recordings/toys_full_clean_power_on.json
-best_video: snes/toys/recordings/toys_full_clean_power_on.mp4
+best_manifest: snes/toys/recordings/tas/toys_full.json
+best_video: snes/toys/recordings/tas/toys_full.mp4
 assist_contract: null
 status_doc: snes/toys/docs/STATUS.md
 plan_doc: snes/toys/docs/plan.md
-last_verified: 2026-12-14
+last_verified: 2026-12-17
 blocker: null
 notes: >-
   Verified M8 Clean cold power-on (retro.State.NONE, 0 state loads, 0 RAM writes)
   full-game clear across Levels 1-3 (all 16/16 Security Cameras) + Level 4 Manhattan
   Model (28,672 px) through Leslie's victory cutscene and Zevo Command Center DOS
-  shutdown (mp=80:D344, flight_complete=14, FINAL SCORE: 172400, lives=1, power=3)
-  in 242,585 frames (67m23s, 186 segments); 2 independent cold replays + H.264/AAC
-  MP4 verified.
+  shutdown (mp=80:D344, flight_complete=14, FINAL SCORE: 49800, lives=6, power=5)
+  in 68,656 frames (19m04s, four controller tapes); 2 independent cold replays with
+  identical final WRAM. The 1600x1120 60 fps MP4 includes a 20% strategy
+  sidebar and per-frame WRAM hashes matched across both cold boots.
 setup:
   rom_zip: "Toys - Let the Toy Wars Begin!.zip"
   integration: Toys-Snes

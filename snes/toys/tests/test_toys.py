@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import hashlib
+
 import numpy as np
 
 from retro_harness.ram_state import GameMode
@@ -119,6 +121,51 @@ def _make_gameplay_wram() -> bytearray:
     for slot in range(20):
         _put_u16(w, ADDR_ENT_HANDLER_BANK + 2 * slot, INACTIVE_HANDLER_BANK)
     return w
+
+
+def test_factory_tape_includes_cold_boot() -> None:
+    from toys.scripts.verify_factory import factory_actions
+
+    tape = factory_actions()
+    assert tape.shape == (22339, 12)
+    boot = np.stack([frame.action for frame in boot_to_stage1_script()])
+    np.testing.assert_array_equal(tape[:BOOT_SCRIPT_FRAMES], boot)
+
+
+def test_cafeteria_inputs_after_factory() -> None:
+    from toys.scripts.verify_factory import cafeteria_actions
+
+    tape = cafeteria_actions()
+    assert tape.shape == (11809, 12)
+    assert hashlib.sha256(tape.tobytes()).hexdigest() == (
+        "29fcabe95608ec15f4b46ec8d678bb668564845b971ed24e3aeb2cab4f9f666d"
+    )
+
+
+def test_warehouse_inputs_after_cafeteria() -> None:
+    from toys.scripts.verify_factory import warehouse_actions
+
+    tape = warehouse_actions()
+    assert tape.shape == (23559, 12)
+    assert hashlib.sha256(tape.tobytes()).hexdigest() == (
+        "cb68772c4bfe34275f88c269dc8dc32e3b2c8ae1aa814fcbb8bf2580de5f1910"
+    )
+
+
+def test_manhattan_inputs_after_warehouse() -> None:
+    from toys.scripts.verify_factory import manhattan_actions
+
+    tape = manhattan_actions()
+    assert tape.shape == (10949, 12)
+    # Ending: hold A through the terminal, START 96 and 228 frames after the
+    # Command Center triggers (flight frame 10,641) to skip both cutscenes.
+    ending = tape[10641:]
+    start = np.flatnonzero(ending[:, 3])
+    assert start.tolist() == [96, 228]
+    assert ending[:, 8].sum() == len(ending) - 2
+    assert hashlib.sha256(tape.tobytes()).hexdigest() == (
+        "a19c2192e6839e7da844fade3038141b1689996d68d4f8ce301b1ec0abe9ef30"
+    )
 
 
 def test_boot_script_length_and_tail_idle() -> None:
@@ -536,3 +583,20 @@ def test_read_score_and_sidebar_compose() -> None:
     for f in range(n):
         frame = sb.compose(obs, f)
         assert frame.shape == (1080, 1920, 3) and frame.dtype == np.uint8
+
+
+def test_spray_score_targets_lens_after_eye_closes() -> None:
+    from toys.ram import MinigameSnapshot
+    from toys.tas import _spray_score
+
+    def snap(cx: int, cy: int, eye: bool) -> MinigameSnapshot:
+        return MinigameSnapshot(True, 256, 256, cx, cy, 3, 200, 99, eye, False, 3)
+
+    # Open eyes: the crosshair on the left eye beats one on the lens.
+    assert _spray_score(snap(102, 90, False), (256, 256), 8, 3, 300) > _spray_score(
+        snap(124, 148, False), (256, 256), 8, 3, 300
+    )
+    # One eye closed: the lens is the target.
+    assert _spray_score(snap(124, 148, True), (256, 256), 8, 3, 300) > _spray_score(
+        snap(102, 90, True), (256, 256), 8, 3, 300
+    )
