@@ -34,10 +34,6 @@ stage, but only from the end state of the older `seg02_transylvania`. That older
 segment does not play from `seg01_mines_key`. Waiting 0 to 255 frames after `v2`
 does not bring `seg03` back in step.
 
-`recordings/ducktales_full_clean_power_on.npz` joins the older segments and is
-**not a clear**: it stays in Transylvania from frame 2,004 to its end at 43,302.
-`recordings/ending_credits.png` shows a Transylvania item screen, not the credits.
-
 ## Done
 
 - Directory layout and NES integration stubs
