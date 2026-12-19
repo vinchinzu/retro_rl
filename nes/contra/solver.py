@@ -1,7 +1,7 @@
 """Parallel beam-search solver for Contra (NES).
 
-Uses ``retro_harness.search.beam_search`` with ``RetroGameFactory`` (capped at
-``jobs=4``) to synthesize pure 9-button NES controller tapes from cold power-on
+Uses ``retro_harness.search.beam_search`` with ``NesFastFactory`` (the
+fceumm search core) to synthesize pure 9-button NES controller tapes from cold power-on
 (0 state loads, 0 RAM writes during final replay).
 """
 
@@ -20,7 +20,7 @@ import stable_retro as retro
 from contra.paths import GAME, GAME_DIR
 from retro_harness.env import add_custom_integrations, make_env
 from retro_harness.search import (
-    RetroGameFactory,
+    NesFastFactory,
     SearchResult,
     beam_search,
     chord,
@@ -105,9 +105,9 @@ BASE3D_CHORDS: tuple[str, ...] = (
 )
 
 
-def make_contra_factory() -> RetroGameFactory:
-    """Create a picklable RetroGameFactory for Contra-Nes."""
-    return RetroGameFactory(GAME, game_dir=GAME_DIR, state=None)
+def make_contra_factory() -> NesFastFactory:
+    """Create a picklable NesFastFactory for Contra-Nes."""
+    return NesFastFactory(GAME, game_dir=GAME_DIR)
 
 
 def make_contra_env(*, state: Any = None) -> Any:
@@ -602,14 +602,14 @@ def eval_stage3_boss(
 def solve_side_scroll_stage(
     start_state: bytes,
     stage_idx: int,
-    factory: RetroGameFactory,
+    factory: NesFastFactory,
     *,
     width: int = 10,
     chunk: int = 10,
     trav_max_steps: int = 380,
     boss_max_steps: int = 180,
     elev_weight: float = 0.8,
-    jobs: int = 4,
+    jobs: int = 0,
 ) -> tuple[bool, np.ndarray, bytes]:
     """Solve a horizontal side-scroll stage (1, 5, 6, 7, 8) cleanly in traversal + boss phases."""
     env = make_contra_env()
@@ -757,14 +757,14 @@ def solve_side_scroll_stage(
 def solve_base_3d_stage(
     start_state: bytes,
     stage_idx: int,
-    factory: RetroGameFactory,
+    factory: NesFastFactory,
     *,
     width: int = 10,
     chunk: int = 8,
     max_rooms: int = 10,
     room_max_steps: int = 160,
     boss_max_steps: int = 300,
-    jobs: int = 4,
+    jobs: int = 0,
 ) -> tuple[bool, np.ndarray, bytes]:
     """Solve a 3D Base stage (Stage 2 or Stage 4) room by room."""
     env = make_contra_env()
@@ -935,19 +935,18 @@ class SegmentSpec:
     max_steps: int = 300
     max_per_bucket: int = 2
     early_check_every: int = 2
-    jobs: int = 4
+    jobs: int = 0
 
 
 def run_segment(
     start_state: bytes,
     spec: SegmentSpec,
-    factory: RetroGameFactory | None = None,
+    factory: NesFastFactory | None = None,
     *,
     log_every: int = 25,
 ) -> SearchResult:
-    """Run one beam_search segment with jobs capped at 4."""
+    """Run one beam_search segment."""
     fac = factory or make_contra_factory()
-    jobs = min(4, max(1, int(spec.jobs)))
     return beam_search(
         start_state,
         fac,

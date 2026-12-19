@@ -4,10 +4,12 @@ Environment setup utilities for stable-retro games.
 
 from __future__ import annotations
 
+import os
 import zipfile
 import shutil
 import hashlib
 import gzip
+from contextlib import nullcontext
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Optional
@@ -229,12 +231,16 @@ def make_env(
     if players is not None:
         make_kwargs["players"] = players
 
-    try:
-        return retro.make(**make_kwargs)
-    except TypeError:
-        # Fallback for retro versions without players arg
-        make_kwargs.pop("players", None)
-        return retro.make(**make_kwargs)
+    from retro_harness.fastcore.nes import blank_cartridge_ram
+
+    # NES battery RAM is otherwise leftover heap bytes, different in every process.
+    with blank_cartridge_ram() if "-Nes" in game else nullcontext():
+        try:
+            return retro.make(**make_kwargs)
+        except TypeError:
+            # Fallback for retro versions without players arg
+            make_kwargs.pop("players", None)
+            return retro.make(**make_kwargs)
 
 
 def get_available_states(game: str, game_dir: str | Path) -> list[str]:
@@ -357,7 +363,8 @@ def link_rom_into_integration(
             continue
         if stale != link_path and (stale.is_symlink() or stale.is_file()):
             stale.unlink()
-    link_path.symlink_to(rom_path.resolve())
+    # Relative, so moving or renaming the checkout does not break it.
+    link_path.symlink_to(os.path.relpath(rom_path.resolve(), integration_dir.resolve()))
     sha_path = integration_dir / "rom.sha"
     sha_path.write_text(sha1_file(rom_path) + "\n", encoding="utf-8")
     return link_path, sha_path

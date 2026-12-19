@@ -31,7 +31,7 @@ QT_QPA_PLATFORM=offscreen SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy uv run pyt
 
 ## Traps & Norms
 
-- **Single `RetroEnv` per process**: `stable-retro` raises `RuntimeError` if two envs coexist in one process; always close the parent env before spawning or use `RetroGameFactory` workers (cap `--jobs <= 4`, or `<= 2` under CPU limits).
+- **Single `RetroEnv` per process**: `stable-retro` raises `RuntimeError` if two envs coexist in one process; close one before opening the next. Searches run in `NesFastFactory` workers; leave `--jobs` at 0, and set `RETRO_MAX_JOBS` on a shared machine.
 - **Overkill HP underflow**: Simon HP (`$0045`) and Boss HP (`$01A9`) underflow to `> 64` (e.g. `248`) briefly on lethal overkill; treat `hp == 0 or hp > 64` as dead.
 - **Score byte order**: 6-digit BCD at `$07FC` (lo), `$07FD` (mid), `$07FE` (hi).
 - **Door / Clear / Ending modes**: `$0018` uses `0x08` (interior door), `0x0A` (courtyard gate), `0x0C` (Magic Crystal tally), `0x0F` (Castle Collapse + Staff Credits; `$0019 = 0x0A` = `"THANK YOU FOR PLAYING."`).

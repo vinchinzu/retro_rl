@@ -1,0 +1,26 @@
+game: smb2
+title: "Super Mario Bros. 2"
+directory: nes/smb2
+genre_tracks:
+  - platforming
+capability_phase: 3
+project_state: boot_verified
+maturity: M1
+runtime_class: bronze
+intervention_class: clean
+popularity: high
+engineering_effort: medium
+transfer_value: medium
+ending_definition: ending after Wart
+start_contract: power_on
+completion_contract: full_credits
+best_manifest: null
+best_video: null
+assist_contract: null
+status_doc: nes/smb2/docs/STATUS.md
+plan_doc: nes/smb2/docs/plan.md
+last_verified: 2026-12-18
+blocker: RAM map for enemies, items and doors, then 1-1 with our own policy
+notes: >-
+  M1: power-on to controllable 1-1 (frame 304), driven by TASVideos #1724M. That
+  movie drifts on stable-retro in 1-2.

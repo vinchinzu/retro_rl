@@ -4,7 +4,7 @@
 
 | Field | Value |
 |-------|-------|
-| Current maturity | **M8** (`verified_capture`, Clean power-on full-game clear + full credits MP4) |
+| Current maturity | M8 |
 | Best verified result | Cold power-on (`retro.State.NONE`) → Double-Whistle Warp Any% → Bowser defeat → Princess Toadstool rescue → Full Credits (**THE END**), **0 deaths**, **0 state loads**, **0 RAM writes** (`lives: 4 → 5`) |
 | Frame count / duration | **62,224 frames** (`17m 17.07s` at 60 FPS, including full Peach cutscene & World 1–8 credits) |
 | Tape SHA-256 | `69ef168acacea652427fc442e65f0a811dad5288159c34d1dc4240738b08f02a` |

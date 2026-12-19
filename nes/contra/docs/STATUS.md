@@ -4,7 +4,7 @@
 
 | Field | Value |
 |-------|-------|
-| Current maturity | **M8** |
+| Current maturity | M8 |
 | Best verified result | **Clean cold power-on full-game clear (Stages 1–8 → Red Falcon's Heart → Island Explosion / Chopper Escape → full Staff Credits)** |
 | Last verification | 2026-12-13 |
 | Runtime class | Bronze |
@@ -41,7 +41,7 @@
 ## Done
 
 - Complete verified NES RAM map (`ram.py`, `docs/ram_map.md`) across side-scroll, 3D Base, Waterfall, and Ending/Credits
-- Parallel `RetroGameFactory` (`jobs=4`) + `beam_search` solver (`solver.py`) handling horizontal side-scroll, 3D perspective corridor homing + crouch/jump posture matching, vertical climb, and mini-boss/boss screen locks
+- Parallel `NesFastFactory` + `beam_search` solver (`solver.py`) handling horizontal side-scroll, 3D perspective corridor homing + crouch/jump posture matching, vertical climb, and mini-boss/boss screen locks
 - Full cold power-on verification & MP4 recorder (`scripts/replay_full_run.py`)
 - Verified deterministic M8 Clean capture (MP4 + JSON manifest + compressed `.npz` action tape)
 - Unit tests (`tests/test_ram.py`, `tests/test_menus.py`)

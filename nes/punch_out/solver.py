@@ -42,7 +42,7 @@ from punch_out.ram import (
 )
 from retro_harness.nes import nes_action, nes_idle_action
 from retro_harness.search import (
-    RetroGameFactory,
+    NesFastFactory,
     beam_search,
     chord,
     read_ram,
@@ -522,10 +522,10 @@ def default_bout_config(opp_id: int) -> BoutConfig:
 
 def solve_bout(
     env: Any,
-    factory: RetroGameFactory,
+    factory: NesFastFactory,
     opp_id: int,
     *,
-    jobs: int = 4,
+    jobs: int = 0,
     config: BoutConfig | None = None,
     max_stages: int = 20,
     verbose: bool = True,

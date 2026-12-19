@@ -127,7 +127,7 @@ def solve_single_room(
     leg_steps: int = 42,
     width: int = 5,
     chunk: int = 14,
-    jobs: int = 4,
+    jobs: int = 0,
     sweep_w: int = 140,
     prefer_high: float = 0.8,
     min_hp_raw: int = 7,
@@ -284,7 +284,7 @@ def enter_hub_door(
     max_steps: int = 55,
     width: int = 10,
     chunk: int = 8,
-    jobs: int = 4,
+    jobs: int = 0,
 ) -> tuple[bool, np.ndarray, bytes, int]:
     """Navigate inside a World Hub and enter a stage/boss door (not in ``forbidden_rooms``)."""
     env.em.set_state(hub_state)
@@ -336,7 +336,7 @@ def solve_regular_stage(
     hub_room: int,
     room_dirs: dict[int, str] | None = None,
     max_rooms: int = 8,
-    jobs: int = 4,
+    jobs: int = 0,
 ) -> tuple[bool, np.ndarray, bytes, set[int]]:
     """Solve all rooms of a regular stage until Goal/Bonus room (0x2A) -> back to ``hub_room``."""
     cur_state = start_state

@@ -14,7 +14,7 @@ os.environ.setdefault("SDL_AUDIODRIVER", "dummy")
 
 from smb3.paths import GAME, GAME_DIR, RECORDINGS_DIR
 from retro_harness.env import make_env, reset_obs
-from retro_harness.search import RetroGameFactory, replay_and_record
+from retro_harness.search import NesFastFactory, replay_and_record
 from retro_harness.segment_runner import configure_headless, save_rgb_png
 
 ROUTE_DIR = Path(__file__).resolve().parent
@@ -23,8 +23,8 @@ STATES_DIR = ROUTE_DIR / "states"
 SNAPS_DIR = ROUTE_DIR / "snaps"
 
 
-def factory() -> RetroGameFactory:
-    return RetroGameFactory(GAME, game_dir=GAME_DIR, state=None)
+def factory() -> NesFastFactory:
+    return NesFastFactory(GAME, game_dir=GAME_DIR)
 
 
 def make_smb3_env(*, render_mode: str | None = None):

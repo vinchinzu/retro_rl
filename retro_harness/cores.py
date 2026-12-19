@@ -54,6 +54,7 @@ class CoreSpec:
     core_names: tuple[str, ...] = ()
     default_options: Mapping[str, str] = field(default_factory=dict)
     boot_idle_frames: int = 0
+    reset_on_open: bool = True  # False: power-on is load_game alone, as in stable-retro
     input_lag_offset: int = 0
     native_fps: Fraction = NTSC_SNES_FPS
     supports_video: bool = True
@@ -438,27 +439,21 @@ def _register_defaults() -> None:
     )
     register_core(
         CoreSpec(
+            # stable-retro's own fceumm, built for search (fastcore/build_nes.sh).
+            # Its states are stable-retro's, so they stay untagged.
             id="fceumm",
-            display_name="FCEUmm (libretro)",
+            display_name="FCEUmm, stable-retro's NES core (fastcore build)",
             kind="libretro",
             system="nes",
-            core_names=("fceumm",),
-            default_options={
-                "fceumm_region": "NTSC",
-            },
-            boot_idle_frames=0,
-            input_lag_offset=0,
+            core_names=("fceumm_fast", "fceumm"),
+            boot_idle_frames=3,  # RetroEmulator(), RetroEnv() and reset() each run one
+            reset_on_open=False,
             native_fps=NTSC_NES_FPS,
-            supports_video=True,
-            supports_audio=True,
-            supports_state_slots=True,
-            supports_skip_dsp=False,
             supports_fork=False,
-            supports_wram_write=True,
             allow_opposing_dpad=True,
             state_magic=(b"FCS",),
             movie_core_aliases=("fceumm", "fceux"),
-            tag_states=True,
+            tag_states=False,
         )
     )
 

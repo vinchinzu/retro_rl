@@ -18,10 +18,11 @@ hypothesis.
 - **Use fast in-process factories for iteration:**
   - SNES: `retro_harness.search.SnesFastFactory` (`fastcore` C++ Snes9x +
     `/dev/shm` `StateSlots`; verify `skip_dsp=True` parity on the game first).
-  - NES: `retro_harness.search.NesFastFactory` (in-process `mesen` or
-    `nestopia` via `retro_harness/libretro_host.c` with live RAM reads and zero
-    per-frame Python callback overhead). Always verify final Clean tapes on the
-    target evaluation core (`docs/MULTI_CORE.md`).
+  - NES: `retro_harness.search.NesFastFactory` (stable-retro's own
+    fceumm without drawing or audio; same states, same tapes). Build it once with
+    `retro_harness/fastcore/build_nes.sh`. Prove final Clean tapes on `make_env`
+    (`python -m retro_harness.fastcore.nes replay`).
+  - Leave `jobs` at 0. `RETRO_MAX_JOBS` caps it on a shared machine.
 - **Keep Clean attempts Clean:** zero RAM writes and zero save-state loads
   during playback. Natural-entry validation from the real predecessor state is
   mandatory before promoting any segment (`docs/FULL_RUN_PROCESS.md`).

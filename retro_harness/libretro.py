@@ -31,6 +31,7 @@ import struct
 import subprocess
 import tempfile
 from collections.abc import Iterator, Mapping, Sequence
+from contextlib import nullcontext
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -137,6 +138,7 @@ def core_search_dirs(*, include_smedit: bool = True) -> list[Path]:
         [
             repo_root / "cores",
             repo_root / "retro_harness" / "cores",
+            repo_root / "retro_harness" / "fastcore",  # our own builds
             home / ".smedit" / "cores",
         ]
     )
@@ -375,6 +377,7 @@ def _load_host_cdll() -> ctypes.CDLL:
     lib.lh_set_option.argtypes = [ctypes.c_char_p, ctypes.c_char_p]
     lib.lh_set_option.restype = ctypes.c_int
     lib.lh_set_dirs.argtypes = [ctypes.c_char_p, ctypes.c_char_p]
+    lib.lh_set_reset_on_open.argtypes = [ctypes.c_int]
     lib.lh_open.argtypes = [
         ctypes.c_char_p,
         ctypes.c_char_p,
@@ -399,6 +402,7 @@ def _load_host_cdll() -> ctypes.CDLL:
     lib.lh_reset.argtypes = []
     lib.lh_step.argtypes = []
     lib.lh_step_mask.argtypes = [ctypes.c_uint16]
+    lib.lh_run_cycle.argtypes = [ctypes.c_void_p, ctypes.c_int, ctypes.c_int, ctypes.c_int]
     lib.lh_step_read_u16.argtypes = [ctypes.c_uint16, ctypes.c_void_p, ctypes.c_int, ctypes.c_void_p]
     lib.lh_state_size.restype = ctypes.c_size_t
     lib.lh_save.argtypes = [ctypes.c_void_p, ctypes.c_size_t]
@@ -619,6 +623,17 @@ class LibretroEmulator:
         if self._on_mutate is not None:
             self._on_mutate()
 
+    def run_masks(self, masks: np.ndarray, frames: int, offset: int = 0) -> None:
+        """Step ``frames`` frames cycling ``masks`` from ``offset``, without returning to Python between frames."""
+        cycle = np.ascontiguousarray(masks, dtype=np.uint16) & np.uint16(self._bit_mask)
+        self._lib.lh_run_cycle(cycle.ctypes.data, len(cycle), int(frames), int(offset))
+        if self._on_mutate is not None:
+            self._on_mutate()
+
+    def set_capture(self, *, video: bool, audio: bool) -> None:
+        """Turn pixel and sample capture on or off between frames."""
+        self._lib.lh_set_capture(int(video), int(audio))
+
     def step_read_u16(self, mask: int, addrs_ptr: int, n_addrs: int, out_ptr: int) -> None:
         self._lib.lh_step_read_u16(
             int(mask) & self._bit_mask, ctypes.c_void_p(addrs_ptr), n_addrs, ctypes.c_void_p(out_ptr)
@@ -683,7 +698,10 @@ class LibretroEnv:
         boot_idle_frames: int = 0,
         tag_states: bool = True,
         system: str = "snes",
+        reset_on_open: bool = True,
     ) -> None:
+        self._reset_on_open = bool(reset_on_open)
+        self._power_on: bytes | None = None
         self.core_path = Path(core_path).resolve()
         self.rom_path = Path(rom_path).resolve()
         self.backend = backend
@@ -714,16 +732,20 @@ class LibretroEnv:
         save_dir.mkdir(exist_ok=True)
         self._lib.lh_set_dirs(str(sys_dir).encode("utf-8"), str(save_dir).encode("utf-8"))
 
+        from retro_harness.fastcore.nes import blank_cartridge_ram
+
         rom_bytes = self.rom_path.read_bytes()
-        ok = self._lib.lh_open(
-            str(self.core_path).encode("utf-8"),
-            str(self.rom_path).encode("utf-8"),
-            rom_bytes,
-            len(rom_bytes),
-            1 if self._render else 0,
-            1 if self._audio else 0,
-            self._boot_idle_frames,
-        )
+        self._lib.lh_set_reset_on_open(int(self._reset_on_open))
+        with blank_cartridge_ram() if self.system == "nes" else nullcontext():
+            ok = self._lib.lh_open(
+                str(self.core_path).encode("utf-8"),
+                str(self.rom_path).encode("utf-8"),
+                rom_bytes,
+                len(rom_bytes),
+                1 if self._render else 0,
+                1 if self._audio else 0,
+                self._boot_idle_frames,
+            )
         if not ok:
             err = (self._lib.lh_last_error() or b"unknown error").decode("utf-8", errors="replace")
             raise RuntimeError(f"failed to open libretro core {self.core_path}: {err}")
@@ -803,6 +825,8 @@ class LibretroEnv:
         self.observation_space = _ObservationSpace(bh, bw)
         ver = int(self._lib.lh_smedit_debug_version())
         self.cpu_debug_api_version: int | None = ver if ver > 0 else None
+        if not self._reset_on_open:
+            self._power_on = self.em.get_state()
 
     def _mark_wram_dirty(self) -> None:
         self._wram_dirty = True
@@ -883,6 +907,9 @@ class LibretroEnv:
         return rgb
 
     def reset(self) -> tuple[np.ndarray | None, dict[str, Any]]:
+        if self._power_on is not None:
+            self.em.set_state(self._power_on)
+            return self._current_rgb(), {}
         self.em.power()
         for _ in range(self._boot_idle_frames):
             self.em.step()
@@ -913,6 +940,12 @@ class LibretroEnv:
                 self.em.set_button_mask(row, player)
             self.em.step()
         return self._current_rgb(), 0.0, False, False, {}
+
+    def read_ram(self) -> bytes:
+        """RAM bytes in the layout evaluators index (NES: stable-retro's ``get_ram``; SNES: WRAM)."""
+        if self.system == "nes" and self.sram is not None:
+            return b"".join((self._wram_view, self.sram))
+        return bytes(self.wram)
 
     def get_ram(self) -> np.ndarray:
         """Return stable-retro-shaped concatenated RAM blocks (low WRAM at offset 0)."""
@@ -997,6 +1030,7 @@ def make_libretro_env(
         boot_idle_frames=idle_frames,
         tag_states=tag,
         system=resolved_system,
+        reset_on_open=spec.reset_on_open if spec is not None else True,
     )
 
 

@@ -103,9 +103,9 @@ Call out hardware/game traps before writing the first input loop:
   whether the target core masks it (`snes9x` vs `libretro` cores).
 - **Lag frames / polling cadence:** frames where controller input is ignored
   (scrolling transitions, boss intros, sprite overload).
-- **Audio/DSP & core parity:** whether `skip_dsp=True` (`SnesFastFactory`) or
-  in-process NES cores (`mesen`/`nestopia` via `NesFastFactory`) diverge from
-  the reference evaluation core (`stable-retro`).
+- **Audio/DSP & core parity (SNES):** whether `skip_dsp=True` (`SnesFastFactory`)
+  diverges from the reference evaluation core (`stable-retro`). `NesFastFactory`
+  is checked against it frame by frame and needs no such question.
 
 ### 5. Open questions for a single `<10s` verification trace
 

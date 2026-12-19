@@ -4,8 +4,8 @@ directory: nes/ducktales
 genre_tracks:
   - platforming
 capability_phase: 3
-project_state: boot_verified
-maturity: M1
+project_state: natural_entry_verified
+maturity: M4
 runtime_class: bronze
 intervention_class: clean
 popularity: high
@@ -14,12 +14,13 @@ transfer_value: high
 ending_definition: credits after final treasure route
 start_contract: power_on
 completion_contract: full_credits
-best_manifest: null
+best_manifest: nes/ducktales/recordings/transylvania_clean_power_on.json
 best_video: null
 assist_contract: null
 status_doc: nes/ducktales/docs/STATUS.md
 plan_doc: nes/ducktales/docs/plan.md
-last_verified: 2026-07-27
-blocker: enter a land stage and clear first segment
+last_verified: 2026-12-18
+blocker: African Mines from the real Transylvania exit state
 notes: >-
-  M1: power-on to land select (lives). Platform NES under roms/Nintendo/NES.
+  M4: Clean power-on -> mines key -> Transylvania with the Giant Crown (7,293
+  frames, Easy). The later segments exist but start from a state no run reaches.

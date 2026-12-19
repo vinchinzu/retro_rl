@@ -75,6 +75,31 @@ skills (`.agents/skills/game-dossier/SKILL.md` and
    (`follow_reference_trace`, `polish_tape`) for tight 60–300 frame windows,
    always enforcing explicit `max_wall_s` (20–30s) and `stall_steps` limits.
 
+## 0. Set up the machine (NES)
+
+```bash
+uv run python nes/<game>/scripts/setup_rom.py      # link the ROM
+retro_harness/fastcore/build_nes.sh                # search core, once per machine
+uv run python -m retro_harness.fastcore.nes verify nes/<game>/roms/*.nes
+```
+
+Search and check policies on `NesFastFactory`. Prove results on `make_env`. The
+details are in [fastcore/README.md](../retro_harness/fastcore/README.md).
+
+**Replay the whole chain from power-on every time a segment is added or
+replaced**, not only at the end:
+
+```bash
+uv run python -m retro_harness.fastcore.nes replay nes/<game>/recordings/<tape>.npz
+```
+
+Write `tape_sha256` and `final_ram_sha256` into the manifest, so this command can
+check the tape later. Matching hashes prove the replay, not the ending: the
+run's own stop predicate must also hold on that replay. DuckTales shows why. Seven of
+its eight segments replay exactly from their checkpoints, but the second one does
+not start from the state the first one leaves, so the stitched 43,302-frame tape
+stays in Transylvania to its last frame.
+
 ## 1. Freeze the evaluation contract first
 
 Before RAM discovery or policy work, write down:

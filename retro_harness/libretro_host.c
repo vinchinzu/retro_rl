@@ -268,6 +268,9 @@ static struct {
     int (*smedit_debug_get_cpu_state)(struct smedit_debug_cpu_state *);
     int (*smedit_debug_step_instruction)(void);
     int (*smedit_debug_read_bus)(uint32_t address, void *data, int size);
+
+    /* Optional: search cores built by retro_harness/fastcore */
+    void (*fn_set_capture)(int video, int audio);
     int smedit_api_ver;
 
     /* Configuration */
@@ -336,6 +339,13 @@ static void lh_capture_memory_maps(const struct retro_memory_map *mmap) {
         } else if (d->start == 0x700000 && d->len >= 0x800 && !G.map_sram) {
             G.map_sram = base;
             G.map_sram_size = d->len;
+        } else if (d->start == 0x6000 && d->len == 0x400 && !G.map_sram) {
+            /* NES cores describe $6000 cartridge RAM in 1 KiB pages. */
+            G.map_sram = base;
+            G.map_sram_size = d->len;
+        } else if (G.map_sram && d->start == 0x6000 + G.map_sram_size && base == G.map_sram + G.map_sram_size
+                   && d->start < 0x8000) {
+            G.map_sram_size += d->len;
         }
     }
 }
@@ -726,6 +736,7 @@ LH_API void lh_close(void) {
     G.retro_deinit = NULL;
     G.retro_run = NULL;
     G.retro_unload_game = NULL;
+    G.fn_set_capture = NULL;
     G.snes_init = NULL;
     G.snes_term = NULL;
     G.snes_run = NULL;
@@ -844,6 +855,10 @@ static int lh_open_libsnes(const void *rom_data, size_t rom_size, int boot_idle_
     return 1;
 }
 
+/* stable-retro powers on with load_game alone; a reset on top of it shifts the boot. */
+static int lh_reset_on_open = 1;
+LH_API void lh_set_reset_on_open(int on) { lh_reset_on_open = on ? 1 : 0; }
+
 LH_API int lh_open(
     const char *core_path,
     const char *rom_path,
@@ -935,7 +950,11 @@ LH_API int lh_open(
     memset(&G.av_info, 0, sizeof(G.av_info));
     G.retro_get_system_av_info(&G.av_info);
 
-    G.retro_reset();
+    /* Our own search cores skip drawing and audio synthesis when nobody reads them. */
+    *(void **)(&G.fn_set_capture) = dlsym(G.dl, "fn_set_capture");
+    if (G.fn_set_capture) G.fn_set_capture(G.capture_video, G.capture_audio);
+
+    if (lh_reset_on_open) G.retro_reset();
     memset(G.buttons, 0, sizeof(G.buttons));
     for (int i = 0; i < boot_idle_frames; i++) {
         G.audio_frames = 0;
@@ -955,6 +974,7 @@ LH_API unsigned lh_base_height(void) { return G.av_info.geometry.base_height; }
 LH_API void lh_set_capture(int video, int audio) {
     G.capture_video = video ? 1 : 0;
     G.capture_audio = audio ? 1 : 0;
+    if (G.fn_set_capture) G.fn_set_capture(G.capture_video, G.capture_audio);
 }
 
 LH_API void lh_set_buttons(unsigned port, unsigned mask) {
@@ -1004,6 +1024,15 @@ LH_API void lh_step(void) {
 LH_API void lh_step_mask(uint16_t mask) {
     G.buttons[0] = mask;
     lh_run_frame();
+}
+
+/* Step `frames` frames cycling masks[0..cycle_len-1], starting at masks[offset]. */
+LH_API void lh_run_cycle(const uint16_t *masks, int cycle_len, int frames, int offset) {
+    if (cycle_len <= 0) return;
+    for (int f = 0; f < frames; f++) {
+        G.buttons[0] = masks[(offset + f) % cycle_len];
+        lh_run_frame();
+    }
 }
 
 LH_API uint8_t *lh_wram(void) {

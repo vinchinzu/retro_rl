@@ -1,12 +1,12 @@
 # Agent Instructions — ducktales
 
-Scripted NES completion agent for **DuckTales** (platforming track; maturity M1).
+Scripted NES completion agent for **DuckTales** (platforming track; maturity M4).
 
 ## Identity
 
 | Field | Value |
 |-------|-------|
-| Status | boot verified (M1) |
+| Status | natural entry verified (M4) |
 | Integration | `DuckTales-Nes` |
 | Shared ROM zip | `roms/Nintendo/NES/Duck Tales.zip` |
 | Local ROM | `ducktales/roms/` (via `scripts/setup_rom.py`) |
@@ -21,7 +21,7 @@ uv run pytest ducktales/tests -q
 
 ## Next milestone
 
-enter a land stage and clear first segment.
+African Mines from the real Transylvania exit; see `docs/plan.md`.
 
 ## Norms
 

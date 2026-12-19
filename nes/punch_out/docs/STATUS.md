@@ -47,7 +47,7 @@
 ## Done
 
 - Cold power-on boot and full 14-bout RAM instrumentation (`ram.py`, `solver.py`, `docs/ram_map.md`)
-- Generic parallel `RetroGameFactory` (`jobs=4`) beam-search solver (`solver.py`, `scripts/solve_circuit.py`) with 11-posture opponent-state bucketing and 4-frame rising-edge chords
+- Generic parallel `NesFastFactory` beam-search solver (`solver.py`, `scripts/solve_circuit.py`) with 11-posture opponent-state bucketing and 4-frame rising-edge chords
 - Complete 14-bout continuous cold power-on clear (Minor, Major, World Circuits + Mike Tyson Dream Fight → `14-0 14KO / THE END`)
 - Double cold-replay bit-for-bit determinism verification and M8 MP4 + manifest + `.npz` tape capture (`scripts/verify_full_run.py`)
 - Unit test suite (`nes/punch_out/tests/`, 28/28 passing)

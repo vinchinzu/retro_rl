@@ -36,28 +36,24 @@ uv run python -m retro_harness.cores --verify --rom roms/SuperMetroid.sfc
 | `mesen_s` | `mesen-s_libretro` | Yes | Yes | Yes | Cycle-accurate SNES core with live WRAM + fast search |
 | `snes9x_libretro` | System `snes9x_libretro` (1.6x) | Yes | Yes | Yes | Modern Snes9x with `snes9x_up_down_allowed=enabled` |
 | `smedit_snes9x` | `super_metroid_editor` `snes9x_libretro` | Yes | Yes | Yes | Shared core + optional 65816 CPU debugger ABI |
-| `mesen` | `mesen_libretro` (NES, in-process) | Yes | Yes | Yes | Cycle-accurate NES core with live 2 KiB RAM + fast in-process search (`NesFastFactory`) |
-| `nestopia` | `nestopia_libretro` (NES, in-process) | Yes | Yes | Yes | Fast in-process NES core matching `stable-retro`'s Nestopia lineage (`NesFastFactory`) |
-| `fceumm` | `fceumm_libretro` (NES, optional) | Yes | Yes | Yes | High-throughput NES libretro core when installed |
+| `mesen` | `mesen_libretro` (NES, in-process) | Yes | Yes | Yes | Cycle-accurate NES core for cross-checks; slower than stable-retro |
+| `nestopia` | `nestopia_libretro` (NES, in-process) | Yes | Yes | Yes | Second opinion on NES behavior; slower than stable-retro |
+| `fceumm` | `fceumm_fast_libretro` (NES, built by `fastcore/build_nes.sh`) | Yes | Yes | Yes | NES search core (`NesFastFactory`); states and tapes are stable-retro's |
 
-## NES Libretro Cores & `NesFastFactory`
+## NES cores and `NesFastFactory`
 
-NES titles can bypass `stable-retro`'s per-frame Python overhead during reactive
-policy sweeps and surgical search by using `retro_harness.search.NesFastFactory`
-on top of the same in-process C host (`retro_harness/libretro_host.c`):
+`retro_harness.search.NesFastFactory(GAME, game_dir=GAME_DIR)` runs searches on
+`fceumm`: stable-retro's own NES core, built without drawing or audio. States and
+tapes move freely between it and `make_env`, at 2x to 7x the speed. Build and
+check it as described in [fastcore/README.md](../retro_harness/fastcore/README.md).
 
-- **Supported cores:** `mesen` (`mesen_libretro.so`, high accuracy), `nestopia`
-  (`nestopia_libretro.so`, close parity with `stable-retro`), and optional
-  `fceumm` (`fceumm_libretro.so`). Core discovery uses the same search paths and
-  `RETRO_CORE_<ID>` overrides (`RETRO_CORE_MESEN`, `RETRO_CORE_NESTOPIA`,
-  `RETRO_CORE_FCEUMM`) as SNES cores.
-- **Fast execution:** Runs in-process via `dlopen` with zero per-frame Python
-  callbacks, direct NES 2 KiB internal RAM (`0x0000–0x07FF`) + cartridge
-  SRAM/WRAM access, and `/dev/shm` `StateSlots` for `race_params` and
-  `policy_beam_search`.
-- **Parity rule:** `RetroGameFactory` (`stable-retro`) remains available for any
-  legacy integration; when iterating on `mesen` or `fceumm`, verify the final
-  Clean power-on tape on the game's declared target core before M7/M8 promotion.
+`mesen` and `nestopia` are different emulators. Their states do not load in
+stable-retro, a tape found on them can drift there, and they are slower than
+stable-retro itself (Contra, headless: 730 and 1,870 fps against 4,550). Use them
+through `LibretroFastFactory` only to cross-check behavior.
+
+Published NES results are judged on stable-retro:
+`python -m retro_harness.fastcore.nes replay` plays the tapes on both cores.
 
 ## Integrating with `super_metroid_editor` (SMEDIT)
 

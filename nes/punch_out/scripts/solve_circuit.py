@@ -2,7 +2,7 @@
 
 Usage:
     PYGLET_HEADLESS=1 QT_QPA_PLATFORM=offscreen SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy \\
-      uv run python nes/punch_out/scripts/solve_circuit.py --start-opp 0 --end-opp 13 --jobs 4
+      uv run python nes/punch_out/scripts/solve_circuit.py --start-opp 0 --end-opp 13
 
 All segment action tapes are saved under ``nes/punch_out/recordings/circuit/``
 as pure ``(N, 9)`` NES int8 action arrays so the entire run can be stitched and
@@ -31,7 +31,7 @@ from punch_out.solver import (
     solve_bout,
 )
 from retro_harness.env import add_custom_integrations, make_env
-from retro_harness.search import RetroGameFactory, read_ram, replay_and_record
+from retro_harness.search import NesFastFactory, read_ram, replay_and_record
 from retro_harness.segment_runner import configure_headless, save_rgb_png, write_json_report
 
 
@@ -56,13 +56,12 @@ def run_circuit(
     *,
     start_opp: int = 0,
     end_opp: int = 13,
-    jobs: int = 4,
+    jobs: int = 0,
     out_dir: Path | None = None,
     force_resolve: bool = False,
 ) -> dict[str, Any]:
     os.environ.setdefault("PYGLET_HEADLESS", "1")
     configure_headless()
-    jobs = min(4, max(1, int(jobs)))
 
     root = out_dir or (RECORDINGS_DIR / "circuit")
     tapes_dir = root / "tapes"
@@ -73,7 +72,7 @@ def run_circuit(
 
     add_custom_integrations(GAME_DIR)
     env = make_env(GAME, retro.State.NONE, GAME_DIR, render_mode="rgb_array")
-    factory = RetroGameFactory(GAME, game_dir=GAME_DIR, state=None)
+    factory = NesFastFactory(GAME, game_dir=GAME_DIR)
 
     reports: list[dict[str, Any]] = []
     t_all = time.monotonic()
@@ -183,7 +182,7 @@ def main() -> None:
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("--start-opp", type=int, default=0)
     p.add_argument("--end-opp", type=int, default=13)
-    p.add_argument("--jobs", type=int, default=4)
+    p.add_argument("--jobs", type=int, default=0, help="workers (0 = all but 4 cores)")
     p.add_argument("--out-dir", type=Path, default=None)
     p.add_argument("--force", action="store_true")
     args = p.parse_args()

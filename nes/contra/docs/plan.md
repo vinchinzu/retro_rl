@@ -8,7 +8,7 @@
 
 1. **M1 Boot** — deterministic cold power-on into Stage 1 (both standard and pure-controller Konami Code 30-life start).
 2. **M2 Instrumentation** — full RAM map verified across side-scroll (`1, 5, 6, 7, 8`), 3D Base (`2, 4`), Waterfall (`3`), and Ending/Credits (`docs/ram_map.md`, `ram.py`).
-3. **M3–M7 Continuous Route** — parallel `beam_search` (`jobs=4`) chained cleanly across all 8 stages (`solver.py`).
+3. **M3–M7 Continuous Route** — parallel `beam_search` chained cleanly across all 8 stages (`solver.py`).
 4. **M8 Full Clear Capture** — blind cold power-on (`retro.State.NONE`, 0 state loads, 0 RAM writes) replay verified bit-for-bit across two independent passes (`58,386` frames, final RAM SHA-256 `590840a64df0d9dcf1a4fa05244efde4c95a2e2d0560899ef43932d0125ad900`), with MP4 + JSON manifest + `.npz` tape under `nes/contra/recordings/`.
 
 ## Optional future improvements

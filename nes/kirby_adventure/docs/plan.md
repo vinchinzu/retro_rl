@@ -9,7 +9,7 @@ Advance from verified **M4** (Clean cold power-on → Stage 1-1 full clear back 
 - **Checkpoint:** `nes/kirby_adventure/recordings/checkpoints/w1_s1.{npz,state,json}`
   - 5,910 frames from `retro.State.NONE` (0 state loads, 0 RAM writes)
   - Full Stage 1-1 cleared (`0x2B` → `0x2C` → `0x2D` → Goal/Bonus `0x2A` → Hub `0x00`), Door 2 unlocked, 47/47 HP, 4 lives.
-- **Solver speed:** `FAST_RIGHT_CHORDS` (`width=5, chunk=14, jobs=4`) clears standard rooms in ~10–15s wall-clock; multi-height `door_sweep` enters elevated/ground doors cleanly.
+- **Solver speed:** `FAST_RIGHT_CHORDS` (`width=5, chunk=14`) clears standard rooms in ~10–15s wall-clock; multi-height `door_sweep` enters elevated/ground doors cleanly.
 
 ## Resume Steps (Next Session)
 

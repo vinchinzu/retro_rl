@@ -1,7 +1,7 @@
 """Parallel beam-search solver for Castlevania (NES).
 
-Uses ``retro_harness.search.beam_search`` with ``RetroGameFactory`` (capped at
-``jobs=4``) to synthesize pure 9-button NES controller tapes from cold power-on
+Uses ``retro_harness.search.beam_search`` with ``NesFastFactory`` (the
+fceumm search core) to synthesize pure 9-button NES controller tapes from cold power-on
 (0 state loads, 0 RAM writes during final replay).
 """
 
@@ -43,7 +43,7 @@ from castlevania.ram import (
 )
 from retro_harness.env import add_custom_integrations, make_env
 from retro_harness.search import (
-    RetroGameFactory,
+    NesFastFactory,
     SearchResult,
     beam_search,
     chord,
@@ -109,9 +109,9 @@ BOSS_CHORDS: tuple[str, ...] = (
 )
 
 
-def make_castlevania_factory() -> RetroGameFactory:
-    """Create a picklable RetroGameFactory for Castlevania-Nes."""
-    return RetroGameFactory(GAME, game_dir=GAME_DIR, state=None)
+def make_castlevania_factory() -> NesFastFactory:
+    """Create a picklable NesFastFactory for Castlevania-Nes."""
+    return NesFastFactory(GAME, game_dir=GAME_DIR)
 
 
 def make_castlevania_env(*, state: Any = None) -> Any:
@@ -577,7 +577,7 @@ def eval_boss(
 
 def run_room(
     start_state: bytes,
-    factory: RetroGameFactory,
+    factory: NesFastFactory,
     *,
     ctx: dict[str, Any],
     chords: Sequence[str] = RIGHT_CHORDS,
@@ -585,7 +585,7 @@ def run_room(
     chunk: int = 10,
     width: int = 10,
     max_steps: int = 240,
-    jobs: int = 4,
+    jobs: int = 0,
     early_check_every: int = 0,
     max_per_bucket: int = 2,
     log_every: int = 20,
@@ -600,7 +600,7 @@ def run_room(
         chunk=chunk,
         width=width,
         max_steps=max_steps,
-        jobs=min(4, max(1, int(jobs))),
+        jobs=jobs,
         user_ctx=ctx,
         early_check_every=early_check_every,
         stop_on_first=True,

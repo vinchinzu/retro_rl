@@ -111,8 +111,8 @@ def test_live_power_on_gathered_level1_triforce_no_l1_assist() -> None:
     assert run.success, run.report()
     assert int(snap.triforce) & 0x01
     assert int(snap.sword) == 2
-    # 5 gathered (0x2C's take-any is the potion since 2026-09-25) + Aquamentus.
-    assert int(snap.heart_containers) == 6
+    # 6 gathered (0x2C's take-any is the heart since 2026-09-28) + Aquamentus.
+    assert int(snap.heart_containers) == 7
     assert run.report()["gather"]["engage_hearts"] == 1
     assert int(snap.ring) == 1
     writes = (run.report().get("inventory_assist") or {}).get("writes") or []

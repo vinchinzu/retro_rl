@@ -1,7 +1,7 @@
 """Parallel beam-search solver for Kirby's Adventure (NES).
 
-Uses ``retro_harness.search.beam_search`` with ``RetroGameFactory`` (capped at
-``jobs=4``) to synthesize pure 9-button NES controller tapes from cold power-on
+Uses ``retro_harness.search.beam_search`` with ``NesFastFactory`` (the
+fceumm search core) to synthesize pure 9-button NES controller tapes from cold power-on
 (0 state loads, 0 RAM writes during final replay).
 """
 
@@ -44,7 +44,7 @@ from kirby_adventure.ram import (
 )
 from retro_harness.env import add_custom_integrations, make_env
 from retro_harness.search import (
-    RetroGameFactory,
+    NesFastFactory,
     SearchResult,
     beam_search,
     chord,
@@ -119,9 +119,9 @@ BOSS_CHORDS: tuple[str, ...] = (
 )
 
 
-def make_kirby_factory() -> RetroGameFactory:
-    """Create a picklable RetroGameFactory for KirbysAdventure-Nes."""
-    return RetroGameFactory(GAME, game_dir=GAME_DIR, state=None)
+def make_kirby_factory() -> NesFastFactory:
+    """Create a picklable NesFastFactory for KirbysAdventure-Nes."""
+    return NesFastFactory(GAME, game_dir=GAME_DIR)
 
 
 def make_kirby_env(*, state: Any = None) -> Any:

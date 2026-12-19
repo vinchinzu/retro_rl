@@ -13,7 +13,7 @@ independent. See [ROADMAP.md](ROADMAP.md),
 [DEVELOPMENT_LADDER.md](DEVELOPMENT_LADDER.md), and
 [BENCHMARK_SPEC.md](BENCHMARK_SPEC.md).
 
-Manifest count: **41**.
+Manifest count: **42**.
 
 ## Active and scaffolded workspaces
 
@@ -40,12 +40,13 @@ Manifest count: **41**.
 | `snes/star_fox` / Star Fox | continuous_vehicle_control | P2 | verified_capture | M8 | bronze | clean | yes | — |
 | `nes/castlevania` / Castlevania | platforming | P3 | verified_capture | M8 | bronze | clean | yes | — |
 | `snes/donkey_kong_country` / Donkey Kong Country | platforming | P3 | completed | M8 | bronze | clean | yes | — |
-| `nes/ducktales` / DuckTales | platforming | P3 | boot_verified | M1 | bronze | clean | no | enter a land stage and clear first segment |
+| `nes/ducktales` / DuckTales | platforming | P3 | natural_entry_verified | M4 | bronze | clean | no | African Mines from the real Transylvania exit state |
 | `snes/joe_and_mac` / Joe & Mac | platforming | P3 | instrumented | M2 | bronze | clean | no | first traversable Stage 1 segment |
 | `nes/kirby_adventure` / Kirby's Adventure | platforming | P3 | natural_entry_verified | M4 | bronze | clean | no | Warp Star detection in Stage 1-2 (room 0x2F) and Boss HP mapping for Worlds 1-7 + Nightmare |
 | `snes/magical_quest` / The Magical Quest Starring Mickey Mouse | platforming | P3 | instrumented | M2 | bronze | clean | no | clear first room/checkpoint from Stage 1 |
 | `nes/mega_man_2` / Mega Man 2 | platforming | P3 | segment_verified | M3 | bronze | clean | no | Air Man past screen 4 toward boss / natural-entry M4 |
 | `nes/smb` / Super Mario Bros. | platforming | P3 | verified_capture | M8 | bronze | clean | yes | — |
+| `nes/smb2` / Super Mario Bros. 2 | platforming | P3 | boot_verified | M1 | bronze | clean | no | RAM map for enemies, items and doors, then 1-1 with our own policy |
 | `nes/smb3` / Super Mario Bros. 3 | platforming | P3 | verified_capture | M8 | bronze | clean | yes | — |
 | `snes/SMW` / Super Mario World | platforming | P3 | verified_capture | M8 | bronze | clean | yes | — |
 | `snes/toys` / Toys: Let the Toy Wars Begin! | action_adventure | P3 | verified_capture | M8 | bronze | clean | yes | — |

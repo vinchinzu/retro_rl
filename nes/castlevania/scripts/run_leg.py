@@ -74,7 +74,7 @@ def main() -> None:
     p.add_argument("--chunk", type=int, default=10)
     p.add_argument("--width", type=int, default=10)
     p.add_argument("--max-steps", type=int, default=150)
-    p.add_argument("--jobs", type=int, default=4)
+    p.add_argument("--jobs", type=int, default=0)
     p.add_argument("--finish-stairs", action="store_true")
     p.add_argument("--append-src", action="store_true", help="Concatenate src actions before new leg")
     p.add_argument("--allow-deaths", type=int, default=0)

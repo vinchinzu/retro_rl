@@ -5,8 +5,12 @@ top of :mod:`retro_harness.fastcore` and :mod:`retro_harness.fastcore.pool`.
 
 Works for any SNES ROM (via :class:`SnesFastFactory`, running on the headless
 ``fastcore`` C++ Snes9x core with ``/dev/shm`` :class:`StateSlots`), any
-libretro core (via :class:`LibretroFastFactory` / :class:`NesFastFactory`),
-and any NES or SNES ``stable-retro`` integration (via :class:`RetroGameFactory`).
+NES ROM (via :class:`NesFastFactory`, on the fceumm search core whose states and
+tapes are stable-retro's), any other libretro core (via :class:`LibretroFastFactory`),
+and any ``stable-retro`` integration (via :class:`RetroGameFactory`).
+
+``jobs=0`` uses :func:`retro_harness.fastcore.pool.rollout_jobs` workers; the
+result of a search does not depend on the count.
 
 Nothing writes RAM during playback: searches produce pure controller action
 tapes (``np.ndarray`` of shape ``(N, 12)`` for SNES or ``(N, 9)`` for NES) that
@@ -25,7 +29,14 @@ from typing import Any, Callable, Mapping, Sequence
 import numpy as np
 
 from retro_harness.fastcore import StateSlots, available as fastcore_available, make_fast_env
-from retro_harness.fastcore.pool import SearchContext, get_pool, make_state_slots, worker_ctx, worker_env
+from retro_harness.fastcore.pool import (
+    SearchContext,
+    get_pool,
+    make_state_slots,
+    rollout_jobs,
+    worker_ctx,
+    worker_env,
+)
 
 SNES_BUTTONS = ("B", "Y", "SELECT", "START", "UP", "DOWN", "LEFT", "RIGHT", "A", "X", "L", "R")
 NES_BUTTONS = ("B", "NULL", "SELECT", "START", "UP", "DOWN", "LEFT", "RIGHT", "A")
@@ -122,11 +133,17 @@ def _step_cycle_fast(
     offset: int = 0,
     num_buttons: int | None = None,
 ) -> None:
-    """Step ``steps`` frames via C-speed ``em.step_mask(bits)`` when present, else ``set_button_mask``+``step``."""
+    """Step ``steps`` frames in one C call (``em.run_masks``), else per frame by ``step_mask`` or ``set_button_mask``."""
     if steps <= 0 or len(masks_or_rows) == 0:
         return
     clen = len(masks_or_rows)
     em = env.em
+    run_masks = getattr(em, "run_masks", None)
+    if run_masks is not None:
+        if not isinstance(masks_or_rows[0], (int, np.integer)):
+            masks_or_rows = [_row_to_mask(r) for r in masks_or_rows]
+        run_masks(masks_or_rows, steps, offset)
+        return
     step_mask = getattr(em, "step_mask", None)
     is_ints = isinstance(masks_or_rows[0], (int, np.integer))
 
@@ -231,64 +248,47 @@ class RetroGameFactory:
         return make_env(game=self.game, state=st, game_dir=self.game_dir, render_mode=None)
 
 
-def _find_nes_libretro_core(backends: Sequence[str]) -> tuple[str, Path] | None:
-    from retro_harness.cores import get_core
-    from retro_harness.libretro import find_libretro_core
-
-    for backend in backends:
-        try:
-            spec = get_core(backend)
-            found = find_libretro_core(spec.core_names, env_var=spec.env_var, include_smedit=False)
-        except ValueError:
-            found = find_libretro_core((backend,), include_smedit=False)
-        if found is not None:
-            return backend, found
-    return None
-
-
 class NesFastFactory:
-    """Picklable NES factory: libretro (mesen/nestopia) if installed, else ``RetroGameFactory``."""
+    """Picklable NES worker factory: :func:`retro_harness.fastcore.nes.make_nes_env`.
+
+    Same emulation, power-on and save states as :class:`RetroGameFactory`, so
+    states and tapes move freely between the two. Name the ROM by ``game`` and
+    ``game_dir`` (its linked ``rom.nes``) or by ``rom_path``.
+    """
 
     def __init__(
         self,
         game: str | None = None,
         *,
-        rom_path: str | Path | None = None,
         game_dir: str | Path | None = None,
-        state: str | None = None,
-        backends: Sequence[str] = ("mesen", "nestopia"),
+        rom_path: str | Path | None = None,
         render: bool = False,
         audio: bool = False,
     ) -> None:
-        self.game = str(game) if game is not None else None
-        self.rom_path = str(Path(rom_path).resolve()) if rom_path is not None else None
-        self.game_dir = str(Path(game_dir).resolve()) if game_dir is not None else None
-        self.state = state
-        self.backends = tuple(backends)
+        if rom_path is None:
+            if game is None or game_dir is None:
+                raise ValueError("NesFastFactory needs rom_path, or game and game_dir")
+            rom_path = Path(game_dir) / "custom_integrations" / game / "rom.nes"
+        self.rom_path = str(Path(rom_path).resolve())
         self.render = bool(render)
         self.audio = bool(audio)
 
-    def _resolve_factory(self) -> LibretroFastFactory | RetroGameFactory:
-        if self.rom_path is not None:
-            found = _find_nes_libretro_core(self.backends)
-            if found is not None:
-                backend, core_path = found
-                return LibretroFastFactory(
-                    backend, self.rom_path, core_path=core_path, render=self.render, audio=self.audio
-                )
-        if self.game is not None:
-            return RetroGameFactory(self.game, game_dir=self.game_dir, state=self.state)
-        raise RuntimeError(f"NesFastFactory: no libretro NES core found for {self.backends} and no fallback game")
-
     def pool_key(self) -> tuple[Any, ...]:
-        return ("nes_fast", self._resolve_factory().pool_key())
+        return ("nes_fast", self.rom_path, self.render, self.audio)
 
     def __call__(self) -> Any:
-        return self._resolve_factory()()
+        from retro_harness.fastcore.nes import make_nes_env
+
+        if not Path(self.rom_path).is_file():
+            raise FileNotFoundError(f"{self.rom_path}: no ROM; run the game's scripts/setup_rom.py")
+        return make_nes_env(self.rom_path, render=self.render, audio=self.audio)
 
 
 def read_ram(env: Any) -> bytes:
     """Read primary RAM bytes from ``FastEnv``, ``LibretroEnv``, or ``RetroEnv`` without video overhead."""
+    fast_read = getattr(env, "read_ram", None)
+    if fast_read is not None:
+        return fast_read()
     wram = getattr(env, "wram", None)
     if wram is not None:
         return bytes(wram)
@@ -297,11 +297,11 @@ def read_ram(env: Any) -> bytes:
 
 
 def _read_ram_view(env: Any) -> bytes | memoryview:
+    """Like :func:`read_ram`, without the copy where RAM is one live block."""
     wram = getattr(env, "wram", None)
-    if wram is not None:
+    if wram is not None and (getattr(env, "system", "snes") != "nes" or env.sram is None):
         return wram
-    env.data.update_ram()
-    return env.get_ram().tobytes()
+    return read_ram(env)
 
 
 @dataclass(frozen=True)
@@ -333,7 +333,7 @@ def _build_beam_worker_ctx(payload: dict[str, Any]) -> dict[str, Any]:
     return {
         "slots": slots,
         "cycles": cycles,
-        "cycle_masks": [[_row_to_mask(row) for row in cyc] for cyc in cycles],
+        "cycle_masks": [np.array([_row_to_mask(row) for row in cyc], dtype=np.uint16) for cyc in cycles],
         "system": payload["system"],
         "chunk": payload["chunk"],
         "eval_fn": payload["eval_fn"],
@@ -368,10 +368,31 @@ def _eval_chord_branch(
     return float(score), bucket, bool(done), bool(dead), ran
 
 
+def _beam_tasks(parents: int, branches: int, tasks: int) -> list[list[tuple[int, int, int]]]:
+    """Split every (parent, branch) pair into ``tasks`` even runs of ``(parent, first, end)`` spans.
+
+    One task per parent would leave workers idle whenever the beam is narrower
+    than the pool. The runs stay in order, so the result does not depend on ``tasks``.
+    """
+    total = parents * branches
+    tasks = max(1, min(tasks, total))
+    out: list[list[tuple[int, int, int]]] = []
+    for k in range(tasks):
+        at, end = total * k // tasks, total * (k + 1) // tasks
+        spans = []
+        while at < end:
+            parent, first = divmod(at, branches)
+            stop = min(branches, first + end - at)
+            spans.append((parent, first, stop))
+            at += stop - first
+        out.append(spans)
+    return out
+
+
 def _beam_expand_worker(
-    task: tuple[int, int, int, int, tuple[int, str]],
+    task: tuple[tuple[int, str], list[tuple[int, int, int, int, int, int]]],
 ) -> list[tuple[int, int, float, Any, bool, bool, int, np.ndarray | None]]:
-    parent_idx, src_slot, dst_base, start_frame, ctx_info = task
+    ctx_info, spans = task
     env = worker_env()
     ctx = worker_ctx(ctx_info[0], ctx_info[1], _build_beam_worker_ctx)
     slots: StateSlots = ctx["slots"]
@@ -383,43 +404,40 @@ def _beam_expand_worker(
     n_btn = 12 if system.lower() == "snes" else 9
 
     out: list[tuple[int, int, float, Any, bool, bool, int, np.ndarray | None]] = []
-    offset_b = 0
+    offset_b = 0 if policy_fn is None else 1  # branch 0 is the policy
 
-    if policy_fn is not None:
-        offset_b = 1
-        slots.load(env, src_slot)
-        played: list[np.ndarray] = []
-        ran, done, dead, score, bucket = 0, False, False, float("-inf"), None
-        for j in range(chunk):
-            act = policy_fn(_read_ram_view(env), start_frame + j, user_ctx)
-            row, mask = _normalize_action(act, system=system, n_btn=n_btn)
-            played.append(row)
-            if use_masks:
-                step_mask(mask)
+    for parent_idx, src_slot, dst_base, start_frame, first, stop in spans:
+        for b_idx in range(first, stop):
+            slots.load(env, src_slot)
+            if b_idx >= offset_b:
+                seq = ctx["cycle_masks" if use_masks else "cycles"][b_idx - offset_b]
+                score, bucket, done, dead, ran = _eval_chord_branch(
+                    env, seq, chunk, start_frame, early_every, eval_fn, user_ctx
+                )
+                tape = None
             else:
-                em.set_button_mask(row)
-                em.step()
-            ran = j + 1
-            if early_every > 0 and early_every < chunk and (ran % early_every == 0 or ran == chunk):
-                score, bucket, done, dead = eval_fn(read_ram(env), start_frame + ran, user_ctx)
-                if done or dead:
-                    break
-        if not (early_every > 0 and early_every < chunk):
-            score, bucket, done, dead = eval_fn(read_ram(env), start_frame + ran, user_ctx)
-        if not dead:
-            slots.save(env, dst_base)
-        tape = np.stack(played).astype(np.int8, copy=False) if played else np.zeros((0, n_btn), dtype=np.int8)
-        out.append((parent_idx, 0, float(score), bucket, bool(done), bool(dead), ran, tape))
-
-    for c_idx, (cyc, masks) in enumerate(zip(ctx["cycles"], ctx["cycle_masks"])):
-        b_idx = c_idx + offset_b
-        slots.load(env, src_slot)
-        score, bucket, done, dead, ran = _eval_chord_branch(
-            env, masks if use_masks else cyc, chunk, start_frame, early_every, eval_fn, user_ctx
-        )
-        if not dead:
-            slots.save(env, dst_base + b_idx)
-        out.append((parent_idx, b_idx, score, bucket, done, dead, ran, None))
+                played: list[np.ndarray] = []
+                ran, done, dead, score, bucket = 0, False, False, float("-inf"), None
+                for j in range(chunk):
+                    act = policy_fn(_read_ram_view(env), start_frame + j, user_ctx)
+                    row, mask = _normalize_action(act, system=system, n_btn=n_btn)
+                    played.append(row)
+                    if use_masks:
+                        step_mask(mask)
+                    else:
+                        em.set_button_mask(row)
+                        em.step()
+                    ran = j + 1
+                    if early_every > 0 and early_every < chunk and (ran % early_every == 0 or ran == chunk):
+                        score, bucket, done, dead = eval_fn(read_ram(env), start_frame + ran, user_ctx)
+                        if done or dead:
+                            break
+                if not (early_every > 0 and early_every < chunk):
+                    score, bucket, done, dead = eval_fn(read_ram(env), start_frame + ran, user_ctx)
+                tape = np.stack(played).astype(np.int8, copy=False) if played else np.zeros((0, n_btn), dtype=np.int8)
+            if not dead:
+                slots.save(env, dst_base + b_idx)
+            out.append((parent_idx, b_idx, float(score), bucket, bool(done), bool(dead), ran, tape))
     return out
 
 
@@ -434,7 +452,7 @@ def _run_beam(
     chunk: int = 8,
     width: int = 12,
     max_steps: int = 200,
-    jobs: int = 4,
+    jobs: int = 0,
     user_ctx: Any = None,
     early_check_every: int = 0,
     stop_on_first: bool = True,
@@ -454,7 +472,8 @@ def _run_beam(
     chord_expanded = [expand_chords([c], int(chunk), system=system) for c in chords_tuple]
 
     pool_key = factory.pool_key() if hasattr(factory, "pool_key") else repr(factory)
-    pool, owned = get_pool(pool_key, max(1, int(jobs)), factory)
+    n_jobs = rollout_jobs(jobs)
+    pool, owned = get_pool(pool_key, n_jobs, factory)
     slots, root_slot = make_state_slots(start_state, max(width * n_branches, width), pool=pool)
     # Node: (slot_idx, labels_tuple, chunks_tuple, frames_run, score)
     frontier: list[tuple[int, tuple[str, ...], tuple[np.ndarray, ...], int, float]] = [
@@ -487,8 +506,11 @@ def _run_beam(
                 steps_run = step_i + 1
                 write_bank = (step_i + 1) % 2
                 tasks = [
-                    (p_idx, node[0], slots.slot(write_bank, p_idx * n_branches), node[3], ctx_info)
-                    for p_idx, node in enumerate(frontier)
+                    (ctx_info, [
+                        (p, frontier[p][0], slots.slot(write_bank, p * n_branches), frontier[p][3], first, stop)
+                        for p, first, stop in spans
+                    ])
+                    for spans in _beam_tasks(len(frontier), n_branches, n_jobs)
                 ]
                 candidates: list[tuple[float, Any, int, tuple[str, ...], tuple[np.ndarray, ...], int]] = []
                 winner: tuple[float, int, tuple[str, ...], tuple[np.ndarray, ...], int] | None = None
@@ -601,7 +623,7 @@ def beam_search(
     chunk: int = 8,
     width: int = 12,
     max_steps: int = 200,
-    jobs: int = 4,
+    jobs: int = 0,
     user_ctx: Any = None,
     early_check_every: int = 0,
     stop_on_first: bool = True,
@@ -632,7 +654,7 @@ def policy_beam_search(
     chunk: int = 8,
     width: int = 12,
     max_steps: int = 200,
-    jobs: int = 4,
+    jobs: int = 0,
     user_ctx: Any = None,
     early_check_every: int = 0,
     stop_on_first: bool = True,
@@ -668,11 +690,11 @@ def race_trials(
     fn: Callable[[Any, Any], Any],
     jobs_list: Sequence[Any],
     *,
-    jobs: int = 4,
+    jobs: int = 0,
 ) -> list[Any]:
     """Run ``fn(env, job)`` in parallel worker emulators restored to ``start_state``."""
     pool_key = factory.pool_key() if hasattr(factory, "pool_key") else repr(factory)
-    pool, owned = get_pool(pool_key, max(1, int(jobs)), factory)
+    pool, owned = get_pool(pool_key, rollout_jobs(jobs), factory)
     try:
         with SearchContext(start_state) as ctx_info:
             return pool.map(_race_worker, [(fn, job, ctx_info) for job in jobs_list], chunksize=1)
@@ -719,7 +741,7 @@ def race_params(
     rollout_fn: Callable[[Any, Any], Any],
     param_grid: Sequence[Any],
     *,
-    jobs: int = 4,
+    jobs: int = 0,
     key_fn: Callable[[Any], tuple[bool, float, int]] | None = None,
     require_pass: bool = False,
 ) -> tuple[Any, Any, list[tuple[Any, Any]]]:

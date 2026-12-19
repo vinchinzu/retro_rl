@@ -10,11 +10,11 @@ from typing import Any
 import numpy as np
 import pytest
 
-from retro_harness.fastcore.pool import shutdown_pools
+from retro_harness.fastcore.pool import rollout_jobs, shutdown_pools
 from retro_harness.search import (
     LibretroFastFactory,
     NesFastFactory,
-    RetroGameFactory,
+    _beam_tasks,
     _step_cycle_fast,
     action_to_chord,
     beam_search,
@@ -369,7 +369,7 @@ def test_race_params_picks_highest_score_and_fastest_passing() -> None:
     assert best_res["frames"] == 10
 
 
-def test_libretro_and_nes_fast_factories_picklable_and_fallback(tmp_path) -> None:
+def test_libretro_and_nes_fast_factories_picklable(tmp_path) -> None:
     rom = tmp_path / "dummy.nes"
     rom.write_bytes(b"NES\x1a" + b"\x00" * 16)
 
@@ -377,14 +377,50 @@ def test_libretro_and_nes_fast_factories_picklable_and_fallback(tmp_path) -> Non
     lf2 = pickle.loads(pickle.dumps(lf))
     assert lf2.pool_key() == lf.pool_key()
 
-    # Nonexistent backend forces clean fallback to RetroGameFactory.
-    nf = NesFastFactory(
-        game="SuperMarioBros-Nes",
-        rom_path=rom,
-        backends=("nonexistent_nes_core_xyz",),
-    )
-    nf2 = pickle.loads(pickle.dumps(nf))
-    resolved = nf2._resolve_factory()
-    assert isinstance(resolved, RetroGameFactory)
-    assert resolved.game == "SuperMarioBros-Nes"
-    assert nf2.pool_key() == nf.pool_key()
+    nf = NesFastFactory(rom_path=rom)
+    assert pickle.loads(pickle.dumps(nf)).pool_key() == nf.pool_key()
+
+    # By game: the ROM linked into its integration.
+    link = tmp_path / "custom_integrations" / "Dummy-Nes" / "rom.nes"
+    link.parent.mkdir(parents=True)
+    link.symlink_to(rom)
+    assert NesFastFactory("Dummy-Nes", game_dir=tmp_path).pool_key() == nf.pool_key()
+    with pytest.raises(FileNotFoundError, match="setup_rom"):
+        NesFastFactory("Missing-Nes", game_dir=tmp_path)()
+    with pytest.raises(ValueError):
+        NesFastFactory("Dummy-Nes")
+
+
+def test_beam_tasks_cover_every_branch_once_in_order() -> None:
+    for parents, branches, tasks in ((12, 9, 28), (1, 9, 28), (12, 9, 4), (3, 5, 1), (7, 3, 7)):
+        runs = _beam_tasks(parents, branches, tasks)
+        assert len(runs) == min(tasks, parents * branches)
+        pairs = [(p, b) for spans in runs for p, first, stop in spans for b in range(first, stop)]
+        assert pairs == [(p, b) for p in range(parents) for b in range(branches)]
+        sizes = [sum(stop - first for _, first, stop in spans) for spans in runs]
+        assert max(sizes) - min(sizes) <= 1
+
+
+def test_beam_search_result_does_not_depend_on_worker_count() -> None:
+    results = [
+        beam_search(
+            bytes(16), _MockFactory(hazard_x=30), _eval_reach_x, ("-", "R", "R+B", "R+B+A"),
+            chunk=4, width=5, max_steps=40, jobs=jobs, user_ctx=60,
+        )
+        for jobs in (1, 3)
+    ]
+    assert results[0].found
+    assert results[0].chords == results[1].chords
+    assert np.array_equal(results[0].actions, results[1].actions)
+    assert results[0].total_frames_simulated == results[1].total_frames_simulated
+
+
+def test_rollout_jobs_default_and_cap(monkeypatch) -> None:
+    monkeypatch.setattr("retro_harness.fastcore.pool.os.cpu_count", lambda: 32)
+    monkeypatch.delenv("RETRO_MAX_JOBS", raising=False)
+    assert rollout_jobs() == 28
+    assert rollout_jobs(6) == 6
+    monkeypatch.setenv("RETRO_MAX_JOBS", "8")
+    assert rollout_jobs() == 8
+    assert rollout_jobs(6) == 6
+    assert rollout_jobs(20) == 8

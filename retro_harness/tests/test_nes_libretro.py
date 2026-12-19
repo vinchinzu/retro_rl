@@ -25,6 +25,7 @@ from retro_harness.cores import (
     unwrap_state,
 )
 from retro_harness.fastcore import StateSlots
+from retro_harness.fastcore.nes import BUILT_LIB, verify
 from retro_harness.fastcore.pool import make_state_slots
 from retro_harness.libretro import (
     NES_JOYPAD_MASK,
@@ -87,7 +88,8 @@ def test_nes_cores_registered_and_backward_compatible() -> None:
         assert expected_name in spec.core_names
         assert spec.native_fps == NTSC_NES_FPS
         assert spec.supports_state_slots is True
-        assert spec.tag_states is True
+        # fceumm is stable-retro's own core: its states must load there as they are.
+        assert spec.tag_states is (backend != "fceumm")
         assert detect_state_backend(raw_magic) == backend
         tagged = tag_state(backend, raw_magic)
         assert detect_state_backend(tagged) == backend
@@ -176,7 +178,7 @@ def test_list_and_find_nes_libretro_cores_discovery(tmp_path: Path, monkeypatch:
     assert "nestopia" not in snes_found
 
 
-@pytest.mark.parametrize("backend", ["mesen", "nestopia"])
+@pytest.mark.parametrize("backend", ["mesen", "nestopia", "fceumm"])
 def test_nes_libretro_real_rom_integration(backend: str) -> None:
     rom = _find_nes_rom()
     if rom is None:
@@ -264,6 +266,59 @@ def test_nes_libretro_real_rom_integration(backend: str) -> None:
         assert fps > 60.0, f"{backend} headless FPS unexpectedly low: {fps:.1f}"
     finally:
         env.close()
+
+
+def _game_roms() -> list[Path]:
+    return [p for p in sorted(REPO_ROOT.glob("nes/*/custom_integrations/*-Nes/rom.nes")) if p.is_file()]
+
+
+@pytest.mark.skipif(not BUILT_LIB.is_file(), reason="run retro_harness/fastcore/build_nes.sh")
+def test_fast_core_equals_stable_retro_core() -> None:
+    """Whole save state after every frame, every ROM here, from power-on."""
+    roms = [str(rom) for rom in _game_roms()]
+    if not roms:
+        pytest.skip("no NES ROMs")
+    assert verify(roms, frames=600, seed=11, jobs=8) == 0
+
+
+_POWER_ON = """
+import hashlib, os, sys
+import numpy as np
+junk = [os.urandom(8192) for _ in range(int(sys.argv[3]))]
+del junk  # leave dirty blocks for malloc to hand out
+from pathlib import Path
+from retro_harness.fastcore.nes import make_nes_env, nreg_offset
+rom = Path(sys.argv[2])
+if sys.argv[1] == "stock":
+    import stable_retro
+    from retro_harness.env import make_env
+    env = make_env(rom.parent.name, stable_retro.State.NONE, rom.parents[2], render_mode=None)
+else:
+    env = make_nes_env(rom)
+env.reset()
+state = bytearray(env.em.get_state())
+at = nreg_offset(bytes(state))
+state[at:at + 2] = bytes(2)
+for _ in range(120):
+    env.em.step()
+env.data.update_ram()
+print(hashlib.sha256(bytes(state) + env.get_ram().tobytes()).hexdigest())
+"""
+
+
+@pytest.mark.parametrize("game", ["KirbysAdventure-Nes", "ZeldaII-Nes"])
+def test_power_on_is_the_same_in_every_process_and_on_both_cores(game: str) -> None:
+    """Battery RAM used to be whatever malloc returned, so these two never booted twice alike."""
+    rom = next((p for p in _game_roms() if p.parent.name == game), None)
+    if rom is None:
+        pytest.skip(f"no {game} ROM")
+    runs = [
+        subprocess.Popen([sys.executable, "-c", _POWER_ON, core, str(rom), junk], stdout=subprocess.PIPE, text=True, cwd=REPO_ROOT)
+        for core, junk in (("stock", "0"), ("stock", "900"), ("fast", "0"), ("fast", "900"))
+    ]
+    digests = {run.communicate()[0].strip() for run in runs}
+    assert all(run.returncode == 0 for run in runs)
+    assert len(digests) == 1
 
 
 def test_cores_cli_lists_nes_cores() -> None:

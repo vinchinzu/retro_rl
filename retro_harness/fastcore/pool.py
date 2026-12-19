@@ -79,6 +79,17 @@ def shutdown_pools() -> None:
 atexit.register(shutdown_pools)
 
 
+def rollout_jobs(requested: int = 0) -> int:
+    """Worker count for a search: ``requested``, or cpu_count - 4 when 0.
+
+    ``RETRO_MAX_JOBS`` caps both, so several searches can share a machine. Use
+    one count everywhere: :func:`get_pool` respawns its workers when it changes.
+    """
+    jobs = int(requested) if requested > 0 else (os.cpu_count() or 8) - 4
+    cap = int(os.environ.get("RETRO_MAX_JOBS") or 0)
+    return max(1, min(jobs, cap) if cap > 0 else jobs)
+
+
 def _persist_enabled() -> bool:
     return os.environ.get("FASTCORE_PERSIST_POOL", "1") != "0"
 
@@ -170,6 +181,7 @@ class SearchContext:
 __all__ = [
     "SearchContext",
     "get_pool",
+    "rollout_jobs",
     "make_state_slots",
     "pool_fast_state_size",
     "shutdown_pools",

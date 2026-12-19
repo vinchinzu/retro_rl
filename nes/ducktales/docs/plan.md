@@ -2,17 +2,20 @@
 
 ## Goal
 
-Advance from M1 (boot) toward a verified continuous clear of DuckTales.
+Advance from M4 to a verified power-on clear.
 
 ## Next milestones
 
-1. **M2 instrumentation** — map player position, mode, death, and stage/progress.
-2. **M3 isolated segment** — clear one early segment from `Level1.state` with timeout.
-3. **M4 natural-entry** — same segment from the real predecessor state (not a warp).
+1. **African Mines** from `logs/checkpoints/seg02_transylvania_v2.state`. Use the old
+   `seg03_african_mines.npz` as the guide: its route is right, its timing is not.
+2. **Amazon, Himalayas, Moon, finale** the same way, each from the new state before it.
+3. **Prove it** with `scripts/replay_full_run.py` (power-on, all milestones, ending).
+   Change `SEGMENT_FILES` there to the new segments first.
 
 ## Bottleneck
 
-enter a land stage and clear first segment.
+`seg03` to `seg07` were recorded after a Transylvania clear that does not play from
+power-on; see the table in [STATUS.md](STATUS.md).
 
 ## Notes
 

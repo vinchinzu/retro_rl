@@ -4,7 +4,7 @@
 
 | Field | Value |
 |-------|-------|
-| Current maturity | **M8** |
+| Current maturity | M8 |
 | Best verified result | Clean cold power-on 0-death full-game clear (Stages 1–6 / Blocks 1–18 → Count Dracula & Spirit of Dracula defeat → Castle Collapse & full Staff Credits to `"THANK YOU FOR PLAYING."`) |
 | Last verification | 2026-12-13 |
 | Runtime class | Bronze |
@@ -43,7 +43,7 @@
 ## Done
 
 - Full empirically verified RAM map ([ram_map.md](ram_map.md)) and `ram.py` + unit tests (`tests/test_ram.py`).
-- Parallel `RetroGameFactory` + `beam_search` solver (`solver.py`, `scripts/run_leg.py`) with stair completion, directional Holy Water / apex jump-whip boss chords, and Dracula X tracking (`$0393`).
+- Parallel `NesFastFactory` + `beam_search` solver (`solver.py`, `scripts/run_leg.py`) with stair completion, directional Holy Water / apex jump-whip boss chords, and Dracula X tracking (`$0393`).
 - Complete 58-segment Clean zero-death route from cold power-on through all 6 stages (Blocks 1–18), Dracula Form 1 & Form 2, Castle Collapse, and full Staff Credits.
 - Bit-exact cold power-on verification & MP4/JSON/NPZ capture script (`scripts/replay_full_run.py`).
 

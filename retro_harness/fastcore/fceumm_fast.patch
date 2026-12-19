@@ -1,0 +1,847 @@
+diff --git i/cores/nes/src/cart.c w/cores/nes/src/cart.c
+index e618fb8..9c182ee 100644
+--- i/cores/nes/src/cart.c
++++ w/cores/nes/src/cart.c
+@@ -44,7 +44,7 @@ uint8 *VPageG[8];
+ uint8 *MMC5SPRVPage[8];
+ uint8 *MMC5BGVPage[8];
+ 
+-static uint8 PRGIsRAM[32];	/* This page is/is not PRG RAM. */
++uint8 PRGIsRAM[32];	/* This page is/is not PRG RAM. */
+ 
+ /* 16 are (sort of) reserved for UNIF/iNES and 16 to map other stuff. */
+ static int CHRram[32];
+diff --git i/cores/nes/src/drivers/libretro/libretro.c w/cores/nes/src/drivers/libretro/libretro.c
+index 987285b..fbc5a23 100644
+--- i/cores/nes/src/drivers/libretro/libretro.c
++++ w/cores/nes/src/drivers/libretro/libretro.c
+@@ -7,6 +7,7 @@
+ #include "libretro.h"
+ 
+ #include "../../fceu.h"
++#include "../../fastnes.h"
+ #include "../../fceu-endian.h"
+ #include "../../input.h"
+ #include "../../state.h"
+@@ -1294,6 +1295,29 @@ static void retro_run_blit(uint8_t *gfx)
+ 
+ }
+ 
++/* Search mode: called by libretro_host.c when nobody wants pixels or samples. */
++int fn_render = 1;
++
++#define FN_API __attribute__((visibility("default")))
++FN_API void fn_set_capture(int video, int audio)
++{
++   fn_render = video ? 1 : 0;
++   if ((audio != 0) != (FSettings.SndRate != 0))
++      FCEUI_Sound(audio ? 32050 : 0);
++}
++FN_API void fn_set_idle_skip(int on) { fn_idle_skip = on ? 1 : 0; }
++FN_API unsigned fn_idle_cycles(void) { return fn_idle_count; }
++int fn_fceux = 0;
++/* Set before loading the ROM. */
++FN_API void fn_set_fceux(int on) { fn_fceux = on ? 1 : 0; }
++FN_API unsigned fn_polls(void) { return fn_poll_count; }
++/* CPU bus read of RAM or code (no register side effects), -1 elsewhere. For disassembly. */
++FN_API int fn_peek(unsigned a)
++{
++   a &= 0xFFFF;
++   return a < 0x2000 || a >= 0x6000 ? ARead[a](a) : -1;
++}
++
+ void retro_run(void)
+ {
+    unsigned i;
+@@ -1304,6 +1328,7 @@ void retro_run(void)
+    if (environ_cb(RETRO_ENVIRONMENT_GET_VARIABLE_UPDATE, &updated) && updated)
+       check_variables(false);
+ 
++   fn_loop_on = 0; /* RAM or the whole state may have been replaced since the last frame */
+    FCEUD_UpdateInput();
+    FCEUI_Emulate(&gfx, &sound, &ssize, 0);
+ 
+@@ -1312,7 +1337,8 @@ void retro_run(void)
+ 
+    audio_batch_cb((const int16_t*)sound, ssize);
+ 
+-   retro_run_blit(gfx);
++   if (fn_render)
++      retro_run_blit(gfx);
+ }
+ 
+ static unsigned serialize_size = 0;
+diff --git i/cores/nes/src/fastnes.h w/cores/nes/src/fastnes.h
+new file mode 100644
+index 0000000..2c72134
+--- /dev/null
++++ w/cores/nes/src/fastnes.h
+@@ -0,0 +1,31 @@
++/* Search-mode switches (see retro_harness/fastcore/README.md).
++ *
++ * Every shortcut behind these leaves CPU, RAM, PPU, mapper and APU state the
++ * same as the stock core; only pixels, samples and the noise shift register
++ * (NREG, audible only) are not produced. Checked by
++ * `python -m retro_harness.fastcore.nes verify`.
++ */
++#ifndef _FASTNES_H
++#define _FASTNES_H
++#include "fceu.h"
++
++extern int fn_render;        /* 0 = draw only the pixels sprite-0 hit needs */
++extern int fn_idle_skip;     /* 1 = fast-forward loops that only an interrupt ends */
++extern int fn_loop_on;       /* the CPU sits in a recorded idle loop */
++extern int fn_fceux;         /* 1 = FCEUX power-on RAM and OAM DMA length, to replay its movies; not stable-retro's timing */
++extern uint32 fn_poll_count; /* $4016/$4017 reads; a frame that adds none is a lag frame */
++extern uint32 fn_idle_count; /* cycles fast-forwarded (diagnostic, wraps) */
++
++DECLFR(ARAML);
++DECLFW(BRAML);
++
++DECLFR(ARAMH);
++DECLFW(BRAMH);
++
++extern int fn_map_dirty;     /* a read or write handler changed: rebuild the page flags */
++extern uint8 PRGIsRAM[32];
++
++int fn_apu_left(void);            /* CPU cycles until FCEU_SoundCPUHook has work, <= 0 = now */
++void fn_sound_advance(int cycles); /* count cycles in which it had none */
++int fn_apu_quiet(void);
++#endif
+diff --git i/cores/nes/src/fceu.c w/cores/nes/src/fceu.c
+index cb3a047..6625452 100644
+--- i/cores/nes/src/fceu.c
++++ w/cores/nes/src/fceu.c
+@@ -24,6 +24,7 @@
+ #include  <stdarg.h>
+ 
+ #include "fceu.h"
++#include "fastnes.h"
+ #include  "fceu-types.h"
+ #include  "x6502.h"
+ #include  "fceu.h"
+@@ -112,6 +113,7 @@ void FASTAPASS(3) SetReadHandler(int32 start, int32 end, readfunc func)
+ {
+ 	int32 x;
+ 
++	fn_map_dirty = 1;
+ 	if (!func)
+ 		func = ANull;
+ 
+@@ -140,6 +142,7 @@ void FASTAPASS(3) SetWriteHandler(int32 start, int32 end, writefunc func)
+ {
+ 	int32 x;
+ 
++	fn_map_dirty = 1;
+ 	if (!func)
+ 		func = BNull;
+ 
+@@ -164,23 +167,23 @@ uint8 RAM[0x800];
+ 
+ uint8 PAL = 0;
+ 
+-static DECLFW(BRAML)
++DECLFW(BRAML)
+ {
+ 	RAM[A] = V;
+ }
+ 
+-static DECLFR(ARAML)
++DECLFR(ARAML)
+ {
+ 	return RAM[A];
+ }
+ 
+ #ifndef COPYFAMI
+-static DECLFW(BRAMH)
++DECLFW(BRAMH)
+ {
+ 	RAM[A & 0x7FF] = V;
+ }
+ 
+-static DECLFR(ARAMH)
++DECLFR(ARAMH)
+ {
+ 	return RAM[A & 0x7FF];
+ }
+@@ -393,7 +396,7 @@ void FCEU_MemoryRand(uint8 *ptr, uint32 size)
+ 										// Cybernoid NO MUSIC by default
+ //		*ptr = (x & 1) ? 0x55 : 0xAA;	// F-15 Sity War HISCORE is screwed...
+ 										// 1942 SCORE/HISCORE is screwed...
+-		*ptr = 0xFF;
++		*ptr = (fn_fceux && !(x & 4)) ? 0x00 : 0xFF;
+ 		x++;
+ 		size--;
+ 		ptr++;
+diff --git i/cores/nes/src/input.c w/cores/nes/src/input.c
+index df80f9a..329837d 100644
+--- i/cores/nes/src/input.c
++++ w/cores/nes/src/input.c
+@@ -27,6 +27,7 @@
+ #include "input.h"
+ #include "vsuni.h"
+ #include "fds.h"
++#include "fastnes.h"
+ 
+ extern INPUTC *FCEU_InitJoyPad(int w);
+ extern INPUTC *FCEU_InitZapper(int w);
+@@ -67,10 +68,14 @@ static INPUTCFC *FCExp = 0;
+ 
+ void (*InputScanlineHook)(uint8 *bg, uint8 *spr, uint32 linets, int final);
+ 
++uint32 fn_poll_count;
++
+ static DECLFR(JPRead)
+ {
+ 	uint8 ret = 0;
+ 
++	fn_poll_count++;
++
+ 	if (JPorts[A & 1]->Read)
+ 		ret |= JPorts[A & 1]->Read(A & 1);
+ 
+diff --git i/cores/nes/src/ops.h w/cores/nes/src/ops.h
+index cdba4f4..038feaf 100644
+--- i/cores/nes/src/ops.h
++++ w/cores/nes/src/ops.h
+@@ -68,6 +68,7 @@ case 0x4C:
+ 			ptmp++;
+ 			npc|=RdMem(ptmp)<<8;
+ 			_PC=npc;
++			if((uint16)(ptmp-npc)<48) FN_IDLE(0);
+ 		}
+ 		break; /* JMP ABSOLUTE */
+ case 0x6C:
+diff --git i/cores/nes/src/ppu.c w/cores/nes/src/ppu.c
+index 87b2788..067a024 100644
+--- i/cores/nes/src/ppu.c
++++ w/cores/nes/src/ppu.c
+@@ -39,6 +39,7 @@
+ #include        "state.h"
+ #include        "video.h"
+ #include        "input.h"
++#include        "fastnes.h"
+ 
+ #define VBlankON        (PPU[0] & 0x80)		//Generate VBlank NMI
+ #define Sprite16        (PPU[0] & 0x20)		//Sprites 8x16/8x8
+@@ -271,7 +272,13 @@ static DECLFW(B2003) {
+ 	PPUSPL = V & 0x7;
+ }
+ 
++/* Sprites per scanline, rebuilt after OAM or sprite height changes. */
++static uint8 fn_count[256 + 16];
++static int fn_count_h = 0;
++static int fn_oam_dirty = 1;
++
+ static DECLFW(B2004) {
++	fn_oam_dirty = 1;
+ 	PPUGenLatch = V;
+ 	if (PPUSPL >= 8) {
+ 		if (PPU[3] >= 8)
+@@ -358,7 +365,7 @@ static DECLFW(B4014) {
+ 		X.count -= __x * 48;  \
+ 		timestamp += __x;  \
+ 	}
+-	ADDCYC(1);
++	if (!fn_fceux) ADDCYC(1);
+ #undef ADDCYC
+ }
+ 
+@@ -371,8 +378,12 @@ static int firsttile;
+ static int linestartts;
+ static int tofix = 0;
+ 
++static int32 sphitx;
++/* Are this line's pixels read by anyone (screen, zapper, pending sprite-0 hit)? */
++#define FN_PIXELS (fn_render || sphitx != 0x100 || InputScanlineHook)
++
+ static void ResetRL(uint8 *target) {
+-	memset(target, 0xFF, 256);
++	if (FN_PIXELS) memset(target, 0xFF, 256);
+ 	if (InputScanlineHook)
+ 		InputScanlineHook(0, 0, 0, 0);
+ 	Plinef = target;
+@@ -424,7 +435,6 @@ static void EndRL(void) {
+ 	Pline = 0;
+ }
+ 
+-static int32 sphitx;
+ static uint8 sphitdata;
+ 
+ static void CheckSpriteHit(int p) {
+@@ -489,7 +499,7 @@ static void FASTAPASS(1) RefreshLine(int lastpixel) {
+ 		uint32 tem;
+ 		tem = Pal[0] | (Pal[0] << 8) | (Pal[0] << 16) | (Pal[0] << 24);
+ 		tem |= 0x40404040;
+-		FCEU_dwmemset(Pline, tem, numtiles * 8);
++		if (FN_PIXELS) FCEU_dwmemset(Pline, tem, numtiles * 8);
+ 		P += numtiles * 8;
+ 		Pline = P;
+ 
+@@ -507,6 +517,20 @@ static void FASTAPASS(1) RefreshLine(int lastpixel) {
+ 		return;
+ 	}
+ 
++	/* No one reads these pixels: step the scroll address over all but the last
++	   two tiles. Those two refill pshift and atlatch completely. */
++	if (!PPU_hook && numtiles > 2 && !FN_PIXELS) {
++		int skip = numtiles - 2;
++		int from = firsttile < 2 ? 2 : firsttile;
++		int fine = (RefreshAddr & 0x1F) + skip;
++		if (lasttile - 2 > from)
++			P += (lasttile - 2 - from) * 8;
++		if (fine & 0x20)	/* numtiles <= 34, so at most one wrap */
++			RefreshAddr ^= 0x400;
++		RefreshAddr = (RefreshAddr & ~0x1F) | (fine & 0x1F);
++		firsttile += skip;
++	}
++
+ 	//Priority bits, needed for sprite emulation.
+ 	Pal[0] |= 64;
+ 	Pal[4] |= 64;
+@@ -687,6 +711,7 @@ static void DoLine(void)
+ 		FCEU_dwmemset(target, tem, 256);
+ 	}
+ 
++	if (fn_render || InputScanlineHook) {
+ 	if (SpriteON)
+ 		CopySprites(target);
+ 
+@@ -705,6 +730,7 @@ static void DoLine(void)
+ 	else
+ 		for (x = 63; x >= 0; x--)
+ 			*(uint32*)&target[x << 2] = ((*(uint32*)&target[x << 2]) & 0x3f3f3f3f) | 0x80808080;
++	}
+ 
+ 	sphitx = 0x100;
+ 
+@@ -769,6 +795,55 @@ static void FetchSpriteData(void) {
+ 	vofs = (uint32)(P0 & 0x8 & (((P0 & 0x20) ^ 0x20) >> 2)) << 9;
+ 	H += (P0 & 0x20) >> 2;
+ 
++	/* Only sprite 0 can hit, and only the number of sprites sets overflow. */
++	if (!PPU_hook && !fn_render && !InputScanlineHook) {
++		int count;
++		if (fn_oam_dirty || fn_count_h != H) {
++			int i;
++			memset(fn_count, 0, sizeof(fn_count));
++			for (n = 0; n < 64; n++)
++				for (i = 0; i < H; i++)
++					fn_count[spr[n].y + i]++;
++			fn_count_h = H;
++			fn_oam_dirty = 0;
++		}
++		count = fn_count[scanline];
++		if (count > 8) PPU_status |= 0x20;
++		if (count && (uint32)(scanline - spr->y) < H) {
++			SPRB dst;
++			uint8 *C;
++			int t = (int)scanline - (spr->y);
++			uint32 vadr;
++
++			if (Sprite16)
++				vadr = ((spr->no & 1) << 12) + ((spr->no & 0xFE) << 4);
++			else
++				vadr = (spr->no << 4) + vofs;
++			if (spr->atr & V_FLIP) {
++				vadr += 7;
++				vadr -= t;
++				vadr += (P0 & 0x20) >> 1;
++				vadr -= t & 8;
++			} else {
++				vadr += t;
++				vadr += t & 8;
++			}
++			if (MMC5Hack && geniestage != 1)
++				C = MMC5SPRVRAMADR(vadr);
++			else
++				C = VRAMADR(vadr);
++			dst.ca[0] = C[0];
++			dst.ca[1] = C[8];
++			dst.x = spr->x;
++			dst.atr = spr->atr;
++			*(uint32*)&SPRBUF[0] = *(uint32*)&dst;
++			ns = sb = 1;
++		}
++		numsprites = ns;
++		SpriteBlurp = sb;
++		return;
++	}
++
+ 	if (!PPU_hook)
+ 		for (n = 63; n >= 0; n--, spr++) {
+ 			if ((uint32)(scanline - spr->y) >= H) continue;
+@@ -891,6 +966,24 @@ static void RefreshSprites(void) {
+ 	spork = 0;
+ 	if (!numsprites) return;
+ 
++	if (!fn_render && !InputScanlineHook) {
++		uint8 J, atr;
++		numsprites--;
++		spr = (SPRB*)SPRBUF;
++		J = spr->ca[0] | spr->ca[1];
++		atr = spr->atr;
++		if (J && SpriteBlurp && !(PPU_status & 0x40)) {
++			sphitx = spr->x;
++			sphitdata = J;
++			if (atr & H_FLIP)
++				sphitdata = ((J << 7) & 0x80) | ((J << 5) & 0x40) | ((J << 3) & 0x20) | ((J << 1) & 0x10)
++					| ((J >> 1) & 0x08) | ((J >> 3) & 0x04) | ((J >> 5) & 0x02) | ((J >> 7) & 0x01);
++		}
++		SpriteBlurp = 0;
++		spork = 1;
++		return;
++	}
++
+ 	FCEU_dwmemset(sprlinebuf, 0x80808080, 256);
+ 	numsprites--;
+ 	spr = (SPRB*)SPRBUF + numsprites;
+@@ -1094,6 +1187,7 @@ void FCEUPPU_Power(void) {
+ 	memset(PALRAM, 0x00, 0x20);
+ 	memset(UPALRAM, 0x00, 0x03);
+ 	memset(SPRAM, 0x00, 0x100);
++	fn_oam_dirty = 1;
+ 	FCEUPPU_Reset();
+ #ifdef COPYFAMI
+ 	for (x = 0x2000; x < 0x2010; x += 8) {
+@@ -1277,6 +1371,7 @@ static uint16 TempAddrT, RefreshAddrT;
+ void FCEUPPU_LoadState(int version) {
+ 	TempAddr = TempAddrT;
+ 	RefreshAddr = RefreshAddrT;
++	fn_oam_dirty = 1;
+ }
+ 
+ SFORMAT FCEUPPU_STATEINFO[] = {
+diff --git i/cores/nes/src/sound.c w/cores/nes/src/sound.c
+index b4c5472..0c96c95 100644
+--- i/cores/nes/src/sound.c
++++ w/cores/nes/src/sound.c
+@@ -502,6 +502,24 @@ void FASTAPASS(1) FCEU_SoundCPUHook(int cycles) {
+ 	}
+ }
+ 
++/* X6502_Run calls the hook above only when one of its counters runs out. */
++int fn_apu_left(void) {
++	int frame = (fhcnt + 47) / 48;
++	if (DMCSize && !DMCHaveDMA)
++		return 0;
++	return frame < DMCacc ? frame : DMCacc;
++}
++
++/* Can the next event neither raise an IRQ nor steal CPU cycles? */
++int fn_apu_quiet(void) {
++	return !FSettings.SndRate && !DMCSize && (IRQFrameMode & 0x3);
++}
++
++void fn_sound_advance(int cycles) {
++	fhcnt -= cycles * 48;
++	DMCacc -= cycles;
++}
++
+ void RDoPCM(void) {
+ 	uint32 V;
+ 
+diff --git i/cores/nes/src/x6502.c w/cores/nes/src/x6502.c
+index 2143181..a735794 100644
+--- i/cores/nes/src/x6502.c
++++ w/cores/nes/src/x6502.c
+@@ -25,6 +25,8 @@
+ #include "x6502.h"
+ #include "fceu.h"
+ #include "sound.h"
++#include "cart.h"
++#include "fastnes.h"
+ 
+ X6502 X;
+ 
+@@ -47,12 +49,13 @@ void FP_FASTAPASS(1) (*MapIRQHook)(int a);
+ #define _tcount    X.tcount
+ #define _IRQlow    X.IRQlow
+ #define _jammed    X.jammed
++#define _ts        timestamp
+ 
+ #define ADDCYC(x) {									\
+ 	int __x = x;									\
+ 	_tcount += __x;									\
+ 	_count -= __x * 48;								\
+-   if (scanline < normal_scanlines || scanline == totalscanlines) timestamp+= __x; \
++	_ts += __x; /* overclocking is never enabled here */ \
+ }
+ 
+ static INLINE uint8 RdMemNorm(uint32 A) {
+@@ -63,6 +66,27 @@ static INLINE void WrMemNorm(uint32 A, uint8 V) {
+ 	BWrite[A](A, V);
+ }
+ 
++/* Which 2 KiB pages are plain memory: console RAM, and cartridge space read
++ * (written) through CartBR (CartBW). Page[] then holds the pointer, so bank
++ * switches need no rebuild. */
++int fn_map_dirty = 1;
++static uint8 fn_rd[32], fn_wr[32];
++
++static void fn_map_refresh(void) {
++	int pg, i;
++	for (pg = 0; pg < 32; pg++) {
++		readfunc r = pg == 0 ? ARAML : pg < 4 ? ARAMH : CartBR;
++		writefunc w = pg == 0 ? BRAML : pg < 4 ? BRAMH : CartBW;
++		fn_rd[pg] = fn_wr[pg] = pg < 4 || pg >= 12;
++		for (i = pg << 11; i < (pg + 1) << 11; i++) {
++			if (ARead[i] != r) fn_rd[pg] = 0;
++			if (BWrite[i] != w) fn_wr[pg] = 0;
++		}
++		if (pg < 4) Page[pg] = RAM - (pg << 11);
++	}
++	fn_map_dirty = 0;
++}
++
+ #ifdef FCEUDEF_DEBUGGER
+ X6502 XSave;	// This is getting ugly.
+ 
+@@ -108,6 +132,197 @@ void FASTAPASS(2) X6502_DMW(uint32 A, uint8 V) {
+ #define POP() RdRAM(0x100 + (++_S))
+ 
+ static uint8 ZNTable[256];
++
++/* ------------------------------------------------------------- idle loops
++ * Most games wait for NMI in a short loop (JMP self; LDA zp, BEQ -4; a task
++ * scheduler with nothing to run). fn_loop_record dry-runs one pass from the
++ * current registers. If that changes nothing (same registers at the end, only
++ * RAM and code read, every store writing the value already there) the loop
++ * repeats until an interrupt, and the state after any number of cycles can be
++ * read off the recorded steps. fn_loop_run does so for this slice of cycles and
++ * for the next ones, until an interrupt or an APU event needs the interpreter.
++ * retro_run clears fn_loop_on, because RAM may be poked between frames.
++ */
++#define FN_REGS(pc, a, x, y, s, p) \
++	((uint64)(a) | (uint64)(x) << 8 | (uint64)(y) << 16 | (uint64)(s) << 24 | (uint64)(p) << 32 | (uint64)(pc) << 40)
++#define FN_LOOP_MAX 64
++
++int fn_idle_skip = 1;
++uint32 fn_idle_count;
++int fn_loop_on = 0;
++static struct {		/* step k = after instruction k of the pass; 0 = loop head */
++	uint64 regs;
++	int cum;	/* cycles since the head */
++	uint8 extra;	/* the part of them that the APU hook has not seen yet (X.tcount) */
++	uint8 db;
++} fn_loop[FN_LOOP_MAX + 1];
++static int fn_loop_n, fn_loop_at;
++static uint64 fn_marks[2];	/* registers at the last backward JMP, branch */
++
++/* Record the pass that starts at `regs`; 0 if it is not a pure loop. */
++static int fn_loop_record(uint64 regs, uint8 db, int32 tcount) {
++	const uint32 head = regs >> 40;
++	uint32 pc = head, ea, lo;
++	uint8 a = regs, x = regs >> 8, y = regs >> 16, s = regs >> 24, p = regs >> 32, v, op;
++	int cost = 0, extra, n = 0;
++
++	if (!fn_idle_skip || MapIRQHook) return 0;
++	fn_loop[0].db = db;
++	#define ZN(r) (p = (p & ~(Z_FLAG | N_FLAG)) | ZNTable[(uint8)(r)])
++	#define CMPR(r) { ZN((r) - v); p = (p & ~C_FLAG) | ((r) >= v ? C_FLAG : 0); }
++	#define CODE(to) { \
++		if (!fn_rd[(pc & 0xFFFF) >> 11]) return 0; \
++		to = db = Page[(pc & 0xFFFF) >> 11][pc & 0xFFFF]; \
++		pc++; }
++	do {
++		if (n == FN_LOOP_MAX) return 0;
++		extra = 0;
++		v = 0;
++		ea = ~0u;
++		CODE(op);
++		switch (op) {	/* operand */
++		case 0xA5: case 0xA6: case 0xA4: case 0xC5: case 0xE4: case 0xC4:
++		case 0x25: case 0x05: case 0x45: case 0x24:
++		case 0x85: case 0x86: case 0x84:
++			CODE(ea); cost += 3; break;
++		case 0xB5: case 0xB4: case 0xD5: case 0x35: case 0x15: case 0x55: case 0x95: case 0x94:
++			CODE(ea); ea = (ea + x) & 0xFF; cost += 4; break;
++		case 0xAD: case 0xAE: case 0xAC: case 0xCD: case 0xEC: case 0xCC:
++		case 0x2D: case 0x0D: case 0x4D: case 0x2C:
++		case 0x8D: case 0x8E: case 0x8C:
++			CODE(lo); CODE(ea); ea = ea << 8 | lo; cost += 4; break;
++		case 0xBD: case 0xBC: case 0xDD: case 0x3D: case 0x1D: case 0x5D:
++		case 0xB9: case 0xBE: case 0xD9: case 0x39: case 0x19: case 0x59:
++			CODE(lo); CODE(ea);
++			lo += (op & 0x1F) == 0x19 || op == 0xBE ? y : x;
++			extra = lo > 0xFF;
++			ea = ((ea << 8) + lo) & 0xFFFF; cost += 4; break;
++		case 0xA9: case 0xA2: case 0xA0: case 0xC9: case 0xE0: case 0xC0:
++		case 0x29: case 0x09: case 0x49:
++		case 0x10: case 0x30: case 0x50: case 0x70: case 0x90: case 0xB0: case 0xD0: case 0xF0:
++			CODE(v); cost += 2; break;
++		case 0x4C:
++			CODE(lo); CODE(v); pc = v << 8 | lo; cost += 3; break;
++		case 0xEA: case 0x18: case 0x38: case 0xAA: case 0xA8: case 0x8A: case 0x98: case 0xB8:
++		case 0xE8: case 0xC8: case 0xCA: case 0x88: case 0x0A: case 0x4A:
++			cost += 2; break;
++		default:
++			return 0;
++		}
++		if ((op & 0xE4) == 0x84 && (op & 3) != 3) {	/* STY, STA, STX: 84-86, 8C-8E, 94, 95 */
++			v = (op & 3) == 1 ? a : (op & 3) == 2 ? x : y;
++			if (ea >= 0x2000 || !fn_wr[ea >> 11] || RAM[ea & 0x7FF] != v) return 0;
++		} else if (ea != ~0u) {
++			if (!fn_rd[ea >> 11]) return 0;
++			v = db = Page[ea >> 11][ea];
++		}
++		switch (op) {	/* operation */
++		case 0xA5: case 0xB5: case 0xAD: case 0xBD: case 0xB9: case 0xA9: a = v; ZN(a); break;
++		case 0xA6: case 0xAE: case 0xBE: case 0xA2: x = v; ZN(x); break;
++		case 0xA4: case 0xB4: case 0xAC: case 0xBC: case 0xA0: y = v; ZN(y); break;
++		case 0xC5: case 0xD5: case 0xCD: case 0xDD: case 0xD9: case 0xC9: CMPR(a); break;
++		case 0xE4: case 0xEC: case 0xE0: CMPR(x); break;
++		case 0xC4: case 0xCC: case 0xC0: CMPR(y); break;
++		case 0x25: case 0x35: case 0x2D: case 0x3D: case 0x39: case 0x29: a &= v; ZN(a); break;
++		case 0x05: case 0x15: case 0x0D: case 0x1D: case 0x19: case 0x09: a |= v; ZN(a); break;
++		case 0x45: case 0x55: case 0x4D: case 0x5D: case 0x59: case 0x49: a ^= v; ZN(a); break;
++		case 0x24: case 0x2C:
++			p = (p & ~(Z_FLAG | V_FLAG | N_FLAG)) | (ZNTable[a & v] & Z_FLAG) | (v & (V_FLAG | N_FLAG)); break;
++		case 0x18: p &= ~C_FLAG; break;
++		case 0x38: p |= C_FLAG; break;
++		case 0xB8: p &= ~V_FLAG; break;
++		case 0xAA: x = a; ZN(x); break;
++		case 0xA8: y = a; ZN(y); break;
++		case 0x8A: a = x; ZN(a); break;
++		case 0x98: a = y; ZN(a); break;
++		case 0xE8: x++; ZN(x); break;
++		case 0xC8: y++; ZN(y); break;
++		case 0xCA: x--; ZN(x); break;
++		case 0x88: y--; ZN(y); break;
++		case 0x0A: p = (p & ~C_FLAG) | (a >> 7); a <<= 1; ZN(a); break;
++		case 0x4A: p = (p & ~C_FLAG) | (a & 1); a >>= 1; ZN(a); break;
++		case 0x10: case 0x30: case 0x50: case 0x70: case 0x90: case 0xB0: case 0xD0: case 0xF0: {
++			static const uint8 flag[4] = { N_FLAG, V_FLAG, C_FLAG, Z_FLAG };
++			if (!!(p & flag[op >> 6]) == ((op >> 5) & 1)) {
++				lo = pc;
++				pc = (pc + (int8)v) & 0xFFFF;
++				extra = 1 + (((lo ^ pc) & 0x100) != 0);
++			} else db = op;	/* this core reads the displacement only when taken */
++			break; }
++		}
++		cost += extra;
++		n++;
++		fn_loop[n].regs = FN_REGS(pc, a, x, y, s, p);
++		fn_loop[n].cum = cost;
++		fn_loop[n].extra = extra;
++		fn_loop[n].db = db;
++	} while (pc != head);
++	#undef ZN
++	#undef CMPR
++	#undef CODE
++	if (fn_loop[n].regs != regs || fn_loop[0].db != db || tcount != extra) return 0;
++	fn_loop[0].regs = regs;
++	fn_loop[0].cum = 0;
++	fn_loop[0].extra = extra;
++	fn_loop_n = n;
++	fn_loop_at = 0;
++	return fn_loop_on = 1;
++}
++
++/* Advance X and timestamp along the recorded loop until the slice is used up
++ * or the interpreter has to take over (fn_loop_on cleared, X.count > 0). */
++static void fn_loop_run(void) {
++	const int cost = fn_loop[fn_loop_n].cum;
++
++	while (X.count > 0) {
++		const int c0 = fn_loop[fn_loop_at].cum, h0 = c0 - fn_loop[fn_loop_at].extra;
++		const int left = fn_apu_left(), end = c0 + (X.count + 47) / 48, event = h0 + left;
++		int total = (end - 1) / cost * cost, k = 1, hooked;
++
++		if (_IRQlow && (!(X.mooPI & I_FLAG) || (_IRQlow & (FCEU_IQRESET | FCEU_IQNMI | FCEU_IQNMI2 | FCEU_IQTEMP))))
++			goto leave;
++		while (total + fn_loop[k].cum < end) k++;	/* the instruction that uses up the slice */
++		if (total + fn_loop[k].cum - fn_loop[k].extra >= event) {	/* but one before it has an APU event */
++			if (event <= c0) goto leave;
++			total = (event - 1) / cost * cost;
++			for (k = 1; k <= fn_loop_n && total + fn_loop[k].cum - fn_loop[k].extra < event; k++) ;
++			if (k > fn_loop_n) { total += cost; k = 1; }
++			if (!fn_apu_quiet()) {	/* stop in front of it */
++				fn_loop_on = 0;
++				k--;
++			}
++		}
++		hooked = total + fn_loop[k].cum - fn_loop[k].extra - h0;
++		if (k == 0 && total + fn_loop[0].cum <= c0) break;	/* already there */
++		total += fn_loop[k].cum - c0;
++		if (hooked >= left) FCEU_SoundCPUHook(hooked);
++		else fn_sound_advance(hooked);
++		X.count -= total * 48;
++		timestamp += total;
++		fn_idle_count += total;
++		X.tcount = fn_loop[k].extra;
++		X.mooPI = fn_loop[(k ? k : fn_loop_n) - 1].regs >> 32;
++		X.A = fn_loop[k].regs;
++		X.X = fn_loop[k].regs >> 8;
++		X.Y = fn_loop[k].regs >> 16;
++		X.S = fn_loop[k].regs >> 24;
++		X.P = fn_loop[k].regs >> 32;
++		X.PC = fn_loop[k].regs >> 40;
++		X.DB = fn_loop[k].db;
++		fn_loop_at = k == fn_loop_n ? 0 : k;
++		if (!fn_loop_on) return;
++	}
++	return;
++leave:
++	fn_loop_on = 0;
++}
++
++/* After a taken short backward jump. Same registers as last time: maybe idle. */
++#define FN_IDLE(slot) { \
++	const uint64 regs = FN_REGS(_PC, _A, _X, _Y, _S, _P); \
++	if (fn_marks[slot] != regs) fn_marks[slot] = regs; \
++	else if (fn_loop_record(regs, _DB, _tcount)) goto done; \
++}
+ // Some of these operations will only make sense if you know what the flag constants are.
+ 
+ #define X_ZN(zort)  _P &= ~(Z_FLAG | N_FLAG); _P |= ZNTable[zort]
+@@ -125,6 +340,8 @@ static uint8 ZNTable[256];
+ 		_PC += disp;								\
+ 		if ((tmp ^ _PC) & 0x100)					\
+ 			ADDCYC(1);								\
++		if (disp < 0 && disp >= -48)				\
++			FN_IDLE(1);						\
+ 	} else _PC++;									\
+ }
+ 
+@@ -526,32 +743,57 @@ static void X6502_RunDebug(int32 cycles) {
+ 
+ static void X6502_RunNormal(int32 cycles)
+ #else
+-void X6502_Run(int32 cycles)
++static void fn_interpret(void)
+ #endif
+ {
+-	#define RdRAM RdRAMFast
+-	#define WrRAM WrRAMFast
+-	#define RdMem RdMemNorm
+-	#define WrMem WrMemNorm
++	/* Registers live in locals; X and timestamp are current only inside
++	   handlers and hooks (OUT before the call, IN after it). */
++	uint16 l_pc = X.PC;
++	uint8 l_a = X.A, l_x = X.X, l_y = X.Y, l_s = X.S, l_p = X.P, l_pi = X.mooPI, l_db = X.DB;
++	int32 l_count = X.count, l_tcount = X.tcount;
++	uint32 l_ts = timestamp;
++	/* Cycles until the APU hook has work, and the value at the last count. */
++	int l_left, l_left0;
+ 
+-	#if (defined(C80x86) && defined(__GNUC__))
+-	// Gives a nice little speed boost.
+-	register uint16 pbackus asm ("edi");
+-	#else
+-	uint16 pbackus;
+-	#endif
+-
+-	pbackus = _PC;
++	if (fn_map_dirty) fn_map_refresh();
++	l_left = l_left0 = fn_apu_left();
+ 
++	#define OUT() (fn_sound_advance(l_left0 - l_left), X.PC = l_pc, X.DB = l_db, X.count = l_count, X.tcount = l_tcount, timestamp = l_ts)
++	#define IN() (l_db = X.DB, l_count = X.count, l_tcount = X.tcount, l_ts = timestamp, l_left = l_left0 = fn_apu_left())
++	#define RdRAM(A) (l_db = RAM[A])
++	#define WrRAM(A, V) (RAM[A] = (V))
++	#define RdMem(A) __extension__ ({ \
++		const uint32 a_ = (A); \
++		if (__builtin_expect(fn_rd[a_ >> 11], 1)) l_db = Page[a_ >> 11][a_]; \
++		else { uint8 v_; OUT(); v_ = ARead[a_](a_); IN(); l_db = v_; if (fn_map_dirty) fn_map_refresh(); } \
++		l_db; })
++	#define WrMem(A, V) __extension__ ({ \
++		const uint32 a_ = (A); \
++		const uint8 v_ = (V); \
++		if (__builtin_expect(fn_wr[a_ >> 11], 1)) { if (a_ < 0x2000 || (PRGIsRAM[a_ >> 11] && Page[a_ >> 11])) Page[a_ >> 11][a_] = v_; } \
++		else { OUT(); BWrite[a_](a_, v_); IN(); if (fn_map_dirty) fn_map_refresh(); } })
+ 	#undef _PC
+-	#define _PC pbackus
+-
+-	if (PAL)
+-		cycles *= 15;	// 15*4=60
+-	else
+-		cycles *= 16;	// 16*4=64
+-
+-	_count += cycles;
++	#undef _A
++	#undef _X
++	#undef _Y
++	#undef _S
++	#undef _P
++	#undef _PI
++	#undef _DB
++	#undef _count
++	#undef _tcount
++	#undef _ts
++	#define _PC l_pc
++	#define _A l_a
++	#define _X l_x
++	#define _Y l_y
++	#define _S l_s
++	#define _P l_p
++	#define _PI l_pi
++	#define _DB l_db
++	#define _count l_count
++	#define _tcount l_tcount
++	#define _ts l_ts
+ 
+ 	while (_count > 0) {
+ 		int32 temp;
+@@ -592,8 +834,7 @@ void X6502_Run(int32 cycles)
+ 			_IRQlow &= ~(FCEU_IQTEMP);
+ 			if (_count <= 0) {
+ 				_PI = _P;
+-				X.PC = pbackus;
+-				return;
++				goto done;
+ 			}	// Should increase accuracy without a
+ 				// major speed hit.
+ 		}
+@@ -605,21 +846,42 @@ void X6502_Run(int32 cycles)
+ 
+ 		temp = _tcount;
+ 		_tcount = 0;
+-		if (MapIRQHook) MapIRQHook(temp);
+-		if (!overclocked)
+-			FCEU_SoundCPUHook(temp);
+-		X.PC = pbackus;
++		if (__builtin_expect(MapIRQHook != 0, 0)) {
++			OUT();
++			MapIRQHook(temp);
++			IN();
++		}
++		l_left -= temp;
++		if (__builtin_expect(l_left <= 0, 0)) {
++			int due = l_left0 - l_left;
++			l_left0 = l_left;	/* the hook counts these itself */
++			OUT();
++			FCEU_SoundCPUHook(due);
++			IN();
++		}
+ 		_PC++;
+ 		switch (b1) {
+ 			#include "ops.h"
+ 		}
+ 	}
++done:
++	OUT();
++	X.A = l_a;
++	X.X = l_x;
++	X.Y = l_y;
++	X.S = l_s;
++	X.P = l_p;
++	X.mooPI = l_pi;
++}
+ 
+-	#undef _PC
+-	#define _PC X.PC
+-	_PC = pbackus;
+-	#undef RdRAM
+-	#undef WrRAM
++void X6502_Run(int32 cycles)
++{
++	X.count += cycles * (PAL ? 15 : 16);	/* 15*4=60, 16*4=64 */
++	if (fn_loop_on) fn_loop_run();
++	while (X.count > 0) {
++		fn_interpret();	/* until the slice is used up or a loop is recorded */
++		if (fn_loop_on) fn_loop_run();
++	}
+ }
+ 
+ #ifdef FCEUDEF_DEBUGGER

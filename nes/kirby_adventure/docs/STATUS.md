@@ -29,7 +29,7 @@
   - 16-bit Kirby room position (`0x0083`/`0x0095` X, `0x00B9`/`0x00CB` Y; entity slot 0 of 18, stride `0x12`)
   - 16-bit Camera scroll (`0x00DD`/`0x00DE` X, `0x00DF`/`0x00E0` Y)
   - Global room ID (`0x055E`), universal Goal/Bonus room (`0x2A`), instant door-entry transition indices (`0x056B`/`0x056C`), HP (`0x0597`, max `0x0596`=47), lives (`0x0599`), action (`0x05E1`), ability (`0x05E3`), score (`0x0593`)
-- Built parallel `RetroGameFactory` (`jobs=4`) + `beam_search` solver in `solver.py` and resumable checkpoint runner in `scripts/solve_game.py`
+- Built parallel `NesFastFactory` + `beam_search` solver in `solver.py` and resumable checkpoint runner in `scripts/solve_game.py`
 - Cleared Stage 1-1 from cold power-on (`retro.State.NONE`) with 0 hits taken (47/47 HP), verified deterministic power-on replay + MP4/manifest/npz export
 - Confirmed Stage 1-2 entry (`0x2F`) and traversal to the end-of-room Warp Star (`wx ~ 900, wy ~ 88`)
 

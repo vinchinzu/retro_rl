@@ -22,6 +22,7 @@ ROMs; that job is import/docs hygiene.
 | ML extra | `uv sync --frozen --extra ml` then `uv run pytest retro_harness/fighters/tests retro_harness/platformer/tests -m "not rom"` | Optional Gymnasium/Torch/Stable-Baselines imports collect |
 | All-game no-ROM | `RETRO_RL_TEST_TIER=game-no-rom uv run pytest snes nes -m "not rom and not ml"` | Game-owned unit/offline tests collect; real integrations stay skipped |
 | Real-ROM smoke | `RETRO_RL_RUN_ROM_SMOKE=1 uv run pytest -m rom_smoke` | Selected local smoke matrix boots and steps real integrations |
+| NES search core | `uv run python -m retro_harness.fastcore.nes verify`, then `… replay` | The fast core matches stable-retro frame by frame, and published tapes still reach their final RAM. Run after touching the core, its host or `env.py` in `retro_harness` |
 
 CI runs the first three. ROM smoke is local.
 
