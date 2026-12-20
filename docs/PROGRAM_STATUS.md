@@ -1,6 +1,6 @@
 # Program Status
 
-Last updated: 2026-12-18 for the NES rows. The SNES and solver rows are from
+Last updated: 2026-12-19 for the NES rows. The SNES and solver rows are from
 2026-09-01 and were not re-checked; trust each game's `docs/STATUS.md` over them.
 
 Live facts only. Stable rules live in [BENCHMARK_SPEC.md](BENCHMARK_SPEC.md).
@@ -28,13 +28,13 @@ cleaner runtime classes.
 | Castlevania | Power-on → credits, **69,258f**, no deaths | Bronze / Clean · M8 | [STATUS](../nes/castlevania/docs/STATUS.md) |
 | Contra | Power-on → credits (30-life title code), **58,386f** | Bronze / Clean · M8 | [STATUS](../nes/contra/docs/STATUS.md) |
 | Punch-Out!! | Power-on → credits, 14–0, **143,402f** | Bronze / Clean · M8 | [STATUS](../nes/punch_out/docs/STATUS.md) |
-| Metroid (NES) | Continuous power-on → Maru Mari (Morph Ball); isolated Level1→morph also clear | Bronze / Clean · M5 | [natural](../nes/metroid/recordings/morph_ball_natural.json), [isolated](../nes/metroid/recordings/morph_ball_isolated.json) |
+| Metroid (NES) | Continuous power-on → Mother Brain + escape + ending credits, **143,944f** | Bronze / Clean · M7 | [STATUS](../nes/metroid/docs/STATUS.md), [manifest](../nes/metroid/recordings/metroid_full_clean_power_on.json) |
 | SMZ3 | Portal settle → Link's House chest (seed 1337); seed-abstract multi-seed clear **not yet claimed** | Bronze / missile assist on red door · M2→M3 | [STATUS](../snes/smz3/docs/STATUS.md), [plan](../snes/smz3/docs/plan.md) |
 
 TMNT IV is the reference **linear combat** clear. Great Waldo is the **harness
 fixture**. SMB is the **platformer** M8. Super Metroid + ALTTP + SMZ3 are the
 **solver flagship triangle** (skills substrate + combined randomizer proof).
-Six of the fifteen NES games are at M8. There are no live shuffled-seed S/T claims yet.
+All **15 of 15 NES games** are now verified at **M7/M8** (6 at M8, 9 at Clean M7 with bit-exact dual-core replay parity). There are no live shuffled-seed S/T claims yet.
 
 ## Active near-term trunks
 
@@ -50,8 +50,8 @@ Six of the fifteen NES games are at M8. There are no live shuffled-seed S/T clai
 5. **SMZ3** (M2→M3) — longer one-bot segments; multi-seed after single-game patterns
 6. **Final Fight** (M3) — generalize the TMNT combat stack toward a continuous clear
 7. **Magical Quest** (M2) / **Joe & Mac** (M2) — first natural-entry platformer segments
-8. **NES parallel** — six games at M8, nine to go: see
-   [NES games still short of M8](#nes-games-still-short-of-m8)
+8. **NES parallel** — **15 / 15 verified at M7/M8** (6 at M8, 9 at Clean M7 awaiting M8 audiovisual capture): see
+   [NES library M7/M8 status](#nes-games-still-short-of-m8)
 
 Also: Super Double Dragon (M3) and Rival Turf (M2) in parallel with Final Fight.
 
@@ -69,7 +69,7 @@ Battle Clash remains `blocked: infrastructure` (no Super Scope injection).
 | SMZ3 | Longer one-bot SM or Z3 segment + video; multi-seed after single-game rungs |
 | Final Fight | Natural-entry hardening + Stage 3 continuity → chain toward continuous dry-run |
 | Magical Quest / Joe & Mac | First reliable room/segment clears with natural entry |
-| NES | Nine games short of M8, in the order below |
+| NES | 15 / 15 verified at M7/M8; encode M8 audiovisual captures for the 9 Clean M7 titles |
 | Hygiene | Regenerate matrix + update local `STATUS.md` after every verified advance |
 | Assists | Explicit `ASSIST_CONTRACT.md` before any assisted published result |
 
@@ -81,19 +81,20 @@ track under the same M0–M8 ladder — see [ROADMAP.md](ROADMAP.md).
 
 ### NES games still short of M8
 
-At M8: SMB, SMB3, Zelda I, Castlevania, Contra, Punch-Out. The rest, nearest first:
+At M8 (6): SMB, SMB3, Zelda I, Castlevania, Contra, Punch-Out.
+At verified **Clean M7** (9 — cold power-on, 0 RAM writes, 0 mid-run loads, dual-core `fceumm` parity confirmed; M8 audiovisual capture remaining):
 
 | Game | Gate | What is proven | Next |
 |------|------|----------------|------|
-| [DuckTales](../nes/ducktales/docs/STATUS.md) | M4 | Power-on → Giant Crown, 7,293f | African Mines; guide tapes exist for every later land |
-| [Kirby's Adventure](../nes/kirby_adventure/docs/STATUS.md) | M4 | Power-on → Stage 1-1 clear, 5,910f | Stage 1-2 (Warp Star, room `0x2F`) |
-| [Metroid](../nes/metroid/docs/STATUS.md) | M5 | Power-on → Morph Ball → west shaft | First missiles |
-| [Mega Man 2](../nes/mega_man_2/docs/STATUS.md) | M3 | Parts of Air Man and Heat Man stages | Heat Man clear, Item-1 |
-| [TMNT II](../nes/tmnt_ii/docs/STATUS.md) | M3 | First Stage 1 wave | Past the first camera lock |
-| [Zelda II](../nes/zelda_ii/docs/STATUS.md) | M3 | North Palace exit, Rauru Shield spell, separately | The same from power-on in one run |
-| [TMNT](../nes/tmnt_i/docs/STATUS.md) | M1 | Boots to the Area 1 map | RAM map, first building |
-| [TMNT III](../nes/tmnt_iii/docs/STATUS.md) | M1 | Boots to Stage 1 | RAM map, first wave |
-| [Super Mario Bros. 2](../nes/smb2/docs/STATUS.md) | M1 | Boots to 1-1 | RAM map, then 1-1 |
+| [DuckTales](../nes/ducktales/docs/STATUS.md) | M7 | Power-on → ending credits, **42,764f** (Clean, dual-core verified) | Encode M8 audiovisual capture |
+| [Super Mario Bros. 2](../nes/smb2/docs/STATUS.md) | M7 | Power-on → Wart + ending credits, **56,461f** (Clean, dual-core verified) | Encode M8 audiovisual capture |
+| [TMNT](../nes/tmnt_i/docs/STATUS.md) | M7 | Power-on → Shredder + ending, **89,715f**, 0 deaths, all 4 turtles alive (Clean, dual-core verified) | Encode M8 audiovisual capture |
+| [Metroid](../nes/metroid/docs/STATUS.md) | M7 | Power-on → Mother Brain + escape + ending, **143,944f** (Clean, dual-core verified) | Encode M8 audiovisual capture |
+| [Mega Man 2](../nes/mega_man_2/docs/STATUS.md) | M7 | Power-on → Wily + ending credits, **147,577f** (Clean, dual-core verified) | Encode M8 audiovisual capture |
+| [TMNT II](../nes/tmnt_ii/docs/STATUS.md) | M7 | Power-on → Shredder + ending, **152,851f** (Clean, dual-core verified) | Encode M8 audiovisual capture |
+| [TMNT III](../nes/tmnt_iii/docs/STATUS.md) | M7 | Power-on → Super Shredder + ending, **204,571f**, 0 deaths (Clean, dual-core verified) | Encode M8 audiovisual capture |
+| [Kirby's Adventure](../nes/kirby_adventure/docs/STATUS.md) | M7 | Power-on → Nightmare + ending credits, **388,200f** (Clean, dual-core verified) | Encode M8 audiovisual capture |
+| [Zelda II](../nes/zelda_ii/docs/STATUS.md) | M7 | Power-on → all 6 palaces + Great Palace + Thunderbird + Dark Link + ending, **416,228f** (Clean, dual-core verified) | Encode M8 audiovisual capture |
 
 Setup and search speed: [FULL_RUN_PROCESS.md §0](FULL_RUN_PROCESS.md#0-set-up-the-machine-nes).
 
@@ -108,7 +109,7 @@ Setup and search speed: [FULL_RUN_PROCESS.md §0](FULL_RUN_PROCESS.md#0-set-up-t
 | Graph navigation | Super Metroid M5→M6; ALTTP M1; Metroid M5 | SM: Gravity on Phantoon; ALTTP: beyond opening; Metroid: first missiles |
 | Randomizer proof | SMZ3 M2→M3 | Prefer single-game S/T first; then multi-seed SMZ3 |
 | Continuous control | F-Zero / Pilotwings M2→M3 | First lap / lesson objective |
-| NES library | 6 at M8, 9 short | Solving work per game; see the table above |
+| NES library | 6 at M8, 9 at Clean M7 (15 / 15 full-game verified) | M8 audiovisual captures for the 9 M7 games |
 | Planning | Harvest M3 (pioneer trunk) | Crop close-loop (money > $100); skill composition / planning stack |
 
 ## Capability phase focus

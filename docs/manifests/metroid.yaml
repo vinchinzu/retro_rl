@@ -5,8 +5,8 @@ genre_tracks:
   - metroidvania_navigation
   - graph_navigation
 capability_phase: 4
-project_state: segment_verified
-maturity: M5
+project_state: continuous_dry_run
+maturity: M7
 runtime_class: bronze
 intervention_class: clean
 popularity: very_high
@@ -15,14 +15,16 @@ transfer_value: very_high
 ending_definition: credits after defeating Mother Brain and escape
 start_contract: power_on
 completion_contract: full_credits
-best_manifest: nes/metroid/recordings/morph_ball_natural.json
+best_manifest: nes/metroid/recordings/metroid_full_clean_power_on.json
 best_video: null
 assist_contract: null
 status_doc: nes/metroid/docs/STATUS.md
 plan_doc: nes/metroid/docs/plan.md
-last_verified: 2026-07-27
-blocker: morph return + (5,14) door for first missiles; then bombs
+last_verified: 2026-12-18
+blocker: "encode M8 audiovisual capture"
 notes: >-
-  M5: power-on → Maru Mari (morph). First-missiles scaffolding in place; east
-  corridor probe to (5,14). retro_harness.adventure RouteGraph second consumer with
-  zelda_i. Bronze Clean.
+  M7: Full Any% Clean Bronze cold power-on completion (143,944 frames, 164
+  chained segments, 0 RAM writes, 0 mid-run loads) through Kraid, Ridley,
+  Tourian (5 Zebetites + Mother Brain), Escape Shaft, and Mission Complete
+  ending screen. Bit-exact dual-core parity verified on stable-retro and
+  retro_harness.fastcore.nes.

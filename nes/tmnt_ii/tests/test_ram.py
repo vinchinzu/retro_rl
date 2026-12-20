@@ -3,9 +3,13 @@ from __future__ import annotations
 import numpy as np
 
 from tmnt_ii.ram import (
+    ADDR_BOSS_HP,
+    ADDR_ENDING_PHASE,
     ADDR_HEALTH,
     ADDR_LIVES,
     ADDR_SCORE,
+    ADDR_STAGE,
+    is_ending_or_credits,
     is_level1_ready,
     parse_game_state,
     player_screen_x,
@@ -15,8 +19,19 @@ from tmnt_ii.ram import (
 def test_parse_game_state_menu_by_default() -> None:
     ram = np.zeros(0x800, dtype=np.uint8)
     state = parse_game_state(ram, frame=0)
-    assert state.extras["ram_map_partial"] is True
+    assert state.extras["ram_map_partial"] is False
     assert state.mode.name == "MENU"
+
+
+def test_is_ending_or_credits() -> None:
+    ram = np.zeros(0x800, dtype=np.uint8)
+    assert is_ending_or_credits(ram) is False
+    ram[ADDR_STAGE] = 12
+    ram[ADDR_ENDING_PHASE] = 8
+    ram[ADDR_BOSS_HP] = 0
+    assert is_ending_or_credits(ram) is True
+    ram[ADDR_BOSS_HP] = 10
+    assert is_ending_or_credits(ram) is False
 
 
 def test_parse_game_state_playing_when_ready() -> None:

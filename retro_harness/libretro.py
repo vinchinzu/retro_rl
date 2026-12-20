@@ -23,6 +23,7 @@ so both repositories share installed cores out of the box.
 from __future__ import annotations
 
 import ctypes
+import gzip
 import json
 import os
 import platform
@@ -398,6 +399,7 @@ def _load_host_cdll() -> ctypes.CDLL:
     lib.lh_base_height.restype = ctypes.c_uint
     lib.lh_set_capture.argtypes = [ctypes.c_int, ctypes.c_int]
     lib.lh_set_buttons.argtypes = [ctypes.c_uint, ctypes.c_uint]
+    lib.lh_set_button_mask.argtypes = [ctypes.c_uint16]
     lib.lh_power.argtypes = []
     lib.lh_reset.argtypes = []
     lib.lh_step.argtypes = []
@@ -405,10 +407,17 @@ def _load_host_cdll() -> ctypes.CDLL:
     lib.lh_run_cycle.argtypes = [ctypes.c_void_p, ctypes.c_int, ctypes.c_int, ctypes.c_int]
     lib.lh_step_read_u16.argtypes = [ctypes.c_uint16, ctypes.c_void_p, ctypes.c_int, ctypes.c_void_p]
     lib.lh_state_size.restype = ctypes.c_size_t
+    lib.lh_fast_state_size.restype = ctypes.c_size_t
     lib.lh_save.argtypes = [ctypes.c_void_p, ctypes.c_size_t]
     lib.lh_save.restype = ctypes.c_int
+    lib.lh_save_fast.argtypes = [ctypes.c_void_p, ctypes.c_size_t]
+    lib.lh_save_fast.restype = ctypes.c_int
     lib.lh_restore.argtypes = [ctypes.c_void_p, ctypes.c_size_t]
     lib.lh_restore.restype = ctypes.c_int
+    lib.lh_hash_wram.argtypes = [ctypes.c_int]
+    lib.lh_hash_wram.restype = ctypes.c_uint64
+    lib.lh_hash_addrs.argtypes = [ctypes.c_void_p, ctypes.c_int]
+    lib.lh_hash_addrs.restype = ctypes.c_uint64
     lib.lh_rollout_u16.argtypes = [
         ctypes.c_void_p,
         ctypes.c_size_t,
@@ -519,11 +528,14 @@ class LibretroEmulator:
         self._on_mutate = on_mutate
         self._system = system.lower()
         self._bit_mask = NES_JOYPAD_MASK if self._system == "nes" else 0xFFFF
+        self._lib.lh_set_button_mask(self._bit_mask)
         self._default_fps = float(NTSC_NES_FPS if self._system == "nes" else NTSC_SNES_FPS)
         self._default_audio_rate = 44100.0 if self._system == "nes" else 32040.5
         self.state_size = int(lib.lh_state_size())
-        self.fast_state_size = self.state_size
+        self.fast_state_size = int(lib.lh_fast_state_size()) or self.state_size
+        self._has_fast_state = self.fast_state_size != self.state_size
         self._out = ctypes.create_string_buffer(max(1, self.state_size))
+        self._fast_out = ctypes.create_string_buffer(max(1, self.fast_state_size))
         self._masks: dict[tuple[str, tuple[int, ...], bytes], int] = {}
 
     def _ensure_buf(self) -> int:
@@ -531,7 +543,11 @@ class LibretroEmulator:
         if size > len(self._out):
             self._out = ctypes.create_string_buffer(size)
         self.state_size = size
-        self.fast_state_size = size
+        fast_sz = int(self._lib.lh_fast_state_size()) or size
+        if fast_sz > len(self._fast_out):
+            self._fast_out = ctypes.create_string_buffer(fast_sz)
+        self.fast_state_size = fast_sz
+        self._has_fast_state = fast_sz != size
         return size
 
     def _raw_state(self) -> bytes:
@@ -560,7 +576,18 @@ class LibretroEmulator:
         raw = self._raw_state()
         return tag_state(self._backend_id, raw) if self._tag_states else raw
 
+    def get_fast_state(self) -> bytes:
+        """Flat raw snapshot (accepted by ``set_state`` / ``restore_from`` on the same core)."""
+        if not self._has_fast_state:
+            return self.get_state()
+        sz = self.fast_state_size
+        if sz <= 0 or not self._lib.lh_save_fast(self._fast_out, sz):
+            raise RuntimeError(f"libretro ({self._backend_id}): save_fast failed")
+        return self._fast_out.raw[:sz]
+
     def set_state(self, blob: bytes) -> bool:
+        if len(blob) >= 2 and blob[0] == 0x1F and blob[1] == 0x8B:
+            blob = gzip.decompress(blob)
         ident, raw = unwrap_state(blob)
         if ident is not None and ident != self._backend_id:
             raise ValueError(
@@ -573,6 +600,16 @@ class LibretroEmulator:
         return True
 
     def save_into(self, address: int, size: int | None = None) -> None:
+        if self._has_fast_state:
+            needed = self.fast_state_size
+            cap = needed if size is None else int(size)
+            if cap < needed:
+                raise ValueError(
+                    f"libretro ({self._backend_id}): slot capacity {cap} < fast_state_size {needed}"
+                )
+            if not self._lib.lh_save_fast(ctypes.c_void_p(address), needed):
+                raise RuntimeError(f"libretro ({self._backend_id}): save_into (fast) failed")
+            return
         needed = self._ensure_buf()
         cap = needed if size is None else int(size)
         if cap < needed:
@@ -625,10 +662,24 @@ class LibretroEmulator:
 
     def run_masks(self, masks: np.ndarray, frames: int, offset: int = 0) -> None:
         """Step ``frames`` frames cycling ``masks`` from ``offset``, without returning to Python between frames."""
-        cycle = np.ascontiguousarray(masks, dtype=np.uint16) & np.uint16(self._bit_mask)
+        if (
+            isinstance(masks, np.ndarray)
+            and masks.dtype == np.uint16
+            and masks.flags.c_contiguous
+        ):
+            cycle = masks
+        else:
+            cycle = np.ascontiguousarray(masks, dtype=np.uint16)
         self._lib.lh_run_cycle(cycle.ctypes.data, len(cycle), int(frames), int(offset))
         if self._on_mutate is not None:
             self._on_mutate()
+
+    def hash_ram(self, addrs: np.ndarray | None = None, *, include_sram: bool = False) -> int:
+        """Fast non-zero 64-bit C hash of live WRAM (or selected byte offsets)."""
+        if addrs is not None:
+            arr = addrs if (isinstance(addrs, np.ndarray) and addrs.dtype == np.uint32 and addrs.flags.c_contiguous) else np.ascontiguousarray(addrs, dtype=np.uint32)
+            return int(self._lib.lh_hash_addrs(arr.ctypes.data, len(arr)))
+        return int(self._lib.lh_hash_wram(1 if include_sram else 0))
 
     def set_capture(self, *, video: bool, audio: bool) -> None:
         """Turn pixel and sample capture on or off between frames."""
@@ -683,6 +734,9 @@ class LibretroEmulator:
         return np.ctypeslib.as_array(buf).reshape(frames, 2).copy()
 
 
+_ACTIVE_LIBRETRO_ENVS: list[LibretroEnv] = []
+
+
 class LibretroEnv:
     """In-process libretro environment matching ``RetroEnv`` + ``FastEnv``."""
 
@@ -721,6 +775,7 @@ class LibretroEnv:
         self._step_masks: dict[tuple[str, bytes], int] = {}
 
         self._open_core()
+        _ACTIVE_LIBRETRO_ENVS.append(self)
 
     def _open_core(self) -> None:
         self._lib.lh_clear_options()
@@ -958,7 +1013,18 @@ class LibretroEnv:
     def close(self) -> None:
         if not self._closed:
             self._closed = True
-            self._lib.lh_close()
+            try:
+                _ACTIVE_LIBRETRO_ENVS.remove(self)
+            except ValueError:
+                pass
+            # libretro_host.so holds a single active core/ROM per process; do not
+            # tear it down if another live LibretroEnv still owns the same core+ROM.
+            still_in_use = any(
+                (not e._closed) and e.core_path == self.core_path and e.rom_path == self.rom_path
+                for e in _ACTIVE_LIBRETRO_ENVS
+            )
+            if not still_in_use:
+                self._lib.lh_close()
             self._tmpdir.cleanup()
 
 

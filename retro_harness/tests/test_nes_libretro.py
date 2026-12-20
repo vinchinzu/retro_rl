@@ -331,3 +331,81 @@ def test_cores_cli_lists_nes_cores() -> None:
     assert "mesen" in res.stdout
     assert "nestopia" in res.stdout
     assert "fceumm" in res.stdout
+
+
+def _eval_nes_smoke(ram: bytes, frame: int, _ctx: object) -> tuple[float, object, bool, bool]:
+    return float(frame + ram[0x10]), (ram[0x10] // 8,), False, False
+
+
+@pytest.mark.skipif(not BUILT_LIB.is_file(), reason="run retro_harness/fastcore/build_nes.sh")
+def test_fast_nes_raw_snapshot_c_hash_and_beam_fcs_output() -> None:
+    """Flat !FNRAW01 snapshots, C RAM hashing, and canonical FCS SearchResult.final_state."""
+    import ctypes
+    import stable_retro
+    from retro_harness.fastcore.nes import make_nes_env
+    from retro_harness.fastcore.pool import shutdown_pools
+    from retro_harness.search import NesFastFactory, beam_search
+
+    rom = _find_nes_rom()
+    if rom is None:
+        pytest.skip("no local .nes ROM found")
+
+    env = make_nes_env(rom)
+    try:
+        env.reset()
+        masks = np.array([0, 128, 128 | 256], dtype=np.uint16)
+        env.em.run_masks(masks, 120)
+
+        assert env.em.fast_state_size < env.em.state_size
+        raw_fast = env.em.get_fast_state()
+        assert raw_fast.startswith(b"!FNRAW01")
+        fcs_before = env.em.get_state()
+        assert fcs_before.startswith(b"FCS")
+
+        buf = (ctypes.c_uint8 * env.em.fast_state_size)()
+        addr = ctypes.addressof(buf)
+        env.em.save_into(addr, env.em.fast_state_size)
+        env.em.run_masks(masks, 24)
+        env.em.restore_from(addr, env.em.fast_state_size)
+        assert env.em.get_state() == fcs_before
+
+        # C-level RAM hashing: detects watched byte changes, ignores unwatched bytes.
+        addrs = np.array([0x0010, 0x0011, 0x0012], dtype=np.uint32)
+        h_all_0 = env.em.hash_ram()
+        h_sel_0 = env.em.hash_ram(addrs)
+        assert h_all_0 != 0 and h_sel_0 != 0
+
+        orig_unwatched = int(env.wram[0x0050])
+        env.data.memory.assign(0x0050, "|u1", (orig_unwatched ^ 0xFF) & 0xFF)
+        assert env.em.hash_ram(addrs) == h_sel_0
+        assert env.em.hash_ram() != h_all_0
+        env.data.memory.assign(0x0050, "|u1", orig_unwatched)
+
+        orig_watched = int(env.wram[0x0011])
+        env.data.memory.assign(0x0011, "|u1", (orig_watched ^ 0x55) & 0xFF)
+        assert env.em.hash_ram(addrs) != h_sel_0
+        env.data.memory.assign(0x0011, "|u1", orig_watched)
+    finally:
+        env.close()
+
+    # Beam search with dedup=True must return a canonical FCS final_state loadable by stable-retro.
+    try:
+        res = beam_search(
+            fcs_before,
+            NesFastFactory(rom_path=rom),
+            _eval_nes_smoke,
+            ("-", "R", "ST", "A"),
+            system="nes",
+            chunk=4,
+            width=4,
+            max_steps=4,
+            jobs=2,
+            dedup=True,
+        )
+        assert res.final_state is not None
+        assert res.final_state.startswith(b"FCS")
+        stock = stable_retro.RetroEmulator(str(rom))
+        stock.set_state(res.final_state)
+        stock.step()
+    finally:
+        shutdown_pools()

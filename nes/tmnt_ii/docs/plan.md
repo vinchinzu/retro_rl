@@ -2,24 +2,30 @@
 
 ## Goal
 
-Advance from M3 (first wave) toward a verified continuous clear of
-Teenage Mutant Ninja Turtles II: The Arcade Game.
+Promote the verified M7 Clean Bronze cold power-on clear (`152,851` frames,
+0 RAM writes, 0 mid-run loads, 0 title codes) to M8 audiovisual capture and
+optional speed/quality refinements.
+
+## Completed
+
+- **M1–M6:** Full WRAM 18-slot entity instrumentation (`ram.py`), full-game
+  reactive policy (`policy.py::reactive_policy`), and chained checkpoints
+  across all 12 stages (`s00_boot` through `s11_krang_shredder`).
+- **M7 (2026-12-19):** Verified cold power-on tape
+  `recordings/tmnt_ii_full_clean_power_on.npz` + manifest + dual-core
+  (`stable-retro` fceumm & `fceumm_fast_libretro.so`) RAM parity + visual
+  ending confirmation (`ending_start.png`, `ending_mid.png`, `ending_credits.png`).
 
 ## Next milestones
 
-1. **Past first lock** — score≥8–10 and camera advance; map lock flag.
-2. **M2 complete** — enemy slots, stage/area, death/continue.
-3. **M4 natural-entry** — same first wave from power-on / boot script
-   (not only `Level1.state`).
-4. Chain Stage 1 packs under `Stage1Policy` / shared combat helpers.
-
-## Bottleneck
-
-Right-edge screen lock after early kills: pure RIGHT+B stalls at score 4;
-need face-LEFT B (done for score 5). Next packs need unlock + targeting.
+1. **M8 audiovisual capture:** Render `tmnt_ii_full_clean_power_on.npz` from
+   cold power-on to H.264/AAC MP4 with audio verification and update
+   `docs/manifests/tmnt_ii.yaml` (`best_video`, `maturity: M8`).
+2. *(Optional stretch)* Trim frames on scrolling legs and Shredder to achieve a
+   0-death Shredder clear and faster runtime closer to Any% RTA (~110k frames).
 
 ## Notes
 
-- Platform: NES (fceumm via stable-retro custom integration).
+- Platform: NES (`fceumm` via `stable-retro` and `fceumm_fast_libretro.so`).
 - Shared ROM root: `roms/Nintendo/NES/`.
-- Transfer target: SNES TMNT IV combat stack (`retro_harness.combat`).
+- Core cap for local solver/replay runs: `RETRO_MAX_JOBS=2 --jobs 2`.

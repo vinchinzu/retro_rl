@@ -1,27 +1,16 @@
 # Plan — Zelda II (NES)
 
-## Goal
+## Status
 
-Advance from M3 (isolated segments verified) toward a verified Clean continuous clear of Zelda II: The Adventure of Link.
+**Clean M7 COMPLETE (2026-12-19).** Full cold power-on tape `nes/zelda_ii/recordings/zelda_ii_full_clean_power_on.{npz,json}` (`416,228f`, `6,937.13s`, 0 RAM writes, 0 mid-run state loads) cleared dual-core replay parity (`stable-retro` & fast core, final RAM SHA-256 `074234c1286447c3330826ddf6702348f59425ea38d9d145813b8ec859109691`). Ending visually verified (`recordings/ending_credits.png` — `"YOU SAVED HYRULE AND YOU ARE A REAL HERO!"`).
 
-## Next milestones
+## Completed Campaign Pieces
 
-1. **M4 natural-entry** — chain cold power-on (`retro.State.NONE`) → file select →
-   North Palace exit → West Hyrule road → Town of Rauru → Shield spell
-   (`$077B == 1`) with zero state loads and zero RAM writes.
-2. **M5 chained suffix** — exit Rauru Wise Man house & town → cross Parapa Cave
-   (dark side-scroll combat) → enter Parapa Palace (Palace 1).
-3. **Palace 1 (Parapa)** — map enemy/boss HP slots (`$00C2..$00C7`), collect
-   Candle (`$0785`), defeat Horsehead, place Crystal 1 (`$0794: 6 → 5`).
-4. **M6–M8 campaign** — Palaces 2–6, required spells/items, Great Palace
-   (Thunderbird + Dark Link corner crouch-stab), continuous dry run + capture.
+- Pieces 1–6: Palace 3 (Raft, Rebonack) → East Hyrule & Maze Island (MC #3, Child) → Darunia (Reflect) → Palace 4 (Boots, Carock 0-dmg) → Palace 5 (Flute, Gooma 0-dmg) → New/Old Kasuto (MC #4, Spell, Magical Key, Thunder) → Palace 6 (Cross, Barba 0-dmg, Crystal 6).
+- Piece 7: Valley of Death → Great Palace (`r0→r49→r52`, 0 deaths) → `r52` Red Magic Jar (`255 MP`) → Thunderbird exposed via Thunder & defeated (0-dmg, `hp=47`) → Dark Link defeated (0-dmg, `hp=47, lives=1`) → Triforce & ending credits (`$076C == 4`).
+- Piece 8: Cold power-on splice audit (`12q1c→12q1d` & `12t2c→12t2d`, exact `n_diff == 0`), `sidescroll.py` trimmed to `980` LOC, scratch debug cleanup, `finalize_nes_m7(..., verify_dual_core=True)`, ending PNG visual verification, docs & manifest promoted to Clean M7.
 
-## Bottleneck
+## Optional Future Work (M8)
 
-Natural-entry M4 verification from cold power-on through North Palace exit and Rauru Shield spell, followed by Parapa Cave / Palace 1 side-scroll combat.
-
-## Notes
-
-- Platform: NES (fceumm via `stable-retro` custom integration `ZeldaII-Nes`).
-- Shared ROM root: `roms/Nintendo/NES/`.
-- Research dossier & RAM provenance: [dossier.md](dossier.md), [ram_map.md](ram_map.md).
+- Promote reusable Great Palace / boss helpers if a second game needs multi-phase boss beam templates.
+- Optionally add a single-command `campaign.py` verifier / video export and optimize route speed (e.g., avoid the two deliberate death-warps in P3/P4 or reduce Palace 5 backtracking).

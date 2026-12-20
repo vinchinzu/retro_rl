@@ -3,24 +3,28 @@ title: "Zelda II: The Adventure of Link"
 directory: nes/zelda_ii
 genre_tracks:
   - graph_navigation
-capability_phase: 4
-project_state: segment_verified
-maturity: M3
+capability_phase: 7
+project_state: full_game_verified
+maturity: M7
 runtime_class: bronze
 intervention_class: clean
 popularity: high
 engineering_effort: medium
 transfer_value: medium
-ending_definition: credits after Grand Palace / Dark Link
-start_contract: power_on
+ending_definition: credits after Great Palace / Thunderbird / Dark Link ("YOU SAVED HYRULE AND YOU ARE A REAL HERO!")
+start_contract: cold_power_on
 completion_contract: full_credits
-best_manifest: nes/zelda_ii/recordings/rauru_shield/rauru_shield.json
+best_manifest: nes/zelda_ii/recordings/zelda_ii_full_clean_power_on.json
 best_video: null
 assist_contract: null
 status_doc: nes/zelda_ii/docs/STATUS.md
 plan_doc: nes/zelda_ii/docs/plan.md
-last_verified: 2026-12-14
-blocker: natural-entry M4 chain (power-on -> North Palace exit -> Rauru Shield) and Parapa Cave / Palace 1
+last_verified: 2026-12-19
+blocker: null
 notes: >-
-  M3: verified M2 RAM map/dossier + repeatable Clean isolated segments 3/3
-  (Level1 -> NorthPalaceExit 332f; NorthPalaceExit -> Rauru Shield spell $077B==1 2870f).
+  Clean M7 verified from cold power-on (416,228f / 6,937.13s, 0 RAM writes,
+  0 mid-run state loads, legal 9-button NES actions). Dual-core replay parity
+  confirmed (stable-retro & fast core, final RAM SHA-256
+  074234c1286447c3330826ddf6702348f59425ea38d9d145813b8ec859109691).
+  All 6 palaces, 8/8 items, 7/8 spells (incl. Thunder), hitless Thunderbird
+  and Dark Link on final life (lives=1).

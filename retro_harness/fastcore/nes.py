@@ -207,6 +207,11 @@ def _verify_one(args: tuple[str, int, int, int]) -> tuple[str, int | None, str]:
         stock.set_button_mask(row, 0)
         stock.step()
         fast.em.step_mask(mask)
+        if frame > 0 and frame % 113 == 0:
+            # Prove flat fast snapshots match stock save/restore byte-for-byte
+            # (both run GameStateRestore, e.g. MMC1 resetting lreset = 0).
+            stock.set_state(stock.get_state())
+            fast.em.set_state(fast.em.get_fast_state())
         a, b = bytearray(stock.get_state()), bytearray(fast.em.get_state())
         a[noise : noise + 2] = b[noise : noise + 2] = b"\0\0"
         if a != b:
@@ -272,14 +277,26 @@ def _bench_one(args: tuple[str, int]) -> tuple[str, float, float, float]:
         before = lib.fn_idle_cycles()
         fast.em.run_masks(masks, 300)
         idle = ((lib.fn_idle_cycles() - before) % 2**32) / (300 * 29780.5)
-    return case, best[0], best[1], idle
+    # Measure save+restore round-trip latency (fast raw slot vs stock FCS).
+    fsz = fast.em.fast_state_size
+    c_buf = (ctypes.c_uint8 * fsz)()
+    addr = ctypes.addressof(c_buf)
+    t0 = time.perf_counter()
+    for _ in range(500):
+        fast.em.save_into(addr, fsz)
+        fast.em.restore_from(addr, fsz)
+    fast_sr_us = (time.perf_counter() - t0) / 500 * 1e6
+    return case, best[0], best[1], idle, fast_sr_us
 
 
 def bench(cases: Sequence[str], frames: int, jobs: int) -> None:
     with ProcessPoolExecutor(jobs, mp_context=get_context("spawn"), max_tasks_per_child=1) as pool:
-        for case, stock, fast, idle in pool.map(_bench_one, [(c, frames) for c in cases]):
-            print(f"{_label(case):58s} stock {stock:6.0f} fps  fast {fast:6.0f} fps  "
-                  f"{fast / stock:5.2f}x  idle {idle:4.0%}", flush=True)
+        for case, stock, fast, idle, fast_sr_us in pool.map(_bench_one, [(c, frames) for c in cases]):
+            print(
+                f"{_label(case):52s} stock {stock:6.0f} fps  fast {fast:6.0f} fps  "
+                f"{fast / stock:5.2f}x  idle {idle:4.0%}  s+r {fast_sr_us:4.2f}us",
+                flush=True,
+            )
 
 
 def _claims(folder: Path) -> dict[str, str | None]:
@@ -362,9 +379,14 @@ def _train_one(case: str) -> None:
     if state:
         env.em.set_state(read_state_bytes(state))
     masks = _masks(4000, 7)
-    for at in range(0, len(masks), 8):  # save and restore as often as a beam does
+    fsz = env.em.fast_state_size
+    c_buf = (ctypes.c_uint8 * fsz)()
+    addr = ctypes.addressof(c_buf)
+    for at in range(0, len(masks), 8):  # save, hash and restore as often as a beam does
         env.em.run_masks(masks[at : at + 8], 8)
-        env.em.set_state(env.em.get_state())
+        env.em.hash_ram()
+        env.em.save_into(addr, fsz)
+        env.em.restore_from(addr, fsz)
     env.close()
 
 

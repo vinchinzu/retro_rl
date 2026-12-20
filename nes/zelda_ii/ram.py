@@ -57,7 +57,11 @@ ADDR_WORLD = 0x0707  # [emulator-verified] 0=OW/Caves, 1=West Towns, 2=East Town
 ADDR_ENGINE_MODE = 0x0736  # [emulator-verified] 5=overworld, 11=side-scroll
 ADDR_SUB_AREA = 0x0748  # [emulator-verified] sub-area / entry link code
 ADDR_DIALOGUE = 0x074C  # [emulator-verified] non-zero when NPC text box open
+ADDR_SPELL_CURSOR = 0x0749  # [sourced] selected spell index (0..7)
+ADDR_PAUSE_MENU = 0x0766  # [emulator-verified] non-zero when START spell menu open
 ADDR_FLAG = 0x0769  # [emulator-verified] non-zero once save file is active
+ADDR_SPECIAL_ROUTINE = 0x076C  # [sourced] 0=restart, 1=normal, 2=death, 3=wake Zelda, 4=credits
+ADDR_ACTIVE_SPELLS = 0x076F  # [sourced] active spell bitmask (0x01=Shield, 0x02=Jump, 0x08=Fairy, etc.)
 
 # ---------------------------------------------------------------------------
 # RPG stats, spells, items, keys, and crystals
@@ -122,9 +126,38 @@ AREA_RAURU_HOUSE_INTERIOR = 28  # Error's / kid's house
 AREA_RAURU_SHIELD_BASEMENT = 36  # Wise Man (Shield spell)
 AREA_RAURU_SHIELD_HOUSE = 48  # Shield lady's ground floor
 
+# Active spell bitmasks ($076F)
+ACTIVE_SHIELD = 0x01
+ACTIVE_JUMP = 0x02
+ACTIVE_LIFE = 0x04
+ACTIVE_FAIRY = 0x08
+ACTIVE_FIRE = 0x10
+ACTIVE_REFLECT = 0x20
+ACTIVE_SPELL = 0x40
+ACTIVE_THUNDER = 0x80
+
+# Spell indices in START menu (0..7)
+SPELL_SHIELD = 0
+SPELL_JUMP = 1
+SPELL_LIFE = 2
+SPELL_FAIRY = 3
+SPELL_FIRE = 4
+SPELL_REFLECT = 5
+SPELL_SPELL = 6
+SPELL_THUNDER = 7
+
+# Ending / special routine constants ($076C)
+ROUTINE_WAKE_ZELDA = 3
+ROUTINE_CREDITS = 4
+
 # Verified West Hyrule overworld coordinates
 OW_NORTH_PALACE = (23, 52)
 OW_RAURU_TOWN = (46, 54)
+
+
+def is_ending_credits(ram) -> bool:
+    """True when the game has reached the ending cutscene / staff credits."""
+    return _u8(ram, ADDR_SPECIAL_ROUTINE) in (ROUTINE_WAKE_ZELDA, ROUTINE_CREDITS)
 
 
 def _u8(ram, address: int) -> int:

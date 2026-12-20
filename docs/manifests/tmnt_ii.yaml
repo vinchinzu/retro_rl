@@ -3,9 +3,9 @@ title: "Teenage Mutant Ninja Turtles II: The Arcade Game"
 directory: nes/tmnt_ii
 genre_tracks:
   - linear_combat
-capability_phase: 1
-project_state: segment_clear
-maturity: M3
+capability_phase: 3
+project_state: continuous_dry_run
+maturity: M7
 runtime_class: bronze
 intervention_class: clean
 popularity: high
@@ -14,13 +14,17 @@ transfer_value: medium
 ending_definition: credits after final stage
 start_contract: power_on
 completion_contract: full_credits
-best_manifest: nes/tmnt_ii/recordings/stage1_segment/stage1_segment.json
+best_manifest: nes/tmnt_ii/recordings/tmnt_ii_full_clean_power_on.json
 best_video: null
 assist_contract: null
 status_doc: nes/tmnt_ii/docs/STATUS.md
 plan_doc: nes/tmnt_ii/docs/plan.md
-last_verified: 2026-07-27
-blocker: extend past first wave (score≥5); natural-entry M4
+last_verified: 2026-12-19
+blocker: "encode M8 audiovisual capture"
 notes: >-
-  M3: Level1 → score≥5 first-wave clear (~814f, HP59). Face-LEFT lock
-  after early kills. Platform NES under roms/Nintendo/NES.
+  M7: Continuous Clean cold power-on clear (0 RAM writes, 0 mid-run loads, 0
+  title codes, 152,851 frames / 2,547.52 s, 3 lives & 3 continues remaining)
+  through all 12 stages and 10 bosses (Rocksteady, Bebop, Baxter Human/Fly,
+  Tora, Granitor, Shogun, General Traag, Krang, Shredder) to Ending Epilogue
+  and NYC Staff Credits. Bit-exact on stable-retro fceumm and
+  fceumm_fast_libretro.

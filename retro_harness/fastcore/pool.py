@@ -13,10 +13,12 @@ Set ``FASTCORE_PERSIST_POOL=0`` to disable reuse (always spawn a fresh pool).
 from __future__ import annotations
 
 import atexit
+import mmap
 import multiprocessing
 import os
 import pickle
 import tempfile
+import time
 from pathlib import Path
 from typing import Any, Callable
 
@@ -178,8 +180,102 @@ class SearchContext:
             pass
 
 
+class VisitedTable:
+    """Lock-free ``/dev/shm`` open-addressing 64-bit hash set (0 = empty).
+
+    Coordinator inserts newly expanded hashes between steps; workers probe
+    read-only before calling ``slots.save()`` so revisits skip both snapshot
+    writes and IPC traffic with zero locks and exact worker-count invariance.
+    """
+
+    def __init__(self, path: str, capacity: int, *, create: bool) -> None:
+        self.path = path
+        self.capacity = capacity
+        self.mask = capacity - 1
+        self._owner = create
+        self._count = 0
+        self._limit = (capacity * 7) // 10
+        flags = os.O_RDWR | os.O_CREAT | os.O_TRUNC if create else os.O_RDONLY
+        self._fd = os.open(path, flags, 0o600)
+        nbytes = capacity * 8
+        if create:
+            os.ftruncate(self._fd, nbytes)
+        self._mm = mmap.mmap(self._fd, nbytes, access=mmap.ACCESS_WRITE if create else mmap.ACCESS_READ)
+        self._view = memoryview(self._mm).cast("Q")
+
+    @classmethod
+    def create(cls, min_entries: int) -> "VisitedTable":
+        root = _shm_root()
+        for old in root.glob("fastcore-dedup-*"):
+            parts = old.name.split("-")
+            if len(parts) >= 4:
+                try:
+                    os.kill(int(parts[2]), 0)
+                except ProcessLookupError:
+                    old.unlink(missing_ok=True)
+                except (PermissionError, ValueError):
+                    pass
+        cap = 1 << max(14, (max(1, min_entries) * 2).bit_length())
+        cap = min(cap, 1 << 22)
+        path = str(root / f"fastcore-dedup-{os.getpid()}-{time.monotonic_ns()}.bin")
+        return cls(path, cap, create=True)
+
+    def contains(self, h: int) -> bool:
+        view, mask = self._view, self.mask
+        idx = h & mask
+        while True:
+            cur = view[idx]
+            if cur == h:
+                return True
+            if cur == 0:
+                return False
+            idx = (idx + 1) & mask
+
+    def add(self, h: int) -> bool:
+        if h == 0 or self._count >= self._limit:
+            return False
+        view, mask = self._view, self.mask
+        idx = h & mask
+        while True:
+            cur = view[idx]
+            if cur == h:
+                return False
+            if cur == 0:
+                view[idx] = h
+                self._count += 1
+                return True
+            idx = (idx + 1) & mask
+
+    def close(self) -> None:
+        if self._fd < 0:
+            return
+        fd = self._fd
+        self._fd = -1
+        try:
+            self._view.release()
+        except Exception:
+            pass
+        try:
+            self._mm.close()
+        except Exception:
+            pass
+        try:
+            os.close(fd)
+        except OSError:
+            pass
+        if self._owner:
+            try:
+                os.unlink(self.path)
+            except OSError:
+                pass
+
+    def __del__(self) -> None:
+        self.close()
+
+
 __all__ = [
     "SearchContext",
+    "VisitedTable",
     "get_pool",
     "rollout_jobs",
     "make_state_slots",

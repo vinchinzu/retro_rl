@@ -4,8 +4,8 @@ directory: nes/ducktales
 genre_tracks:
   - platforming
 capability_phase: 3
-project_state: natural_entry_verified
-maturity: M4
+project_state: continuous_dry_run
+maturity: M7
 runtime_class: bronze
 intervention_class: clean
 popularity: high
@@ -14,13 +14,15 @@ transfer_value: high
 ending_definition: credits after final treasure route
 start_contract: power_on
 completion_contract: full_credits
-best_manifest: nes/ducktales/recordings/transylvania_clean_power_on.json
+best_manifest: nes/ducktales/recordings/ducktales_full_clean_power_on.json
 best_video: null
 assist_contract: null
 status_doc: nes/ducktales/docs/STATUS.md
 plan_doc: nes/ducktales/docs/plan.md
 last_verified: 2026-12-18
-blocker: African Mines from the real Transylvania exit state
+blocker: "encode M8 audiovisual capture"
 notes: >-
-  M4: Clean power-on -> mines key -> Transylvania with the Giant Crown (7,293
-  frames, Easy). The later segments exist but start from a state no run reaches.
+  M7: Continuous Clean cold power-on clear (0 RAM writes, 0 mid-run loads, 0
+  deaths, Easy, 42,764 frames / 712.73 s) through all 5 Legendary Treasures,
+  Count Dracula Duck, Flintheart Glomgold rope race, Duck Press Newspaper, and
+  final "End." screen. Bit-exact on stable-retro fceumm and fceumm_fast_libretro.

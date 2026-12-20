@@ -424,3 +424,83 @@ def test_rollout_jobs_default_and_cap(monkeypatch) -> None:
     assert rollout_jobs() == 8
     assert rollout_jobs(6) == 6
     assert rollout_jobs(20) == 8
+
+
+def _dedup_xy_fn(ram: bytes | memoryview, frame: int, _ctx: Any) -> tuple[int, int]:
+    x, y = struct.unpack_from("<HH", ram, 0)
+    return (x, y)
+
+
+def test_visited_table_shared_memory_round_trip() -> None:
+    from retro_harness.fastcore.pool import VisitedTable
+
+    writer = VisitedTable.create(128)
+    try:
+        reader = VisitedTable(writer.path, writer.capacity, create=False)
+        try:
+            assert not reader.contains(0x123456789ABCDEF)
+            assert writer.add(0x123456789ABCDEF) is True
+            assert writer.add(0x123456789ABCDEF) is False
+            assert reader.contains(0x123456789ABCDEF) is True
+            assert reader.contains(0x9999) is False
+        finally:
+            reader.close()
+    finally:
+        writer.close()
+
+
+def test_beam_search_dedup_addrs_prunes_revisits_and_is_worker_invariant() -> None:
+    # Bytes 0..3 hold (x:u16, y:u16); bytes 4..5 hold frame counter.
+    # Hashing only (0, 1, 2, 3) deduplicates states at the same (x, y) across depths!
+    start = bytes(16)
+    chords = ("-", "L", "R", "R+B", "R+A")
+    r1 = beam_search(
+        start, _MockFactory(hazard_x=24, tag="dedup_addrs"), _eval_reach_x, chords,
+        chunk=4, width=6, max_steps=16, jobs=1, user_ctx=40,
+        dedup_addrs=(0, 1, 2, 3),
+    )
+    r3 = beam_search(
+        start, _MockFactory(hazard_x=24, tag="dedup_addrs"), _eval_reach_x, chords,
+        chunk=4, width=6, max_steps=16, jobs=3, user_ctx=40,
+        dedup_addrs=(0, 1, 2, 3),
+    )
+    assert r1.found and r3.found
+    assert r1.states_deduped > 0 and r3.states_deduped > 0
+    assert r1.saves_skipped > 0
+    assert r1.chords == r3.chords
+    assert np.array_equal(r1.actions, r3.actions)
+    assert r1.total_frames_simulated == r3.total_frames_simulated
+
+
+def test_beam_search_dedup_fn_and_full_ram_worker_invariant() -> None:
+    start = bytes(16)
+    chords = ("-", "L", "R", "R+B")
+    rf1 = beam_search(
+        start, _MockFactory(tag="dedup_fn"), _eval_reach_x, chords,
+        chunk=4, width=5, max_steps=10, jobs=1, user_ctx=30,
+        dedup_fn=_dedup_xy_fn,
+    )
+    rf3 = beam_search(
+        start, _MockFactory(tag="dedup_fn"), _eval_reach_x, chords,
+        chunk=4, width=5, max_steps=10, jobs=3, user_ctx=30,
+        dedup_fn=_dedup_xy_fn,
+    )
+    assert rf1.found and rf3.found
+    assert rf1.states_deduped > 0 and rf3.states_deduped > 0
+    assert rf1.chords == rf3.chords
+    assert np.array_equal(rf1.actions, rf3.actions)
+    assert rf1.total_frames_simulated == rf3.total_frames_simulated
+
+    rr1 = beam_search(
+        start, _MockFactory(tag="dedup_ram"), _eval_reach_x, chords,
+        chunk=4, width=5, max_steps=8, jobs=1, user_ctx=30,
+        dedup=True,
+    )
+    rr3 = beam_search(
+        start, _MockFactory(tag="dedup_ram"), _eval_reach_x, chords,
+        chunk=4, width=5, max_steps=8, jobs=3, user_ctx=30,
+        dedup=True,
+    )
+    assert rr1.found and rr3.found
+    assert rr1.chords == rr3.chords
+    assert np.array_equal(rr1.actions, rr3.actions)

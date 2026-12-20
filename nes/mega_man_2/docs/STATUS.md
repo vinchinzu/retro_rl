@@ -4,52 +4,42 @@
 
 | Field | Value |
 |-------|-------|
-| Current maturity | M3 |
-| Best verified result | Air camera >= 4 from AirScreen2 (documented 3/3). Heat camera >= 9 from HeatScreen8 (3/3 in the cam9 report). |
-| Last verification | 2026-08-10 |
+| Current maturity | M7 |
+| Best verified result | Full-game Clean Bronze clear from cold power-on (`retro.State.NONE`) through all 8 Robot Masters + Wily Stages 1–6 to Ending & Staff Credits (`PRESENTED BY CAPCOM U.S.A.`), 147,577 frames (2459.62s), 0 deaths, 0 RAM writes, 0 mid-run state loads; dual-core bit-exact verified on both `stable-retro` and `fceumm_fast_libretro.so`. |
+| Last verification | 2026-12-18 |
 | Runtime class | Bronze |
 | Intervention class | Clean |
 
-Maturity stays M3. Camera 9 is an isolated Heat segment from `HeatScreen8`,
-not a stage clear and not natural entry. The cam9 JSON has no date. A path
-note dated that run 2026-08-29. That date is not the gate date.
+## Full-Game M7 Verification
 
-## Air Man
+- **Tape**: `recordings/mega_man_2_full_clean_power_on.npz` (`(147577, 9)` `int8`, `tape_sha256: e51f64af1186355f6f353ccc051597507d4949ed2030d4dbe10053aca7c9f69e`)
+- **Manifest**: `recordings/mega_man_2_full_clean_power_on.json` (`maturity: M7`, `ending_verified: true`, `ram_writes: 0`, `mid_run_loads: 0`)
+- **Final WRAM SHA-256**: `4cb15273fb55affc058c1cc692984ac03ab6b9c74853bcc1f0b6806fcb827fdc`
+- **Dual-core parity**: `OK  mega_man_2_full_clean_power_on.npz: 147577 frames, RAM 4cb15273fb55affc on stable-retro (36 s), same on the fast core (8 s); manifest agrees`
+- **Ending screenshots**: `recordings/ending_credits.png` (`PRESENTED BY CAPCOM U.S.A.`), `recordings/ending_thank_you.png` (`THANK YOU FOR PLAYING...`), `recordings/ending_helmet.png` (helmet on green hill), `recordings/ending_wily_begging.png` (Dr. Wily surrendering)
+- **Final RAM summary**: `prg_bank=13`, `stage_reg=5`, `weapons_mask=0xff`, `items_mask=0x7`, `player_hp=8`, `boss_hp=0`, `lives=4`, `difficulty=NORMAL`
 
-Documented in the previous status. Not re-run here.
+## Per-Stage Splits (Cold Power-On, Normal Mode Any%)
 
-- Camera >= 2 from `Level1`: about 522 frames, HP 22, 3/3.
-- Camera >= 2 from `AirLanded`: about 226 frames, 3/3.
-- Camera >= 3 from `AirScreen2`: 241 frames, 3/3.
-- Camera >= 4 from `AirScreen2`: 502 frames, HP 16, progress 1024, 3/3.
-
-Post-screen-4 cloud stand is not cleared. No camera >= 5. A pulsed-B rider
-kill is documented. The open gap after progress 984 is about 296 pixels.
-Item-1 is the remaining Clean way past it. Evidence directory:
-`recordings/air_segment/`.
-
-## Heat Man
-
-File-backed:
-
-- First Yoku stand from `HeatScreen8`:
-  `recordings/heat_s8_yoku_land/heat_s8_yoku_land.json`, 3/3, 44 frames,
-  sx 168, sy 100, HP 18.
-- Camera >= 9 from `HeatScreen8`:
-  `recordings/heat_s8_cam9/heat_segment.json`, 3/3, 680 frames, HP 18,
-  progress 2304, sx 40, sy 7, weapons 0, items 0.
-
-Documented earlier segments, not re-opened here: Heat1 through camera 5;
-camera >= 7 from `HeatScreen5Ground` (about 293 frames, 3/3); camera >= 8
-from `HeatScreen7Mid` (about 587 frames, HP 18, 3/3).
-
-## Not done
-
-- Heat sections E, F, and G, the boss door, the boss, and Item-1.
-- Air with Item-1 past camera 5.
-- Natural-entry M4 from power-on.
-- A full robot-master clear.
+| # | Segment | Stage / Boss | Frames | Duration (s) | End HP | Lives | Weapons / Items |
+|---|---------|--------------|--------|--------------|--------|-------|-----------------|
+| 00 | `00_boot` | Boot → NORMAL → Stage Select | 462 | 7.70 | 0 | 3 | `0x00` / `0x0` |
+| 01 | `01_metal` | Metal Man (Buster) | 7,508 | 125.13 | 28 | 3 | `0x40` / `0x0` |
+| 02 | `02_wood` | Wood Man (Metal Blade) | 10,017 | 166.95 | 16 | 3 | `0x44` / `0x0` |
+| 03 | `03_air` | Air Man (Leaf Shield) | 11,090 | 184.83 | 8 | 3 | `0x46` / `0x2` |
+| 04 | `04_crash` | Crash Man (Air Shooter) | 13,029 | 217.15 | 18 | 3 | `0xc6` / `0x2` |
+| 05 | `05_flash` | Flash Man (Metal Blade) | 10,201 | 170.02 | 6 | 3 | `0xe6` / `0x6` |
+| 06 | `06_quick` | Quick Man (Time Stopper shaft + Crash Bomber) | 8,860 | 147.67 | 1 | 3 | `0xf6` / `0x6` |
+| 07 | `07_bubble` | Bubble Man (Metal Blade) | 8,720 | 145.33 | 2 | 3 | `0xfe` / `0x6` |
+| 08 | `08_heat` | Heat Man (Item-2 lava skip + Bubble Lead) → Wily Intro | 12,425 | 207.08 | 28 | 3 | `0xff` / `0x7` |
+| 09 | `09_wily1` | Wily Stage 1 — Mecha Dragon (Quick Boomerang) | 9,659 | 160.98 | 28 | 3 | `0xff` / `0x7` |
+| 10 | `10_wily2` | Wily Stage 2 — Picopico-kun (Metal Blade) | 8,853 | 147.55 | 28 | 4 | `0xff` / `0x7` |
+| 11 | `11_wily3` | Wily Stage 3 — Guts Tank (Quick Boomerang, no damage) | 5,994 | 99.90 | 28 | 4 | `0xff` / `0x7` |
+| 12 | `12_wily4` | Wily Stage 4 — Boobeam Trap (exact 7-shot Crash Bomber + Item-1) | 13,357 | 222.62 | 28 | 4 | `0xff` / `0x7` |
+| 13 | `13_wily5` | Wily Stage 5 — 8-Boss Rush + Wily Machine 2 (1-shot Atomic Fire P1 + Quick Boomerang P2) | 11,494 | 191.57 | 28 | 4 | `0xff` / `0x7` |
+| 14 | `14_wily6` | Wily Stage 6 — Alien (Bubble Lead) → Ending & Staff Credits | 15,908 | 265.13 | 8 | 4 | `0xff` / `0x7` |
+| **Total** | | **Full Clean Power-On Clear** | **147,577** | **2,459.62** | **8** | **4** | **`0xff` / `0x7`** |
 
 ## Next
 
-`docs/plan.md`.
+Encode M8 audiovisual capture (`docs/plan.md`).

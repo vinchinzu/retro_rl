@@ -45,12 +45,12 @@ ADDR_REMOTE = 0x00A1
 SEGMENT_FILES: tuple[str, ...] = (
     "seg00_boot.npz",
     "seg01_mines_key.npz",
-    "seg02_transylvania.npz",
-    "seg03_african_mines.npz",
-    "seg04_amazon.npz",
-    "seg05_himalayas.npz",
-    "seg06_moon.npz",
-    "seg07_finale.npz",
+    "seg02_transylvania_v2.npz",
+    "seg03_african_mines_v2.npz",
+    "seg04_amazon_v2.npz",
+    "seg05_himalayas_v2.npz",
+    "seg06_moon_v2.npz",
+    "seg07_finale_v2.npz",
 )
 
 TREASURE_BITS: tuple[tuple[str, int], ...] = (
@@ -103,18 +103,18 @@ def verify_cold_power_on(
             boss_hp = int(ram[ADDR_BOSS_HP])
             lives = int(ram[ADDR_LIVES])
 
-            if i >= 160 and lives < min_lives:
-                min_lives = lives
-
-            if (keys & 0x02) and "african_mines_key" not in splits:
-                splits["african_mines_key"] = i
-            if (keys & 0x04) and "moon_ufo_key" not in splits:
-                splits["moon_ufo_key"] = i
-            if (remote & 0x01) and "moon_remote_control" not in splits:
-                splits["moon_remote_control"] = i
-            for name, bit in TREASURE_BITS:
-                if (treasures & bit) and name not in splits:
-                    splits[name] = i
+            if i >= 160:
+                if lives < min_lives:
+                    min_lives = lives
+                if (keys & 0x02) and "african_mines_key" not in splits:
+                    splits["african_mines_key"] = i
+                if (keys & 0x04) and "moon_ufo_key" not in splits:
+                    splits["moon_ufo_key"] = i
+                if (remote & 0x01) and "moon_remote_control" not in splits:
+                    splits["moon_remote_control"] = i
+                for name, bit in TREASURE_BITS:
+                    if (treasures & bit) and name not in splits:
+                        splits[name] = i
 
             if treasures == 0x1F and stage == 1 and map_w == 8:
                 if boss_hp > 0 and dracula_entered_frame is None:
@@ -208,21 +208,60 @@ def main() -> int:
     if "--verify-only" in sys.argv:
         return 0
 
+    tape_sha256 = hashlib.sha256(
+        np.ascontiguousarray(actions, dtype=np.int8).tobytes()
+    ).hexdigest()
+    ending_evidence = {
+        "final_stage": v1["final_stage"],
+        "final_map_w": v1["final_map_w"],
+        "final_treasures_mask": v1["final_treasures_mask"],
+        "dracula_duck_entered_frame": v1["dracula_duck_entered_frame"],
+        "dracula_duck_ko_frame": v1["dracula_duck_ko_frame"],
+        "ending_sequence_frame": v1["ending_sequence_frame"],
+        "ending_newspaper_png": str(
+            (RECORDINGS_DIR / "ending_newspaper.png").relative_to(GAME_DIR.parent.parent)
+        ),
+        "ending_credits_png": str(
+            (RECORDINGS_DIR / "ending_credits.png").relative_to(GAME_DIR.parent.parent)
+        ),
+    }
+    base_meta: dict[str, Any] = {
+        "game": GAME,
+        "title": "DuckTales (NES)",
+        "maturity": "M7",
+        "runtime_observation_class": "Bronze",
+        "intervention_class": "Clean",
+        "start_contract": "power_on",
+        "completion_contract": "full_credits",
+        "ram_writes": 0,
+        "mid_run_loads": 0,
+        "frames": v1["frames"],
+        "duration_s": v1["duration_seconds"],
+        "tape_sha256": tape_sha256,
+        "final_ram_sha256": v1["final_ram_sha256"],
+        "deterministic_verified": True,
+        "ending_verified": True,
+        "ending_evidence": ending_evidence,
+        "lands_cleared": 5,
+        "final_boss_cleared": "Dracula Duck + Glomgold Rope Race",
+        "segments": [Path(s).stem for s in SEGMENT_FILES],
+        **v1,
+        "tape_npz": str(TAPE_PATH.relative_to(GAME_DIR.parent.parent)),
+        "verified": "2026-12-18",
+    }
+
+    if "--no-video" in sys.argv:
+        MANIFEST_PATH.write_text(json.dumps(base_meta, indent=2) + "\n", encoding="utf-8")
+        print(f"Wrote M7 manifest -> {MANIFEST_PATH}", flush=True)
+        return 0
+
     # Pass 3: Encode full MP4 + manifest from COLD POWER-ON (start_state=None!)
     print(f"Pass 3: Encoding MP4 from cold power-on -> {MP4_PATH}...", flush=True)
     env = make_ducktales_env(state=None)
     try:
         extra_meta = {
-            "game": GAME,
-            "title": "DuckTales (NES)",
-            "start_contract": "power_on",
-            "completion_contract": "full_credits",
-            "intervention_class": "clean",
-            "deterministic_verified": True,
-            "lands_cleared": 5,
-            "final_boss_cleared": "Dracula Duck + Glomgold Rope Race",
-            **v1,
-            "tape_npz": str(TAPE_PATH.relative_to(GAME_DIR.parent.parent)),
+            **base_meta,
+            "maturity": "M8",
             "video": str(MP4_PATH.relative_to(GAME_DIR.parent.parent)),
         }
         meta = replay_and_record(

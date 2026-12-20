@@ -1,25 +1,15 @@
 # Plan
 
-## Goal
+## Completed (M7 Clean Bronze)
 
-Get a Heat clear (Item-1), then Air past screen 4, then natural entry from
-power-on. Maturity stays M3 until a segment starts from the real predecessor
-instead of a stage pin.
+Full-game Clean Bronze clear from cold power-on (`retro.State.NONE`) through all 8 Robot Masters + Wily Stages 1–6 to `PRESENTED BY CAPCOM U.S.A.` (`recordings/mega_man_2_full_clean_power_on.npz`, 147,577 frames, 0 deaths, 0 RAM writes, 0 mid-run state loads, bit-exact dual-core verified).
 
-## Next
+Route (`nes/mega_man_2/scripts/solve_game.py`):
+1. Boot → NORMAL → Stage Select (`00_boot`)
+2. Metal Man → Wood Man → Air Man → Crash Man → Flash Man → Quick Man → Bubble Man → Heat Man (`01_metal`..`08_heat`)
+3. Wily 1 (Mecha Dragon) → Wily 2 (Picopico-kun) → Wily 3 (Guts Tank) → Wily 4 (Boobeam Trap, exact 7-shot Crash Bomber + Item-1) → Wily 5 (8-Boss Rush + Wily Machine 2) → Wily 6 (Alien w/ Bubble Lead → Ending & Staff Credits) (`09_wily1`..`14_wily6`)
 
-1. Heat sections E, F, and G from the camera-9 entry, then the boss door.
-   Weapons and items were 0 at camera 9
-   (`recordings/heat_s8_cam9/heat_segment.json`).
-2. Heat boss clear and an Item-1 pin (`$009B` bit `$01`, Atomic Fire
-   `$009A` bit `$01`).
-3. Air with Item-1 past progress 984, to camera >= 5.
-4. Natural entry from power-on through screen 2, without loading `Level1`.
+## Next (M8)
 
-## Do not repeat
-
-Goblin-solid grids, hold-B only, feet alignment alone, screen-align alone,
-the appear-flag fall, a zero-mask global solid, screen-7 low-alcove RIGHT,
-and jumping up into an already solid upper Yoku. Empty-cloud stand under
-fceumm stayed red. An external FCEUX stick pin is optional and is not a
-Clean result. Addresses are in `docs/ram_map.md`.
+1. Render and encode the M8 audiovisual MP4 capture from `recordings/mega_man_2_full_clean_power_on.npz` (cold power-on, synced audio/video) and inspect key frames across stages and ending/credits.
+2. Update `docs/manifests/mega_man_2.yaml` with `best_video` and promote maturity to `M8`.

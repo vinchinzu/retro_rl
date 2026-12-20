@@ -1,40 +1,43 @@
 # Mega Man 2 agent notes
 
-NES Mega Man 2. Gate: `docs/STATUS.md`. Future work: `docs/plan.md`.
-RAM: `docs/ram_map.md`.
+NES Mega Man 2 (`MegaMan2-Nes`). Gate: `docs/STATUS.md` (**M7 Clean Bronze verified**).
+Future work: `docs/plan.md`. RAM map: `docs/ram_map.md`. Dossier: `docs/dossier.md`.
 
 ## Commands
 
 ```bash
-uv run python nes/mega_man_2/scripts/setup_rom.py
-uv run python nes/mega_man_2/scripts/boot_probe.py
-uv run python nes/mega_man_2/scripts/boot_heat_probe.py
-uv run python nes/mega_man_2/scripts/run_air_segment.py --state AirScreen2 --target-screen 4 --trials 3
-uv run python nes/mega_man_2/scripts/run_heat_segment.py --state HeatScreen8 --target-screen 9 --trials 3
-uv run python nes/mega_man_2/scripts/run_heat_segment.py --state HeatScreen8 --yoku-land --trials 3
+# Re-stitch & verify full M7 Clean Bronze tape from cached segments (fastcore + stable-retro):
+RETRO_MAX_JOBS=2 QT_QPA_PLATFORM=offscreen PYGLET_HEADLESS=1 uv run python nes/mega_man_2/scripts/solve_game.py --stage finalize
+
+# Run full solver (uses cached recordings/segments/*.npz + *.state checkpoints):
+RETRO_MAX_JOBS=2 QT_QPA_PLATFORM=offscreen PYGLET_HEADLESS=1 uv run python nes/mega_man_2/scripts/solve_game.py --stage all
+
+# Dual-core bit-exact cold power-on parity check:
+RETRO_MAX_JOBS=2 uv run python -m retro_harness.fastcore.nes replay --jobs 2 nes/mega_man_2/recordings/mega_man_2_full_clean_power_on.npz
+
+# Unit tests:
 uv run pytest nes/mega_man_2/tests -q
 ```
 
-## Traps
+## Key Solver Architecture (`solver.py` + `scripts/solve_game.py`)
 
-- `AirScreen1` is mid-air. Use `AirLanded` for a grounded screen-1 start.
-- `AirScreen2` needs `AirManPolicy(start="screen2")`.
-- `AirScreen3` and `AirScreen4` are mid-air snaps. Grounded work after
-  screen 3 starts at `AirFanPlatform` (solid progress about 937 to 984).
-- Jump needs an A rising edge after load. Holding A from frame 1 does not jump.
-- Lightning Lord types are `$0400` `0x3D` (rider) and `0x3E` (body). Pulse B
-  (period 3 to 8). Hold-B under-fires. The body stays after the rider dies.
-- Empty-cloud stand is not cleared. Do not re-grid goblin solid, feet
-  alignment, screen-align, or a zero-mask global solid.
-- `HeatScreen5` can load in the air. Use `HeatScreen5Ground`.
-- Screen 7 low alcove around sx 152 is a trap. Screen 8 upper Yoku bonks
-  if you jump into it while it is already solid. Wait until it is not a ceiling.
-- Stage select `$002A`: Wily 0, Air 2, Heat 8. Password lands on Wily.
-  LEFT selects Heat. UP selects Air.
-- Item-1 is `$009B` bit `$01`, from a Heat clear. Weapons and items were
-  still 0 on the camera-9 Heat report.
-- No mid-run RAM writes.
+- **Core**: `NesFastFactory("MegaMan2-Nes")` (`fceumm_fast_libretro.so`, flat `!FNRAW01` snapshots) with `retro_harness.search.beam_search` + `dedup_scope="layer"` for moving platforms, rail lifts, and boss fights.
+- **Zero-intervention contract**: 0 RAM writes, 0 mid-run state loads on final replay; pure `(147577, 9)` `int8` NES controller tape verified from `retro.State.NONE` via `retro_harness.nes_campaign.finalize_nes_m7`.
+- **Specialized evaluators**:
+  - `eval_stage`: general screen/waypoint/ladder/scroll traversal with upward ladder wrap guards (`sy >= 236` on `tile == 2`).
+  - `eval_boss`: Robot Masters, Guts Tank, Wily Machine 2, and Alien (`dedup_scope="layer"`).
+  - `eval_boobeam`: Wily 4 Boobeam Trap exact 7-shot Crash Bomber budgeting + Item-1 platform bucket preservation (`type == 56`).
+  - `eval_wily5_pod`: Wily 5 teleporter hub (`scr=24`/`scr=40`) targeting exact `(pod_x, pod_y)` via `status == 11`.
+
+## Important Traps
+
+- Jump (`A`) and shoot (`B`) require rising edges; `R+B/R/R` cycles handle repeat firing.
+- `sy` is unsigned 8-bit: jumping/climbing slightly above the screen top wraps `sy` into `234..255` (`forbid_vscroll_up` and `eff_sy` must guard wrapped values).
+- Never use `preserve_ammo_addr` with heavy `ammo_weight` inside `eval_boss` for multi-pip weapons (Air Shooter, Atomic Fire) — mid-flight projectiles get evicted by bucket dominance before hitting the boss. Use `min_ammo` hard guards instead.
+- Wily 4 Boobeam Trap requires conserving full `ammo_c == 28` (7 shots: 2 barriers + 5 turrets) and jumping over the right pillar with Item-1 for Turret 23; do not open pause while a Crash Bomber explosion (`obj 2`) is active.
+- Wily 5 refight rooms require touching the dropped Large Health Capsule even at `hp == 28` to teleport back to the hub; after the 8th boss, the hub moves to `scr=40` with the 9th pod at top-center `(128, 68)`.
+- Wily Machine 2 Phase 1 takes 27–28 damage (1-hit KO!) from a fully charged Atomic Fire shot at jump apex (`y ~ 130`); Phase 2 melts to Quick Boomerang. Preserve Bubble Lead (`ammo_b >= 14`) for Wily 6 Alien (Bubble Lead ONLY).
 
 ## Pointers
 
-`docs/STATUS.md` · `docs/plan.md` · `docs/ram_map.md`
+`docs/STATUS.md` · `docs/plan.md` · `docs/ram_map.md` · `docs/dossier.md`

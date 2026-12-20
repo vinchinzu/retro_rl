@@ -4,8 +4,8 @@ directory: nes/tmnt_i
 genre_tracks:
   - linear_combat
 capability_phase: 1
-project_state: boot_verified
-maturity: M1
+project_state: complete
+maturity: M7
 runtime_class: bronze
 intervention_class: clean
 popularity: high
@@ -14,12 +14,15 @@ transfer_value: medium
 ending_definition: credits after final Shredder fight
 start_contract: power_on
 completion_contract: full_credits
-best_manifest: null
+best_manifest: nes/tmnt_i/recordings/tmnt_i_full_clean_power_on.json
 best_video: null
 assist_contract: null
 status_doc: nes/tmnt_i/docs/STATUS.md
 plan_doc: nes/tmnt_i/docs/plan.md
-last_verified: 2026-07-27
-blocker: first Area 1 building/segment clear
+last_verified: 2026-12-19
+blocker: null
 notes: >-
-  M1: power-on to controllable Area 1 overworld map (Leo). Platform NES under roms/Nintendo/NES.
+  Clean M7: cold power-on to Ending/Credits (89,715 frames, 0 RAM writes,
+  0 mid-run loads, dual-core parity verified on stable-retro and
+  fceumm_fast_libretro, RAM 076f52724d99fa86, all 4 turtles alive [1,3,6,1],
+  8/8 Dam bombs defused).

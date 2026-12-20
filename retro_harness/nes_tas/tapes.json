@@ -1,0 +1,211 @@
+{
+ "sources": {
+  "archive": {
+   "url": "https://storage.googleapis.com/google-code-archive-downloads/v2/code.google.com/tasvideos-moviefiles/moviefilesall-1.02.zip",
+   "zip": true,
+   "about": "every TASVideos movie up to publication 1694"
+  },
+  "adelikat": {
+   "url": "https://raw.githubusercontent.com/adelikat/tas/794c08b588a0027a4d11415ea6660099add05ff5/"
+  },
+  "mechlearn": {
+   "url": "https://raw.githubusercontent.com/JoeOsborn/mechlearn/ce6c4aa5b5bf6cc657c4b6b632fde48ec8075544/"
+  }
+ },
+ "stages": {
+  "tmnt_i": {
+   "address": "0x48",
+   "meaning": "area, 0-5"
+  },
+  "tmnt_ii": {
+   "address": "0x42",
+   "meaning": "scene, 1-11"
+  },
+  "tmnt_iii": {
+   "address": "0x58",
+   "meaning": "scene, 1-14"
+  },
+  "ducktales": {
+   "address": "0xF6",
+   "meaning": "land: 0 Amazon, 1 Transylvania, 2 Mines, 3 Himalayas, 4 Moon; 5 while loading",
+   "hold": 300
+  },
+  "zelda_ii": {
+   "address": "0x707",
+   "meaning": "world: 0 overworld and caves, 1-2 towns, 3-5 palaces"
+  },
+  "metroid": {
+   "address": "0x74",
+   "meaning": "area, as ADDR_AREA in nes/metroid/ram.py"
+  },
+  "castlevania": {
+   "address": "0x28",
+   "meaning": "stage, 1-18"
+  },
+  "punch_out": {
+   "address": "0x01",
+   "meaning": "fight, 0-13"
+  }
+ },
+ "tapes": [
+  {
+   "key": "tmnt_i",
+   "game": "tmnt_i",
+   "source": "archive",
+   "member": "01594-teenagemutantninjaturtles-nes-adelikat.fm2",
+   "sha256": "1872b8947bb28d0a1c81ed02daf73413c4e29528627bd10fe08571eb6f17870b",
+   "frames": 59311,
+   "ends": "credits",
+   "stock": 0.12,
+   "note": "TASVideos 1594; made for another dump, finishes on ours"
+  },
+  {
+   "key": "tmnt_ii",
+   "game": "tmnt_ii",
+   "source": "archive",
+   "member": "00571-teenagemutantninjaturtles2-nes-baxter.fcm",
+   "sha256": "658177b78c1d596c5c3b3bfb0f995044cd32cc7970b0f0df97e05400251e577d",
+   "frames": 97405,
+   "ends": "credits",
+   "stock": 0.02,
+   "note": "TASVideos 571"
+  },
+  {
+   "key": "tmnt_iii",
+   "game": "tmnt_iii",
+   "source": "archive",
+   "member": "00983-teenagemutantninjaturtles3-nes-xipo.fcm",
+   "sha256": "130b0b51e585d97f720c55b7b70d7460a691932b196a9dff6b56e77d736484d3",
+   "frames": 109852,
+   "ends": "credits",
+   "stock": 0.01,
+   "note": "TASVideos 983, two players"
+  },
+  {
+   "key": "ducktales",
+   "game": "ducktales",
+   "source": "archive",
+   "member": "01267-ducktales-nes-aglar.fcm",
+   "sha256": "bcec40deb41a569c0b58658a86a904d582ae42e740a254cda6fbe2fd23515dd7",
+   "frames": 25561,
+   "ends": "credits",
+   "stock": 1,
+   "note": "TASVideos 1267"
+  },
+  {
+   "key": "zelda_ii",
+   "game": "zelda_ii",
+   "source": "archive",
+   "member": "01114-legendofzelda2-nes-inzult,risingtempest.fcm",
+   "sha256": "27744e4546b89fed25c4cc091b96c3a56c47b0401f5f7933ee615cbe802272cd",
+   "frames": 172623,
+   "ends": "credits",
+   "stock": 1,
+   "note": "TASVideos 1114"
+  },
+  {
+   "key": "metroid_any",
+   "game": "metroid",
+   "source": "archive",
+   "member": "01144-metroid-nes-lordtom.fcm",
+   "sha256": "b22168a734feccdcec6d65e1e16c4831834d8de1263c0ea0871e8b4c129d1306",
+   "frames": 29959,
+   "ends": "credits",
+   "stock": 0.04,
+   "note": "TASVideos 1144, any%"
+  },
+  {
+   "key": "metroid_low",
+   "game": "metroid",
+   "source": "archive",
+   "member": "01443-metroid-nes-lowpercent-lordtom.fm2",
+   "sha256": "552866e649a3286a90b093b3f891b25374a8e53b487ba256e9985ec733063ae6",
+   "frames": 40193,
+   "ends": "credits",
+   "stock": 0.03,
+   "note": "TASVideos 1443, low%"
+  },
+  {
+   "key": "metroid_100",
+   "game": "metroid",
+   "source": "archive",
+   "member": "01320-metroid-nes-full-lordtom.fm2",
+   "sha256": "471b441cb2368c95cd450f53b5d5d24d061c0ad43465d61bc410a76d4117f7eb",
+   "frames": 120540,
+   "ends": "credits",
+   "stock": 0.01,
+   "note": "TASVideos 1320, 100%"
+  },
+  {
+   "key": "castlevania",
+   "game": "castlevania",
+   "source": "archive",
+   "member": "00901-castlevania-nes-phil,morrison.fcm",
+   "sha256": "ffdeda44ffab4d95c2491d8154f24265184c8a7e5184e4f8122946c4d08c761f",
+   "frames": 40830,
+   "ends": "credits",
+   "stock": 0.14,
+   "note": "TASVideos 901; made for another dump, finishes on ours"
+  },
+  {
+   "key": "punch_out",
+   "game": "punch_out",
+   "source": "adelikat",
+   "member": "MTPO/Movies/adelikatv6-punchout-nocs.fm2",
+   "sha256": "a7ff37863352d3b17c4982045a6209d241a7781a8840feb9bc5d2bfda0527a8b",
+   "frames": 64168,
+   "ends": "credits",
+   "stock": 1,
+   "note": "adelikat v6, unpublished work"
+  },
+  {
+   "key": "zelda_i_quest2",
+   "game": "zelda_i",
+   "source": "adelikat",
+   "member": "LoZ/Movies/chatterbox-legendofzelda-2ndquest.fm2",
+   "sha256": "a85bb356e6d1db82646d2518ab9878a08ca68f569d8edb0b644c23c0ddf164c5",
+   "frames": 89472,
+   "ends": "credits",
+   "stock": 1,
+   "note": "second quest"
+  },
+  {
+   "key": "zelda_ii_arc",
+   "game": "zelda_ii",
+   "source": "mechlearn",
+   "member": "mechlearn/videos/arc,inzult,risingtempest-zeldaii.fm2",
+   "sha256": "a11d8485433b9f87e92cbb685fc4459e00175d72ccbb11e8c85a0e2a047486e8",
+   "frames": 164392,
+   "ends": "credits",
+   "stock": 1,
+   "note": "later and 8,231 frames shorter than 1114"
+  }
+ ],
+ "wrong_rom": [
+  {
+   "game": "mega_man_2",
+   "member": "01649 and every other tape found",
+   "why": "made on the Japanese Rockman 2; dies in the first stages on our Mega Man II"
+  },
+  {
+   "game": "kirby_adventure",
+   "member": "00701, mechlearn taseditor-kirbysadventure",
+   "why": "made on another revision; game over on ours"
+  },
+  {
+   "game": "contra",
+   "member": "mechlearn Contra by 3D",
+   "why": "made on the Japanese version; never leaves level 1 on ours"
+  },
+  {
+   "game": "smb2",
+   "member": "01724, mechlearn supermariobros2-aglar,andrewg",
+   "why": "made on another revision; game over in world 1 on ours"
+  },
+  {
+   "game": "smb3",
+   "member": "03922, mechlearn lordtom_tompa-smb3-warpless",
+   "why": "made on another revision; stuck in a pipe room on ours"
+  }
+ ]
+}

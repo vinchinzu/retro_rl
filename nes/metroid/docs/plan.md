@@ -1,43 +1,21 @@
 # Plan — Metroid (NES)
 
-## Near term
+## Completed (M7 Clean Cold Power-On)
 
-1. **First missiles** — stop on `$687A` capacity > 0.
-   - **Verified natural prefix:** use the low morph tunnel to return to the
-     skree start, cross both long corridors, open three blue doors, and land
-     on the third west-shaft platform at map (11,13), x≈106/y=225 with 14
-     energy. `first_missiles.py` terminates this evidence point as `FRONTIER`.
-   - **Current blocker:** clear the enemy-populated upper west shaft, cross
-     the bridge, descend the east shaft, and collect the expansion.
-   - **Screen timing:** opt-in `--screen-timing` on `run_first_missiles.py`.
-     Longest verified-prefix hop is `(9,14)→(10,14)` (1060f corridor dwell).
-     Progress experiment: timed climb from FRONTIER toward `(11,12)`.
-   - Existing graph node `b_first_missiles` and route
-     `metroid_first_missiles` stay planned until `$687A > 0` is observed.
-2. **Bombs** — old lady sequence; equipment bit 0.
-3. **Natural-entry chain** — morph → missiles → bombs without state loads.
+1. **Full Any% Cold Power-On Solver (`scripts/solve_game.py` + `solver.py`)**:
+   - Chains **164 verified pure-controller segments** (`143,944` frames, `39m 59s`, 0 RAM writes, 0 mid-run state loads) from cold power-on (`retro.State.NONE`) to the Mission Complete / Ending screen.
+   - Full route: Boot → Morph Ball → First Missiles → Bombs → Energy Tank #1 → Kraid's Lair (Kraid Defeated) → Long Beam → Ice Beam → Norfair (High Jump Boots) → Ridley's Lair (Ridley Defeated) → Brinstar HP/Missile Farm → Tourian Bridge → Tourian Entry & Metroid Hallways → 5 Zebetites → Mother Brain Defeated → Escape Shaft `(1,11) -> (1,3)` → Escape Elevator → Ending (`GREAT !! YOU FULFILED YOUR MISSION.`).
+2. **Verification & Artifacts**:
+   - `nes/metroid/recordings/metroid_full_clean_power_on.npz` + `.json` + `ending_credits.png` finalized via `retro_harness.nes_campaign.finalize_nes_m7`.
+   - Bit-exact dual-core parity confirmed between `stable-retro` and `retro_harness.fastcore.nes`.
 
-## Medium term
+## Next (M8)
 
-- Expand Brinstar map graph with verified door edges (promote `planned` →
-  `continuous` only with emulator evidence).
-- Promote more Super Metroid progression helpers into `retro_harness.adventure` once
-  both graphs share milestone/stop-predicate patterns.
-- Long Beam / Ice Beam / Varia as optional side routes.
+- Encode M8 audiovisual capture (MP4/WebM with synced NES audio + video) from `nes/metroid/recordings/metroid_full_clean_power_on.npz`.
 
-## Probe notes (2026-07-28)
+## Key Engineering Notes
 
-- B shoots (projectile visible); doors should open to beam hits.
-- AfterMorph settle: idle ~180 frames until `game_mode == 3` (leave fanfare).
-- Morph return uses the floor tunnel: roll to map (3,14), x≈76/y=200,
-  unmorph for one frame, then RIGHT+A into the skree room.
-- Door transitions must stop on the first `in_door == 0` target-map frame;
-  fixed post-transition holds change enemy timing and cost energy.
-- Both AfterMorph and power-on entry reach the same frontier pose without
-  loading a state during the natural run.
-
-## Notes
-
-- Cart WRAM equipment is at `$6878` (read via `env.data.memory.extract`).
-- Morph room is map cell **(1, 14)** west of start **(3, 14)**.
-- First missiles stop: `is_missiles_obtained` / capacity `$687A > 0`.
+- Cart WRAM (`$6000–$7FFF`) is mapped at `0x0800..0x27FF` in `env.read_ram()` (`$6878` equipment, `$6879` missiles, `$687A` cap, `$687B`/`$687C` Kraid/Ridley flags, `$6883` game beaten).
+- Door transitions require holding the walking direction (`L` or `R`) until `in_door == 0` in the target cell; standing flush against a blue door can clip Samus's arm cannon past the bubble (step back ~18f before firing).
+- Use `dedup_scope="layer"` in `beam_search` for doors, farming, Zebetites, and Mother Brain so timed waiting/firing states on the same tile are not prematurely collapsed across steps; use `dedup_scope="global"` on enemy-free vertical shaft climbs (such as the Escape Shaft).
+- Always close any open libretro `make_nes_env` before calling `dump_stall_png` or `finalize_nes_m7` (single-instance libretro guard).

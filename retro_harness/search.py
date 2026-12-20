@@ -31,6 +31,7 @@ import numpy as np
 from retro_harness.fastcore import StateSlots, available as fastcore_available, make_fast_env
 from retro_harness.fastcore.pool import (
     SearchContext,
+    VisitedTable,
     get_pool,
     make_state_slots,
     rollout_jobs,
@@ -318,6 +319,57 @@ class SearchResult:
     steps_run: int
     stop_reason: str = "exhausted"
     total_frames_simulated: int = 0
+    states_deduped: int = 0
+    saves_skipped: int = 0
+
+
+def _fnv1a_addrs(ram: bytes | memoryview, addrs: Sequence[int]) -> int:
+    h = 0xCBF29CE484222325 ^ (len(addrs) & 0xFFFFFFFF)
+    n = len(ram)
+    for a in addrs:
+        b = ram[a] if a < n else 0
+        h = ((h ^ b) * 0x100000001B3) & 0xFFFFFFFFFFFFFFFF
+    h ^= h >> 30
+    h = (h * 0xBF58476D1CE4E5B9) & 0xFFFFFFFFFFFFFFFF
+    h ^= h >> 27
+    h = (h * 0x94D049BB133111EB) & 0xFFFFFFFFFFFFFFFF
+    h ^= h >> 31
+    return h or 1
+
+
+def _hash_state_key(
+    env: Any,
+    ram: bytes | memoryview,
+    frame: int,
+    ctx: dict[str, Any],
+) -> Any:
+    mode = ctx["dedup_mode"]
+    if mode == "fn":
+        return ctx["dedup_fn"](ram, frame, ctx["user_ctx"])
+    em = env.em
+    lib = getattr(em, "_lib", None)
+    if mode == "addrs":
+        if lib is not None and hasattr(lib, "lh_hash_addrs"):
+            return int(lib.lh_hash_addrs(ctx["dedup_addrs_ptr"], ctx["dedup_addrs_len"]))
+        return _fnv1a_addrs(ram, ctx["dedup_addrs_tuple"])
+    if lib is not None and hasattr(lib, "lh_hash_wram"):
+        return int(lib.lh_hash_wram(ctx["dedup_include_sram"]))
+    return int.from_bytes(hashlib.blake2b(ram, digest_size=8).digest(), "little") | 1
+
+
+def _decode_fast_state_worker(blob: bytes) -> bytes:
+    env = worker_env()
+    env.em.set_state(blob)
+    return env.em.get_state()
+
+
+def _hash_root_worker(args: tuple[tuple[int, str], int]) -> Any:
+    ctx_info, root_slot = args
+    env = worker_env()
+    ctx = worker_ctx(ctx_info[0], ctx_info[1], _build_beam_worker_ctx)
+    ctx["slots"].load(env, root_slot)
+    ram = read_ram(env) if ctx["dedup_mode"] == "fn" or not hasattr(getattr(env.em, "_lib", None), "lh_hash_wram") else b""
+    return _hash_state_key(env, ram, 0, ctx)
 
 
 def _step_chord_rows(env: Any, cyc: np.ndarray, chunk: int) -> None:
@@ -330,6 +382,14 @@ def _build_beam_worker_ctx(payload: dict[str, Any]) -> dict[str, Any]:
         create=False, seed_size=payload["seed_size"],
     )
     cycles = [chord_cycle(c, system=payload["system"]) for c in payload["chords"]]
+    dedup_addrs = payload.get("dedup_addrs")
+    addrs_arr = np.ascontiguousarray(dedup_addrs, dtype=np.uint32) if dedup_addrs is not None else None
+    visited_path = payload.get("visited_path")
+    visited = (
+        VisitedTable(visited_path, payload["visited_cap"], create=False)
+        if visited_path is not None
+        else None
+    )
     return {
         "slots": slots,
         "cycles": cycles,
@@ -340,6 +400,15 @@ def _build_beam_worker_ctx(payload: dict[str, Any]) -> dict[str, Any]:
         "policy_fn": payload.get("policy_fn"),
         "user_ctx": payload["user_ctx"],
         "early_check_every": payload["early_check_every"],
+        "max_per_bucket": payload["max_per_bucket"],
+        "dedup_mode": payload["dedup_mode"],
+        "dedup_fn": payload.get("dedup_fn"),
+        "dedup_addrs_arr": addrs_arr,
+        "dedup_addrs_ptr": int(addrs_arr.ctypes.data) if addrs_arr is not None else 0,
+        "dedup_addrs_len": int(len(addrs_arr)) if addrs_arr is not None else 0,
+        "dedup_addrs_tuple": tuple(int(a) for a in dedup_addrs) if dedup_addrs is not None else (),
+        "dedup_include_sram": 1 if payload["system"].lower() == "nes" else 0,
+        "visited": visited,
     }
 
 
@@ -351,21 +420,23 @@ def _eval_chord_branch(
     early_every: int,
     eval_fn: Any,
     user_ctx: Any,
-) -> tuple[float, Any, bool, bool, int]:
-    ran, done, dead, score, bucket = 0, False, False, float("-inf"), None
+) -> tuple[float, Any, bool, bool, int, bytes]:
+    ran, done, dead, score, bucket, ram = 0, False, False, float("-inf"), None, b""
     if early_every > 0 and early_every < chunk:
         while ran < chunk:
             step_n = min(early_every, chunk - ran)
             _step_cycle_fast(env, seq, step_n, offset=ran)
             ran += step_n
-            score, bucket, done, dead = eval_fn(read_ram(env), start_frame + ran, user_ctx)
+            ram = read_ram(env)
+            score, bucket, done, dead = eval_fn(ram, start_frame + ran, user_ctx)
             if done or dead:
                 break
     else:
         _step_cycle_fast(env, seq, chunk)
         ran = chunk
-        score, bucket, done, dead = eval_fn(read_ram(env), start_frame + ran, user_ctx)
-    return float(score), bucket, bool(done), bool(dead), ran
+        ram = read_ram(env)
+        score, bucket, done, dead = eval_fn(ram, start_frame + ran, user_ctx)
+    return float(score), bucket, bool(done), bool(dead), ran, ram
 
 
 def _beam_tasks(parents: int, branches: int, tasks: int) -> list[list[tuple[int, int, int]]]:
@@ -391,19 +462,27 @@ def _beam_tasks(parents: int, branches: int, tasks: int) -> list[list[tuple[int,
 
 def _beam_expand_worker(
     task: tuple[tuple[int, str], list[tuple[int, int, int, int, int, int]]],
-) -> list[tuple[int, int, float, Any, bool, bool, int, np.ndarray | None]]:
+) -> tuple[list[tuple[int, int, float, Any, bool, int, np.ndarray | None, Any]], int, int, int]:
     ctx_info, spans = task
     env = worker_env()
     ctx = worker_ctx(ctx_info[0], ctx_info[1], _build_beam_worker_ctx)
     slots: StateSlots = ctx["slots"]
     chunk, eval_fn, policy_fn, user_ctx = ctx["chunk"], ctx["eval_fn"], ctx["policy_fn"], ctx["user_ctx"]
     early_every, system = ctx["early_check_every"], ctx["system"]
+    dedup_mode: str | None = ctx["dedup_mode"]
+    visited: VisitedTable | None = ctx["visited"]
+    max_per_bucket: int = ctx["max_per_bucket"]
     em = env.em
     step_mask = getattr(em, "step_mask", None)
     use_masks = callable(step_mask)
     n_btn = 12 if system.lower() == "snes" else 9
 
-    out: list[tuple[int, int, float, Any, bool, bool, int, np.ndarray | None]] = []
+    out: list[tuple[int, int, float, Any, bool, int, np.ndarray | None, Any]] = []
+    frames_ran = 0
+    deduped = 0
+    saves_skipped = 0
+    local_seen: dict[Any, float] = {}
+    local_buckets: dict[Any, list[float]] = {}
     offset_b = 0 if policy_fn is None else 1  # branch 0 is the policy
 
     for parent_idx, src_slot, dst_base, start_frame, first, stop in spans:
@@ -411,13 +490,13 @@ def _beam_expand_worker(
             slots.load(env, src_slot)
             if b_idx >= offset_b:
                 seq = ctx["cycle_masks" if use_masks else "cycles"][b_idx - offset_b]
-                score, bucket, done, dead, ran = _eval_chord_branch(
+                score, bucket, done, dead, ran, ram = _eval_chord_branch(
                     env, seq, chunk, start_frame, early_every, eval_fn, user_ctx
                 )
                 tape = None
             else:
                 played: list[np.ndarray] = []
-                ran, done, dead, score, bucket = 0, False, False, float("-inf"), None
+                ran, done, dead, score, bucket, ram = 0, False, False, float("-inf"), None, b""
                 for j in range(chunk):
                     act = policy_fn(_read_ram_view(env), start_frame + j, user_ctx)
                     row, mask = _normalize_action(act, system=system, n_btn=n_btn)
@@ -429,16 +508,57 @@ def _beam_expand_worker(
                         em.step()
                     ran = j + 1
                     if early_every > 0 and early_every < chunk and (ran % early_every == 0 or ran == chunk):
-                        score, bucket, done, dead = eval_fn(read_ram(env), start_frame + ran, user_ctx)
+                        ram = read_ram(env)
+                        score, bucket, done, dead = eval_fn(ram, start_frame + ran, user_ctx)
                         if done or dead:
                             break
                 if not (early_every > 0 and early_every < chunk):
-                    score, bucket, done, dead = eval_fn(read_ram(env), start_frame + ran, user_ctx)
+                    ram = read_ram(env)
+                    score, bucket, done, dead = eval_fn(ram, start_frame + ran, user_ctx)
                 tape = np.stack(played).astype(np.int8, copy=False) if played else np.zeros((0, n_btn), dtype=np.int8)
-            if not dead:
-                slots.save(env, dst_base + b_idx)
-            out.append((parent_idx, b_idx, float(score), bucket, bool(done), bool(dead), ran, tape))
-    return out
+
+            frames_ran += ran
+            if dead:
+                saves_skipped += 1
+                continue
+
+            dkey: Any = None
+            if dedup_mode is not None:
+                dkey = _hash_state_key(env, ram, start_frame + ran, ctx)
+                if not done and dkey is not None:
+                    if visited is not None and visited.contains(dkey):
+                        deduped += 1
+                        saves_skipped += 1
+                        continue
+                    prev_score = local_seen.get(dkey)
+                    if prev_score is not None and score <= prev_score:
+                        deduped += 1
+                        saves_skipped += 1
+                        continue
+                    local_seen[dkey] = score
+            elif not done and bucket is not None and max_per_bucket > 0:
+                # Worker-local dominance filter (exact when dedup is off: earlier
+                # higher/equal scores in the same bucket cannot be eliminated).
+                bscores = local_buckets.get(bucket)
+                if bscores is None:
+                    local_buckets[bucket] = [score]
+                elif len(bscores) < max_per_bucket:
+                    bscores.append(score)
+                else:
+                    min_i = 0
+                    min_s = bscores[0]
+                    for idx_b in range(1, len(bscores)):
+                        if bscores[idx_b] < min_s:
+                            min_s = bscores[idx_b]
+                            min_i = idx_b
+                    if score <= min_s:
+                        saves_skipped += 1
+                        continue
+                    bscores[min_i] = score
+
+            slots.save(env, dst_base + b_idx)
+            out.append((parent_idx, b_idx, float(score), bucket, bool(done), ran, tape, dkey))
+    return out, frames_ran, deduped, saves_skipped
 
 
 def _run_beam(
@@ -461,6 +581,10 @@ def _run_beam(
     max_total_frames: int = 0,
     stall_steps: int = 0,
     log_every: int = 0,
+    dedup: bool = False,
+    dedup_addrs: Sequence[int] | None = None,
+    dedup_fn: Callable[[bytes | memoryview, int, Any], Any] | None = None,
+    dedup_scope: str = "global",
 ) -> SearchResult:
     t0 = time.monotonic()
     chords_tuple = tuple(chords)
@@ -468,8 +592,18 @@ def _run_beam(
     n_branches = (1 if has_policy else 0) + len(chords_tuple)
     if n_branches == 0:
         raise ValueError("chords must be non-empty")
+    if dedup_scope not in ("global", "layer"):
+        raise ValueError(f"dedup_scope must be 'global' or 'layer', got {dedup_scope!r}")
     n_btn = 12 if system.lower() == "snes" else 9
     chord_expanded = [expand_chords([c], int(chunk), system=system) for c in chords_tuple]
+
+    dedup_mode: str | None = (
+        "fn" if dedup_fn is not None else "addrs" if dedup_addrs is not None else ("ram" if dedup else None)
+    )
+    use_global_dedup = dedup_scope == "global"
+    use_shm_visited = use_global_dedup and dedup_mode in ("ram", "addrs")
+    visited_table = VisitedTable.create(width * max_steps * 2) if use_shm_visited else None
+    seen_keys: set[Any] | None = set() if (use_global_dedup and dedup_mode == "fn") else None
 
     pool_key = factory.pool_key() if hasattr(factory, "pool_key") else repr(factory)
     n_jobs = rollout_jobs(jobs)
@@ -483,16 +617,29 @@ def _run_beam(
     best_state_bytes: bytes | None = None
     found, steps_run, stop_reason = False, 0, "exhausted"
     total_frames_simulated, best_tracked, stalled_layers = 0, float("-inf"), 0
+    states_deduped, saves_skipped = 0, 0
 
     payload = {
         "slots_path": slots.path, "slot_size": slots.size, "slot_count": slots.count,
         "seed_size": slots.seed_size, "system": system, "chords": chords_tuple,
         "chunk": int(chunk), "eval_fn": eval_fn, "policy_fn": policy_fn,
         "user_ctx": user_ctx, "early_check_every": int(early_check_every),
+        "max_per_bucket": int(max_per_bucket), "dedup_mode": dedup_mode,
+        "dedup_addrs": tuple(int(a) for a in dedup_addrs) if dedup_addrs is not None else None,
+        "dedup_fn": dedup_fn,
+        "visited_path": visited_table.path if visited_table is not None else None,
+        "visited_cap": visited_table.capacity if visited_table is not None else 0,
     }
 
     try:
         with SearchContext(payload) as ctx_info:
+            if dedup_mode is not None:
+                root_key = pool.apply(_hash_root_worker, ((ctx_info, root_slot),))
+                if visited_table is not None:
+                    visited_table.add(int(root_key))
+                elif seen_keys is not None:
+                    seen_keys.add(root_key)
+
             for step_i in range(max_steps):
                 if max_wall_s > 0.0 and (time.monotonic() - t0) >= max_wall_s:
                     if not found:
@@ -512,13 +659,13 @@ def _run_beam(
                     ])
                     for spans in _beam_tasks(len(frontier), n_branches, n_jobs)
                 ]
-                candidates: list[tuple[float, Any, int, tuple[str, ...], tuple[np.ndarray, ...], int]] = []
+                candidates: list[tuple[float, Any, int, tuple[str, ...], tuple[np.ndarray, ...], int, Any]] = []
                 winner: tuple[float, int, tuple[str, ...], tuple[np.ndarray, ...], int] | None = None
-                for batch in pool.map(_beam_expand_worker, tasks, chunksize=1):
-                    for parent_idx, b_idx, score, bucket, done, dead, ran, policy_tape in batch:
-                        total_frames_simulated += ran
-                        if dead:
-                            continue
+                for batch, b_frames, b_deduped, b_skipped in pool.map(_beam_expand_worker, tasks, chunksize=1):
+                    total_frames_simulated += b_frames
+                    states_deduped += b_deduped
+                    saves_skipped += b_skipped
+                    for parent_idx, b_idx, score, bucket, done, ran, policy_tape, dkey in batch:
                         _ps, p_labels, p_chunks, p_frames, _ = frontier[parent_idx]
                         child_slot = slots.slot(write_bank, parent_idx * n_branches + b_idx)
                         if has_policy and b_idx == 0:
@@ -535,7 +682,10 @@ def _run_beam(
                             winner is None or c_frames < winner[4] or (c_frames == winner[4] and score > winner[0])
                         ):
                             winner = (score, child_slot, c_labels, c_chunks, c_frames)
-                        candidates.append((score, bucket, child_slot, c_labels, c_chunks, c_frames))
+                        if seen_keys is not None and not done and dkey is not None and dkey in seen_keys:
+                            states_deduped += 1
+                            continue
+                        candidates.append((score, bucket, child_slot, c_labels, c_chunks, c_frames, dkey))
 
                 if winner is not None:
                     w_score, w_slot, w_labels, w_chunks, w_frames = winner
@@ -551,18 +701,35 @@ def _run_beam(
                 candidates.sort(key=lambda item: item[0], reverse=True)
                 next_frontier: list[tuple[int, tuple[str, ...], tuple[np.ndarray, ...], int, float]] = []
                 bucket_counts: dict[Any, int] = {}
-                for score, bucket, c_slot, c_labels, c_chunks, c_frames in candidates:
+                layer_seen: set[Any] | None = set() if dedup_mode is not None else None
+                kept_keys: list[Any] = []
+                for score, bucket, c_slot, c_labels, c_chunks, c_frames, dkey in candidates:
+                    if layer_seen is not None and dkey is not None:
+                        if dkey in layer_seen:
+                            states_deduped += 1
+                            continue
+                        layer_seen.add(dkey)
                     if bucket is not None:
                         cnt = bucket_counts.get(bucket, 0)
                         if cnt >= max_per_bucket:
                             continue
                         bucket_counts[bucket] = cnt + 1
                     next_frontier.append((c_slot, c_labels, c_chunks, c_frames, score))
+                    if dedup_mode is not None and dkey is not None:
+                        kept_keys.append(dkey)
                     if len(next_frontier) >= width:
                         break
                 if not next_frontier:
                     top = candidates[0]
                     next_frontier.append((top[2], top[3], top[4], top[5], top[0]))
+                    if dedup_mode is not None and top[6] is not None:
+                        kept_keys.append(top[6])
+
+                if visited_table is not None:
+                    for k in kept_keys:
+                        visited_table.add(int(k))
+                elif seen_keys is not None:
+                    seen_keys.update(kept_keys)
 
                 frontier = next_frontier
                 layer_best = frontier[0][4]
@@ -580,7 +747,8 @@ def _run_beam(
                     tag = "policy-beam" if has_policy else "beam"
                     print(
                         f"[{tag}] step={steps_run}/{max_steps} best={best_node[4]:.2f} "
-                        f"frontier={len(frontier)} frames={total_frames_simulated} dt={time.monotonic() - t0:.1f}s",
+                        f"frontier={len(frontier)} frames={total_frames_simulated} "
+                        f"dedup={states_deduped} dt={time.monotonic() - t0:.1f}s",
                         flush=True,
                     )
 
@@ -594,8 +762,13 @@ def _run_beam(
                     if stall_steps > 0 and stalled_layers >= stall_steps:
                         stop_reason = "stalled"
                         break
+
+        if best_state_bytes is not None and best_state_bytes.startswith(b"!FNRAW01"):
+            best_state_bytes = pool.apply(_decode_fast_state_worker, (best_state_bytes,))
     finally:
         slots.close()
+        if visited_table is not None:
+            visited_table.close()
         if owned:
             pool.close()
             pool.join()
@@ -610,6 +783,7 @@ def _run_beam(
         best_score=best_node[4], final_state=best_state_bytes,
         elapsed_s=time.monotonic() - t0, steps_run=steps_run,
         stop_reason=stop_reason, total_frames_simulated=total_frames_simulated,
+        states_deduped=states_deduped, saves_skipped=saves_skipped,
     )
 
 
@@ -632,14 +806,24 @@ def beam_search(
     max_total_frames: int = 0,
     stall_steps: int = 0,
     log_every: int = 0,
+    dedup: bool = False,
+    dedup_addrs: Sequence[int] | None = None,
+    dedup_fn: Callable[[bytes | memoryview, int, Any], Any] | None = None,
+    dedup_scope: str = "global",
 ) -> SearchResult:
-    """Parallel beam search from ``start_state`` over ``chords`` with optional budget/stall caps."""
+    """Parallel beam search from ``start_state`` over ``chords`` with optional budget/stall/dedup caps.
+
+    ``dedup_scope="layer"`` deduplicates within each beam layer without pruning
+    waiting/timed-cycle states across steps (ideal for boss invuln windows,
+    disappearing blocks, bombs, and elevators).
+    """
     return _run_beam(
         start_state, factory, eval_fn, chords, policy_fn=None, system=system, chunk=chunk,
         width=width, max_steps=max_steps, jobs=jobs, user_ctx=user_ctx,
         early_check_every=early_check_every, stop_on_first=stop_on_first,
         max_per_bucket=max_per_bucket, max_wall_s=max_wall_s,
         max_total_frames=max_total_frames, stall_steps=stall_steps, log_every=log_every,
+        dedup=dedup, dedup_addrs=dedup_addrs, dedup_fn=dedup_fn, dedup_scope=dedup_scope,
     )
 
 
@@ -663,6 +847,10 @@ def policy_beam_search(
     max_total_frames: int = 0,
     stall_steps: int = 0,
     log_every: int = 0,
+    dedup: bool = False,
+    dedup_addrs: Sequence[int] | None = None,
+    dedup_fn: Callable[[bytes | memoryview, int, Any], Any] | None = None,
+    dedup_scope: str = "global",
 ) -> SearchResult:
     """Policy-guided parallel beam search: branch 0 runs ``policy_fn``, branches 1..K play ``override_chords``."""
     return _run_beam(
@@ -671,6 +859,7 @@ def policy_beam_search(
         early_check_every=early_check_every, stop_on_first=stop_on_first,
         max_per_bucket=max_per_bucket, max_wall_s=max_wall_s,
         max_total_frames=max_total_frames, stall_steps=stall_steps, log_every=log_every,
+        dedup=dedup, dedup_addrs=dedup_addrs, dedup_fn=dedup_fn, dedup_scope=dedup_scope,
     )
 
 

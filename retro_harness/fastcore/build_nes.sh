@@ -59,7 +59,7 @@ INC=(-I"$LR" -I"$LR/libretro-common/include" -I"$CORE" -I"$CORE/input" -I"$CORE/
 # -fno-strict-aliasing: the PPU writes pixels and OAM through uint32 pointers.
 OPT=(-O3 -march=native -fno-strict-aliasing -fno-plt -fno-semantic-interposition -fomit-frame-pointer
   -ffp-contract=off -fwrapv -std=gnu11 -fPIC -fvisibility=hidden -fcommon -w)
-printf '{ global: retro_*; fn_set_capture; fn_set_idle_skip; fn_idle_cycles; fn_polls; fn_set_fceux; fn_peek; local: *; };\n' > "$BUILD/link.T"
+printf '{ global: retro_*; fn_set_capture; fn_set_idle_skip; fn_idle_cycles; fn_polls; fn_set_fceux; fn_peek; fn_fast_state_size; fn_save_fast; fn_restore_fast; local: *; };\n' > "$BUILD/link.T"
 
 compile() { # $1 = object dir, $2 = target, rest = extra flags
   local obj=$1 target=$2

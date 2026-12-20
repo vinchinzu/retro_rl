@@ -2,22 +2,18 @@
 
 ## Goal
 
-Advance from M4 to a verified power-on clear.
+Advance from verified M7 continuous dry run (`ducktales_full_clean_power_on.npz`, 42,764 frames, 0 deaths) to M8 audiovisual capture.
 
-## Next milestones
+## Completed milestones
 
-1. **African Mines** from `logs/checkpoints/seg02_transylvania_v2.state`. Use the old
-   `seg03_african_mines.npz` as the guide: its route is right, its timing is not.
-2. **Amazon, Himalayas, Moon, finale** the same way, each from the new state before it.
-3. **Prove it** with `scripts/replay_full_run.py` (power-on, all milestones, ending).
-   Change `SEGMENT_FILES` there to the new segments first.
+1. **M1–M4**: Boot, integration, African Mines Key + Transylvania (`seg00_boot`, `seg01_mines_key`, `seg02_transylvania_v2`).
+2. **M7 (verified 2026-12-18)**: Chained `seg03_african_mines_v2` → `seg04_amazon_v2` → `seg05_himalayas_v2` → `seg06_moon_v2` → `seg07_finale_v2` strictly from each predecessor's real end state using `NesFastFactory` + `beam_search` with `dedup_addrs`, stitched into `recordings/ducktales_full_clean_power_on.npz` (42,764 frames, Easy, 0 deaths), and proved bit-exact dual-core cold power-on replay + visual ending/credits screenshots (`ending_newspaper.png`, `ending_credits.png`).
 
-## Bottleneck
+## Next milestone (M8)
 
-`seg03` to `seg07` were recorded after a Transylvania clear that does not play from
-power-on; see the table in [STATUS.md](STATUS.md).
+1. Encode full audiovisual capture (`recordings/ducktales_full_clean_power_on.mp4`) from cold power-on via `scripts/replay_full_run.py` and verify audio/video integrity.
 
 ## Notes
 
-- Platform: NES (fceumm via stable-retro custom integration).
+- Platform: NES (fceumm via stable-retro custom integration + `fceumm_fast_libretro.so`).
 - Shared ROM root: `roms/Nintendo/NES/`.

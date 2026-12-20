@@ -4,8 +4,8 @@ directory: nes/mega_man_2
 genre_tracks:
   - platforming
 capability_phase: 3
-project_state: segment_verified
-maturity: M3
+project_state: continuous_dry_run
+maturity: M7
 runtime_class: bronze
 intervention_class: clean
 popularity: high
@@ -14,14 +14,16 @@ transfer_value: high
 ending_definition: credits after Wily final stages
 start_contract: power_on
 completion_contract: full_credits
-best_manifest: null
+best_manifest: nes/mega_man_2/recordings/mega_man_2_full_clean_power_on.json
 best_video: null
 assist_contract: null
 status_doc: nes/mega_man_2/docs/STATUS.md
 plan_doc: nes/mega_man_2/docs/plan.md
-last_verified: 2026-08-09
-blocker: Air Man past screen 4 toward boss / natural-entry M4
+last_verified: 2026-12-18
+blocker: "encode M8 audiovisual capture"
 notes: >-
-  M3: Air Man ≥2 from Level1/AirLanded; ≥3/~241f and ≥4/~502f from AirScreen2
-  (start=screen2, 3/3). Next: past s4 toward boss + natural-entry.
-  Platform NES under roms/Nintendo/NES.
+  M7 Clean Bronze full-game clear from cold power-on (retro.State.NONE) through
+  all 8 Robot Masters + Wily Stages 1-6 to Ending & Staff Credits (PRESENTED BY
+  CAPCOM U.S.A.): 147,577 frames (2459.62s), 0 deaths, 0 RAM writes, 0 mid-run
+  state loads; dual-core bit-exact verified on stable-retro and
+  fceumm_fast_libretro.so.

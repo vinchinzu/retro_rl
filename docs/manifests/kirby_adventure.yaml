@@ -4,8 +4,8 @@ directory: nes/kirby_adventure
 genre_tracks:
   - platforming
 capability_phase: 3
-project_state: natural_entry_verified
-maturity: M4
+project_state: continuous_dry_run
+maturity: M7
 runtime_class: bronze
 intervention_class: clean
 popularity: high
@@ -14,15 +14,17 @@ transfer_value: medium
 ending_definition: credits after final castle
 start_contract: power_on
 completion_contract: full_credits
-best_manifest: nes/kirby_adventure/recordings/stage1_1_clean_power_on.json
-best_video: nes/kirby_adventure/recordings/stage1_1_clean_power_on.mp4
+best_manifest: nes/kirby_adventure/recordings/kirby_adventure_full_clean_power_on.json
+best_video: null
 assist_contract: null
 status_doc: nes/kirby_adventure/docs/STATUS.md
 plan_doc: nes/kirby_adventure/docs/plan.md
-last_verified: 2026-12-13
-blocker: Warp Star detection in Stage 1-2 (room 0x2F) and Boss HP mapping for Worlds 1-7 + Nightmare
+last_verified: 2026-12-19
+blocker: "encode M8 audiovisual capture"
 notes: >-
-  M4: Clean cold power-on (retro.State.NONE, 0 state loads, 0 RAM writes) ->
-  Vegetable Valley Hub -> full Stage 1-1 clear (rooms 0x2B->0x2C->0x2D->0x2A
-  Bonus Jump -> Hub with Door 2 unlocked, 5910 frames, 47/47 HP, 4 lives).
-  Resumable checkpoint saved at recordings/checkpoints/w1_s1.{npz,state,json}.
+  M7: Continuous Clean Bronze cold power-on completion (0 RAM writes, 0 mid-run
+  loads, 388,200 frames / 6470.00 s) across all 7 worlds (Whispy Woods, Paint
+  Roller, Mr. Shine & Mr. Bright, Kracko, Heavy Mole, Meta Knight) and the
+  Fountain of Dreams finale (King Dedede, Nightmare Orb, Nightmare Wizard)
+  through Staff Credits to the "THE END" / "BYE BYE" screen. Bit-exact dual-core
+  parity verified on stable-retro fceumm and fceumm_fast_libretro.

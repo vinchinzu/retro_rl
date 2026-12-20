@@ -271,6 +271,9 @@ static struct {
 
     /* Optional: search cores built by retro_harness/fastcore */
     void (*fn_set_capture)(int video, int audio);
+    size_t (*fn_fast_state_size)(void);
+    int (*fn_save_fast)(void *out, size_t size);
+    int (*fn_restore_fast)(const void *data, size_t size);
     int smedit_api_ver;
 
     /* Configuration */
@@ -282,6 +285,7 @@ static struct {
 
     /* Runtime I/O */
     uint16_t buttons[4];
+    uint16_t button_mask;
     int capture_video;
     int capture_audio;
     unsigned pixel_format;
@@ -737,6 +741,10 @@ LH_API void lh_close(void) {
     G.retro_run = NULL;
     G.retro_unload_game = NULL;
     G.fn_set_capture = NULL;
+    G.fn_fast_state_size = NULL;
+    G.fn_save_fast = NULL;
+    G.fn_restore_fast = NULL;
+    G.button_mask = 0xFFFF;
     G.snes_init = NULL;
     G.snes_term = NULL;
     G.snes_run = NULL;
@@ -952,6 +960,10 @@ LH_API int lh_open(
 
     /* Our own search cores skip drawing and audio synthesis when nobody reads them. */
     *(void **)(&G.fn_set_capture) = dlsym(G.dl, "fn_set_capture");
+    *(void **)(&G.fn_fast_state_size) = dlsym(G.dl, "fn_fast_state_size");
+    *(void **)(&G.fn_save_fast) = dlsym(G.dl, "fn_save_fast");
+    *(void **)(&G.fn_restore_fast) = dlsym(G.dl, "fn_restore_fast");
+    G.button_mask = 0xFFFF;
     if (G.fn_set_capture) G.fn_set_capture(G.capture_video, G.capture_audio);
 
     if (lh_reset_on_open) G.retro_reset();
@@ -978,7 +990,11 @@ LH_API void lh_set_capture(int video, int audio) {
 }
 
 LH_API void lh_set_buttons(unsigned port, unsigned mask) {
-    if (port < 4) G.buttons[port] = (uint16_t)mask;
+    if (port < 4) G.buttons[port] = (uint16_t)(mask & G.button_mask);
+}
+
+LH_API void lh_set_button_mask(uint16_t mask) {
+    G.button_mask = mask;
 }
 
 LH_API void lh_power(void) {
@@ -1022,15 +1038,23 @@ LH_API void lh_step(void) {
 }
 
 LH_API void lh_step_mask(uint16_t mask) {
-    G.buttons[0] = mask;
+    G.buttons[0] = (uint16_t)(mask & G.button_mask);
     lh_run_frame();
 }
 
 /* Step `frames` frames cycling masks[0..cycle_len-1], starting at masks[offset]. */
 LH_API void lh_run_cycle(const uint16_t *masks, int cycle_len, int frames, int offset) {
-    if (cycle_len <= 0) return;
+    if (cycle_len <= 0 || frames <= 0) return;
+    if (cycle_len == 1) {
+        uint16_t m = (uint16_t)(masks[0] & G.button_mask);
+        G.buttons[0] = m;
+        for (int f = 0; f < frames; f++) {
+            lh_run_frame();
+        }
+        return;
+    }
     for (int f = 0; f < frames; f++) {
-        G.buttons[0] = masks[(offset + f) % cycle_len];
+        G.buttons[0] = (uint16_t)(masks[(offset + f) % cycle_len] & G.button_mask);
         lh_run_frame();
     }
 }
@@ -1104,8 +1128,91 @@ LH_API int lh_restore(const void *data, size_t size) {
     if (G.is_libsnes) {
         return (G.snes_unserialize && G.snes_unserialize((const uint8_t *)data, (unsigned)size)) ? 1 : 0;
     }
+    if (G.fn_restore_fast) {
+        return G.fn_restore_fast(data, size) ? 1 : 0;
+    }
     if (!G.retro_unserialize) return 0;
     return G.retro_unserialize(data, size) ? 1 : 0;
+}
+
+LH_API size_t lh_fast_state_size(void) {
+    if (!G.loaded) return 0;
+    if (!G.is_libsnes && G.fn_fast_state_size) {
+        size_t sz = G.fn_fast_state_size();
+        if (sz > 0) return sz;
+    }
+    return lh_state_size();
+}
+
+LH_API int lh_save_fast(void *out, size_t size) {
+    if (!G.loaded) return 0;
+    if (!G.is_libsnes && G.fn_save_fast) {
+        return G.fn_save_fast(out, size) ? 1 : 0;
+    }
+    return lh_save(out, size);
+}
+
+static inline uint64_t lh_mix64(uint64_t x) {
+    x ^= x >> 30;
+    x *= 0xbf58476d1ce4e5b9ULL;
+    x ^= x >> 27;
+    x *= 0x94d049bb133111ebULL;
+    x ^= x >> 31;
+    return x;
+}
+
+static uint64_t lh_hash_bytes(uint64_t h, const uint8_t *p, size_t n) {
+    size_t i = 0;
+    for (; i + 8 <= n; i += 8) {
+        uint64_t w;
+        memcpy(&w, p + i, 8);
+        h = (h ^ w) * 0x9e3779b97f4a7c15ULL;
+        h ^= h >> 32;
+    }
+    for (; i < n; i++) {
+        h = (h ^ (uint64_t)p[i]) * 0x100000001b3ULL;
+    }
+    return h;
+}
+
+/* Fast non-zero 64-bit hash of live WRAM (and optionally SRAM). */
+LH_API uint64_t lh_hash_wram(int include_sram) {
+    const uint8_t *wram = lh_wram();
+    size_t wram_sz = lh_wram_size();
+    uint64_t h = 0xcbf29ce484222325ULL;
+    if (wram && wram_sz > 0) {
+        h = lh_hash_bytes(h, wram, wram_sz);
+    }
+    if (include_sram) {
+        const uint8_t *sram = lh_sram();
+        size_t sram_sz = lh_sram_size();
+        if (sram && sram_sz > 0) {
+            h = lh_hash_bytes(h, sram, sram_sz);
+        }
+    }
+    h = lh_mix64(h);
+    return h ? h : 1ULL;
+}
+
+/* Fast non-zero 64-bit hash of selected RAM addresses (read_ram() byte offsets). */
+LH_API uint64_t lh_hash_addrs(const uint32_t *addrs, int n_addrs) {
+    const uint8_t *wram = lh_wram();
+    size_t wram_sz = lh_wram_size();
+    const uint8_t *sram = lh_sram();
+    size_t sram_sz = lh_sram_size();
+    uint64_t h = 0xcbf29ce484222325ULL ^ (uint64_t)(uint32_t)n_addrs;
+    for (int i = 0; i < n_addrs; i++) {
+        uint32_t a = addrs[i];
+        uint8_t b = 0;
+        if (wram && (size_t)a < wram_sz) {
+            b = wram[a];
+        } else if (sram && (size_t)a >= wram_sz && (size_t)(a - wram_sz) < sram_sz) {
+            b = sram[a - wram_sz];
+        }
+        h = (h ^ (uint64_t)b) * 0x100000001b3ULL;
+    }
+    h = lh_mix64(h);
+    return h ? h : 1ULL;
 }
 
 LH_API int lh_rollout_u16(
