@@ -98,14 +98,14 @@ def _clamp(val: int, lo: int, hi: int) -> int:
 
 
 def _jump_kick_mask(dx: int, phase: int) -> int:
-    """Rising-edge jump-kick (A -> B + horizontal dir) with 3-frame pulses for lag safety."""
+    """Rising-edge jump-kick (A -> B + horizontal dir) with lag-safe pulses."""
     hdir = MASK_RIGHT if dx >= 0 else MASK_LEFT
-    p = phase % 16
-    if p < 3:
+    p = phase % 14
+    if p < 2:
         return hdir | MASK_A
-    if p < 7:
+    if p < 5:
         return hdir
-    if p < 11:
+    if p < 10:
         return hdir | MASK_B
     return hdir
 
@@ -113,7 +113,7 @@ def _jump_kick_mask(dx: int, phase: int) -> int:
 def _special_mask(dx: int, phase: int) -> int:
     """0-HP-cost special attack (2f dir+A -> 2f dir+A+B; 4 HP damage, lag-safe 1-shot)."""
     hdir = MASK_RIGHT if dx >= 0 else MASK_LEFT
-    p = phase % 10
+    p = phase % 8
     if p < 2:
         return hdir
     if p < 4:
@@ -224,19 +224,18 @@ def reactive_policy(ram: bytes | memoryview, frame: int, ctx: dict[str, Any] | N
             or (ctx is not None and ctx.get("boss_style") == "jump_kick")
         )
 
-        # Hit-and-run cycle: attack when aligned, peel off vertically on recovery frames
-        if abs(dy) <= 8 and 10 <= abs(dx) <= 44:
+        # Hit-and-run cycle: attack aggressively when aligned
+        if abs(dy) <= 10 and 8 <= abs(dx) <= 46:
             if use_jump_kick:
                 return _jump_kick_mask(dx, frame)
-            if abs(dx) <= 34:
+            if abs(dx) <= 36:
                 return _special_mask(dx, frame)
             return _jump_kick_mask(dx, frame)
 
-        # If we are too close horizontally (<10px) or lined up from afar (>52px), offset Y to dodge!
+        # Only offset Y when approaching from far away (>84px) so we close in rapidly
         mask = 0
-        if abs(dx) > 56:
-            # Approach diagonally off-axis so lasers/charges/beams miss!
-            target_y = _clamp(by - 26 if by > y_mid else by + 26, y_min, y_max)
+        if abs(dx) > 84:
+            target_y = _clamp(by - 16 if by > y_mid else by + 16, y_min, y_max)
             mask |= MASK_RIGHT if dx > 0 else MASK_LEFT
             if target_y > py + 4:
                 mask |= MASK_DOWN
@@ -245,14 +244,14 @@ def reactive_policy(ram: bytes | memoryview, frame: int, ctx: dict[str, Any] | N
             return mask
 
         # Within strike band: align X to ~26px flank and align Y to boss!
-        tx = _clamp(bx - 28 if px <= bx else bx + 28, 20, 236)
-        if tx > px + 4:
+        tx = _clamp(bx - 26 if px <= bx else bx + 26, 20, 236)
+        if tx > px + 2:
             mask |= MASK_RIGHT
-        elif tx < px - 4:
+        elif tx < px - 2:
             mask |= MASK_LEFT
-        if by > py + 3:
+        if by > py + 2:
             mask |= MASK_DOWN
-        elif by < py - 3:
+        elif by < py - 2:
             mask |= MASK_UP
         return mask
 
@@ -269,20 +268,20 @@ def reactive_policy(ram: bytes | memoryview, frame: int, ctx: dict[str, Any] | N
         dx = ex - px
         dy = ey - py
 
-        if abs(dy) <= 8 and abs(dx) <= 38:
+        if abs(dy) <= 10 and abs(dx) <= 42:
             if ez > 14:
                 return _jump_kick_mask(dx, frame)
             return _special_mask(dx, frame)
 
         mask = 0
         tx = _clamp(ex - 22 if px <= ex else ex + 22, 18, 238)
-        if tx > px + 4:
+        if tx > px + 2:
             mask |= MASK_RIGHT
-        elif tx < px - 4:
+        elif tx < px - 2:
             mask |= MASK_LEFT
-        if ey > py + 3:
+        if ey > py + 2:
             mask |= MASK_DOWN
-        elif ey < py - 3:
+        elif ey < py - 2:
             mask |= MASK_UP
         return mask
 

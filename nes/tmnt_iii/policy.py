@@ -50,7 +50,7 @@ def _clamp(val: int, lo: int, hi: int) -> int:
 def _throw_mask(dx: int, phase: int) -> int:
     """``Down + B`` Jab & Toss: 1-hit kill on Foot Soldiers and Mousers (0 HP cost)."""
     hdir = MASK_RIGHT if dx >= 0 else MASK_LEFT
-    p = phase % 12
+    p = phase % 9
     if p < 2:
         return hdir
     if p < 5:
@@ -61,7 +61,7 @@ def _throw_mask(dx: int, phase: int) -> int:
 def _jab_mask(dx: int, phase: int) -> int:
     """Rising-edge neutral ``B`` weapon strike (0 HP cost, 3 dmg, long reach with Don)."""
     hdir = MASK_RIGHT if dx >= 0 else MASK_LEFT
-    p = phase % 10
+    p = phase % 8
     if p < 2:
         return hdir
     if p < 5:
@@ -72,14 +72,14 @@ def _jab_mask(dx: int, phase: int) -> int:
 def _special_mask(dx: int, phase: int) -> int:
     """``A -> A+B`` Special Move (2f dir+A -> 3f dir+A+B; iframes=255, FREE at hp_raw==0)."""
     hdir = MASK_RIGHT if dx >= 0 else MASK_LEFT
-    p = phase % 16
+    p = phase % 13
     if p < 2:
         return hdir
     if p < 4:
         return hdir | MASK_A
     if p < 7:
         return hdir | MASK_A | MASK_B
-    return hdir if p < 12 else 0
+    return hdir if p < 11 else 0
 
 
 def _jump_kick_mask(dx: int, phase: int) -> int:
@@ -208,16 +208,16 @@ def reactive_policy(
         dy = by - py
 
         # Tokka (scene 11): shield blocks jump-kicks & top billboard is electrified (keep y >= 118)
+        # Dirtbag (scene 5): burrows invulnerable — don't waste HP on special unless free_special!
         is_tokka = scene == 11
-        late_boss = scene in (9, 11, 13, 14)
         want_special = (
             free_special
             or (ctx is not None and ctx.get("boss_style") == "special")
-            or (late_boss and hp_raw >= 32)
+            or (scene != 5 and hp_raw >= 24)
         )
 
         # Strike band: unleash Free Special / Special / Grounded B!
-        if abs(dy) <= 10 and 8 <= abs(dx) <= 44:
+        if abs(dy) <= 10 and 8 <= abs(dx) <= 46:
             if want_special:
                 return _special_mask(dx, frame)
             if not is_tokka and (boss.z - pz) > 16:
@@ -225,15 +225,14 @@ def reactive_policy(
             # Grounded jab or special bursts (never jump-kick Tokka!)
             if abs(dx) <= 36:
                 return _jab_mask(dx, frame)
-            return _special_mask(dx, frame) if hp_raw >= 40 else _move_toward(px, py, bx, by)
+            return _special_mask(dx, frame) if hp_raw >= 24 else _move_toward(px, py, bx, by)
 
-        # Far approach: offset vertically from boss lane to dodge beams/shotguns/charges/fireballs!
-        if abs(dx) > 54:
-            # Stay below Super Shredder (scene 14) or away from top billboard (scene 11)
+        # Far approach: only detour vertically when far away (>84px) so we close in rapidly!
+        if abs(dx) > 84:
             if is_tokka:
-                target_y = _clamp(by + 24 if by < y_max - 20 else by - 24, max(y_min, 122), y_max)
+                target_y = _clamp(by + 18 if by < y_max - 20 else by - 18, max(y_min, 122), y_max)
             else:
-                target_y = _clamp(by + 24 if by <= y_mid else by - 24, y_min, y_max)
+                target_y = _clamp(by + 16 if by <= y_mid else by - 16, y_min, y_max)
             mask = MASK_RIGHT if dx > 0 else MASK_LEFT
             if target_y > py + 4:
                 mask |= MASK_DOWN
@@ -241,10 +240,10 @@ def reactive_policy(
                 mask |= MASK_UP
             return mask
 
-        # Close flank positioning (~28px left or right of boss)
-        tx = _clamp(bx - 28 if px <= bx else bx + 28, 20, 236)
+        # Close flank positioning (~26px left or right of boss)
+        tx = _clamp(bx - 26 if px <= bx else bx + 26, 20, 236)
         ty = max(by, 120) if is_tokka else by
-        return _move_toward(px, py, tx, ty)
+        return _move_toward(px, py, tx, ty, tol_x=2, tol_y=2)
 
     # Normal wave combat (Foot Soldiers, Mousers, Stone Warriors, etc.).
     entities = read_entities(ram)
@@ -273,13 +272,13 @@ def reactive_policy(
                 return _throw_mask(dx, frame)
             # Heavy enemies (Stone Warriors hp=7): A->A+B special 1-shots them through gunfire
             # with full iframes! Use special if healthy/free, else grounded B jab.
-            if free_special or hp_raw >= 56:
+            if free_special or hp_raw >= 24:
                 return _special_mask(dx, frame)
             return _jab_mask(dx, frame)
 
         # Diagonal off-axis approach against ranged heavy enemies (Stone Warriors, hp >= 5)
-        if tgt.hp >= 5 and abs(dx) > 48:
-            target_y = _clamp(ey + 22 if ey <= y_mid else ey - 22, y_min, y_max)
+        if tgt.hp >= 5 and abs(dx) > 72:
+            target_y = _clamp(ey + 18 if ey <= y_mid else ey - 18, y_min, y_max)
             mask = MASK_RIGHT if dx > 0 else MASK_LEFT
             if target_y > py + 4:
                 mask |= MASK_DOWN
@@ -287,8 +286,8 @@ def reactive_policy(
                 mask |= MASK_UP
             return mask
 
-        tx = _clamp(ex - 24 if px <= ex else ex + 24, 18, 238)
-        return _move_toward(px, py, tx, ey)
+        tx = _clamp(ex - 22 if px <= ex else ex + 22, 18, 238)
+        return _move_toward(px, py, tx, ey, tol_x=2, tol_y=2)
 
     # No active enemies:
     # Scene 10 (Skyscraper Elevator) & Scene 9/14 arenas: stay centered on platform.

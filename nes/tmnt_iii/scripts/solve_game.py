@@ -15,6 +15,7 @@ from __future__ import annotations
 import argparse
 import os
 import time
+from pathlib import Path
 from typing import Any
 
 os.environ.setdefault("PYGLET_HEADLESS", "1")
@@ -715,22 +716,24 @@ def main() -> None:
     parser.add_argument("--force", action="store_true", help="Re-solve existing checkpoints")
     parser.add_argument("--from-scene", type=int, default=-1, help="Force re-solving starting at this scene ID")
     parser.add_argument("--verify", action="store_true", help="Verify full cold power-on replay + save M7 bundle")
+    parser.add_argument("--ckpt-dir", type=Path, default=CKPT_DIR, help="Checkpoint directory")
     args = parser.parse_args()
-    max_jobs = int(os.environ.get("RETRO_MAX_JOBS", "2"))
-    args.jobs = max(1, min(args.jobs, max_jobs, 2))
+    max_jobs = int(os.environ.get("RETRO_MAX_JOBS", "8"))
+    args.jobs = max(1, min(args.jobs, max_jobs))
+    ckpt_dir: Path = args.ckpt_dir
 
     t_start = time.monotonic()
-    CKPT_DIR.mkdir(parents=True, exist_ok=True)
+    ckpt_dir.mkdir(parents=True, exist_ok=True)
     factory = make_tmnt3_factory()
 
     # 1. Boot checkpoint (cold power-on -> Scene 0 playable)
     boot_name = "s00_boot"
-    if not args.force and args.from_scene != -2 and (CKPT_DIR / f"{boot_name}.npz").exists():
-        boot_act, cur_state, boot_info = load_checkpoint(CKPT_DIR, boot_name)
+    if not args.force and args.from_scene != -2 and (ckpt_dir / f"{boot_name}.npz").exists():
+        boot_act, cur_state, boot_info = load_checkpoint(ckpt_dir, boot_name)
         print(f"[load] {boot_name}: frames={len(boot_act)} info={boot_info}", flush=True)
     else:
         boot_act, cur_state, boot_info = build_boot_tape(turtle_id=args.turtle)
-        save_checkpoint(CKPT_DIR, boot_name, boot_act, cur_state, boot_info)
+        save_checkpoint(ckpt_dir, boot_name, boot_act, cur_state, boot_info)
         print(f"[save] {boot_name}: frames={len(boot_act)} info={boot_info}", flush=True)
 
     env = make_tmnt3_fast_env(render=False)
@@ -757,8 +760,8 @@ def main() -> None:
             if scene_id > args.through:
                 break
             must_solve = args.force or (args.from_scene >= 0 and scene_id >= args.from_scene)
-            if not must_solve and (CKPT_DIR / f"{name}.npz").exists():
-                seg_act, cur_state, seg_info = load_checkpoint(CKPT_DIR, name)
+            if not must_solve and (ckpt_dir / f"{name}.npz").exists():
+                seg_act, cur_state, seg_info = load_checkpoint(ckpt_dir, name)
                 print(
                     f"[load] {name}: frames={len(seg_act)} cum={cum_frames + len(seg_act)} "
                     f"hp={seg_info['hp']} lives={seg_info['lives']} sc={seg_info['score']}",
@@ -768,7 +771,7 @@ def main() -> None:
                 seg_act, cur_state, seg_info = solve_single_scene(
                     env, factory, cur_state, spec, jobs=args.jobs
                 )
-                save_checkpoint(CKPT_DIR, name, seg_act, cur_state, seg_info)
+                save_checkpoint(ckpt_dir, name, seg_act, cur_state, seg_info)
                 print(
                     f"[save] {name}: frames={len(seg_act)} cum={cum_frames + len(seg_act)} "
                     f"info={seg_info}",

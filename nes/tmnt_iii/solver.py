@@ -367,7 +367,7 @@ def eval_stage(
         + lives * 25000.0
         - eff_deaths * 50000.0
         + hit_pen
-        - frame * 0.35
+        - frame * 0.6
     )
     bucket = (scene, int(scroll_prog) // 24, cur_lock, px // 32, py // 32, pts // 4)
     return val, bucket, False, False
@@ -396,10 +396,10 @@ def eval_boss(
 
     # 1. Victory check FIRST!
     if scene > start_scene or (scene == start_scene and mode in (16, 17)):
-        bon = 550000.0 + hp * 180.0 + lives * 30000.0 - frame * 0.1
+        bon = 550000.0 + hp * 180.0 + lives * 30000.0 - frame * 3.0
         return bon, None, True, False
     if stop_on_boss_zero and scene == start_scene and mode == 14 and boss_hp == 0 and not dying:
-        bon = 500000.0 + hp * 180.0 + lives * 30000.0 - frame * 0.1
+        bon = 500000.0 + hp * 180.0 + lives * 30000.0 - frame * 3.0
         return bon, None, True, False
 
     # 2. Death check
@@ -428,7 +428,7 @@ def eval_boss(
         + wall_pen
         + hit_pen
         - eff_deaths * 55000.0
-        - frame * 0.25
+        - frame * 0.8
     )
     bucket = (boss_hp // 8, hp // 8, px // 24, py // 24, len(minions))
     return val, bucket, False, False

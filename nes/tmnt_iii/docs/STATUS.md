@@ -5,8 +5,8 @@
 | Field | Value |
 |-------|-------|
 | Current maturity | M7 |
-| Best verified result | Continuous Clean cold power-on clear (0 deaths, 9 lives & 3 continues remaining at Super Shredder defeat): all 8 stages / 15 internal scenes (0..14) and all 12 bosses (Rocksteady through Krang & Super Shredder) → Ending Cutscene, Cast Roll & Staff Credits, 204,571 frames (3,409.52 s), 1P Donatello, 0 Option Menu cheat codes |
-| Last verification | 2026-12-19 |
+| Best verified result | Continuous Clean cold power-on clear (0 deaths, 9 lives & 3 continues remaining at Super Shredder defeat): all 8 stages / 15 internal scenes (0..14) and all 12 bosses (Rocksteady through Krang & Super Shredder) → Ending Cutscene, Cast Roll & Staff Credits, 198,274 frames (3,304.57 s), 1P Donatello, 0 Option Menu cheat codes |
+| Last verification | 2026-12-20 |
 | Runtime class | Bronze |
 | Intervention class | Clean |
 
@@ -20,37 +20,37 @@
 | Manifest | [tmnt_iii_full_clean_power_on.json](../recordings/tmnt_iii_full_clean_power_on.json) |
 | Ending screenshots | [ending_cutscene.png](../recordings/ending_cutscene.png), [ending_credits_mid.png](../recordings/ending_credits_mid.png), [ending_credits.png](../recordings/ending_credits.png) |
 
-## Verified continuous power-on segments (2026-12-19)
+## Verified continuous power-on segments (2026-12-20)
 
-1P Donatello (`turtle_id: 3`, default Normal settings, `option_cheat_used: false`), pure 9-button NES controller input (`(204571, 9)` int8), 0 RAM writes, 0 mid-run state loads, bit-exact across `stable-retro` fceumm and `fceumm_fast_libretro.so`.
+1P Donatello (`turtle_id: 3`, default Normal settings, `option_cheat_used: false`), pure 9-button NES controller input (`(198274, 9)` int8), 0 RAM writes, 0 mid-run state loads, bit-exact across `stable-retro` fceumm and `fceumm_fast_libretro.so`.
 
 | Segment | Frames | Cumulative | Lives | Score | Milestone |
 |---------|-------:|-----------:|------:|------:|-----------|
 | `s00_boot` | 878 | 878 | 3 | 0 | Cold power-on → 1P Donatello Scene 0 playable |
-| `s00_beach_rocksteady` | 12,837 | 13,715 | 4 | 1,369 | Scene 1: Beach (Rocksteady) |
-| `s01_ocean_surf` | 8,138 | 21,853 | 4 | 2,131 | Scene 2-1: Ocean Surfboard auto-scroller |
-| `s02_battleship_groundchuck` | 8,270 | 30,123 | 5 | 4,738 | Scene 2-2: Marine Battleship (Groundchuck) |
-| `s03_bridge_slash_bebop` | 17,131 | 47,254 | 5 | 6,454 | Scene 3: Brooklyn Bridge (Slash & Bebop) |
-| `s04_manhattan_ruins` | 21,936 | 69,190 | 6 | 9,317 | Scene 4-1: Manhattan Ruins |
-| `s05_underground_dirtbag` | 5,928 | 75,118 | 6 | 10,342 | Scene 4-2: Underground Cavern (Dirtbag) |
-| `s06_sewer1_mother_mouser` | 20,697 | 95,815 | 7 | 13,639 | Scene 5-1: Upper Sewer (Mother Mouser) |
-| `s07_sewer2_leatherhead` | 2,754 | 98,569 | 7 | 14,681 | Scene 5-2: Lower Sewer (Leatherhead) |
-| `s08_techno1_rahzar` | 20,687 | 119,256 | 8 | 18,198 | Scene 6-1: Technodrome Corridor (Rahzar) |
-| `s09_techno2_shredder` | 3,999 | 123,255 | 9 | 21,288 | Scene 6-2: Technodrome Core (Shredder) |
-| `s10_elevator` | 9,215 | 132,470 | 9 | 21,864 | Scene 7-1: Skyscraper Elevator (vertical auto-scroll) |
-| `s11_rooftop_tokka` | 18,855 | 151,325 | 9 | 25,880 | Scene 7-2: Rooftop Arena (Tokka) |
-| `s12_ship1_mother_mouser2` | 16,042 | 167,367 | 9 | 28,726 | Scene 8-1: Spaceship Corridor 1 (Mother Mouser 2) |
-| `s13_ship2_krang` | 25,138 | 192,505 | 9 | 33,842 | Scene 8-2: Spaceship Corridor 2 (Krang, all 3 forms) |
-| `s14_final_super_shredder` | 12,066 | 204,571 | 9→0* | 37,938 | Scene 8-3: Final Chamber (Super Shredder 448 HP → Ending Cutscene, Cast Roll & Staff Credits) |
+| `s00_beach_rocksteady` | 12,432 | 13,310 | 4 | 1,394 | Scene 1: Beach (Rocksteady) |
+| `s01_ocean_surf` | 8,418 | 21,728 | 4 | 2,084 | Scene 2-1: Ocean Surfboard auto-scroller |
+| `s02_battleship_groundchuck` | 8,175 | 29,903 | 5 | 4,741 | Scene 2-2: Marine Battleship (Groundchuck) |
+| `s03_bridge_slash_bebop` | 16,245 | 46,148 | 5 | 6,439 | Scene 3: Brooklyn Bridge (Slash & Bebop) |
+| `s04_manhattan_ruins` | 21,563 | 67,711 | 6 | 9,302 | Scene 4-1: Manhattan Ruins |
+| `s05_underground_dirtbag` | 4,670 | 72,381 | 6 | 10,326 | Scene 4-2: Underground Cavern (Dirtbag) |
+| `s06_sewer1_mother_mouser` | 18,610 | 90,991 | 7 | 14,345 | Scene 5-1: Upper Sewer (Mother Mouser) |
+| `s07_sewer2_leatherhead` | 2,782 | 93,773 | 8 | 16,945 | Scene 5-2: Lower Sewer (Leatherhead) |
+| `s08_techno1_rahzar` | 20,892 | 114,665 | 8 | 18,821 | Scene 6-1: Technodrome Corridor (Rahzar) |
+| `s09_techno2_shredder` | 4,058 | 118,723 | 9 | 21,911 | Scene 6-2: Technodrome Core (Shredder) |
+| `s10_elevator` | 9,964 | 128,687 | 9 | 22,425 | Scene 7-1: Skyscraper Elevator (vertical auto-scroll) |
+| `s11_rooftop_tokka` | 18,724 | 147,411 | 9 | 26,441 | Scene 7-2: Rooftop Arena (Tokka) |
+| `s12_ship1_mother_mouser2` | 15,634 | 163,045 | 9 | 29,315 | Scene 8-1: Spaceship Corridor 1 (Mother Mouser 2) |
+| `s13_ship2_krang` | 22,686 | 185,731 | 9 | 34,576 | Scene 8-2: Spaceship Corridor 2 (Krang, all 3 forms) |
+| `s14_final_super_shredder` | 12,543 | 198,274 | 9→0* | 38,672 | Scene 8-3: Final Chamber (Super Shredder 448 HP → Ending Cutscene, Cast Roll & Staff Credits) |
 
 *\*HUD lives/score clear once the post-credits staff roll begins (`0x0040 == 18`); Donatello finished Super Shredder with 9 lives and 3 continues remaining (0 deaths across the entire run).*
 
 ## Checksums & Dual-Core Proof
 
-- `tape_sha256`: `fec44c53f1712c1a67c5a8e2b1211b78d1d8807d3aad0246edc7044924fbedf8`
-- `final_ram_sha256`: `693a0bc912c6cbd288e7def294b9742f56c35b370a95e966c4451747c76dcb90`
+- `tape_sha256`: `d5f58e6cceff4804fd03e178dfd6accd412fb04dc711ba219c29fa5ff4c0a9a2`
+- `final_ram_sha256`: `a9e059141ff7eac2f2795574426f489c956a0e5e8199a1d4b9c96754fadb8c81`
 - Ending RAM predicate (`is_ending_or_credits`): `0x0058 == 14`, `0x0040 == 18`, `0x0628 == 0`
-- Dual-core replay: `RETRO_MAX_JOBS=2 uv run python -m retro_harness.fastcore.nes replay --jobs 2 nes/tmnt_iii/recordings/tmnt_iii_full_clean_power_on.npz` → `OK` (`204571 frames, RAM 693a0bc912c6cbd2 on stable-retro (49 s), same on the fast core (16 s); manifest agrees`)
+- Dual-core replay: `RETRO_MAX_JOBS=2 uv run python -m retro_harness.fastcore.nes replay --jobs 2 nes/tmnt_iii/recordings/tmnt_iii_full_clean_power_on.npz` → `OK` (`198274 frames, RAM a9e059141ff7eac2 on stable-retro (48 s), same on the fast core (15 s); manifest agrees`)
 - Visual verification: Turtle Blimp ending epilogue (`ending_cutscene.png`), grayscale boss cast roll `ROCKSTEADY` (`ending_credits_mid.png`), and Konami Staff Credits `GRAPHIC DESIGNED BY / YASUJI TERADA / TETSUROU EGUCHI / ...` (`ending_credits.png`)
 
 ## Done

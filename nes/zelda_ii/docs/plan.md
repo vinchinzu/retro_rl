@@ -13,4 +13,4 @@
 ## Optional Future Work (M8)
 
 - Promote reusable Great Palace / boss helpers if a second game needs multi-phase boss beam templates.
-- Optionally add a single-command `campaign.py` verifier / video export and optimize route speed (e.g., avoid the two deliberate death-warps in P3/P4 or reduce Palace 5 backtracking).
+- Optionally add a single-command `campaign.py` verifier / video export and optimize route speed (e.g., avoid the two deliberate death-warps in P3/P4, remove the ~32k-frame Darunia MP-refill detours out of Palaces 4–5, and collapse the `06a_medicine`/`06d_real_medicine` revisit).

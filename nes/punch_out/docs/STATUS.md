@@ -6,7 +6,7 @@
 |-------|-------|
 | Current maturity | M8 |
 | Best verified result | Clean cold power-on full-game clear (14–0, 14 KO) through Mike Tyson → World Champion Ending & Staff Credits (`THE END`) |
-| Last verification | 2026-12-13 |
+| Last verification | 2026-12-20 |
 | Runtime class | Bronze |
 | Intervention class | Clean |
 
@@ -19,30 +19,30 @@
 
 ## Full-game verification (M7 / M8)
 
-- **Contract**: Cold power-on (`retro.State.NONE`), pure 9-button NES controller tape (`143,402` frames / `2390.03s` / `39m 50s` @ 60 fps), **0 state loads**, **0 RAM writes**, **Clean** intervention.
-- **Determinism**: Two independent cold power-on dry runs plus the MP4 capture pass all cleared all 14 bouts (`opp_id` `0 → 14`) with bit-for-bit identical final RAM SHA-256 `fabb547d5d94e73a5f2251c0aa5ee9c15154f0396001d8327a4b8f0572a3b3bb` and final frame SHA-256 `4561d897a53d31f13cbff1455e6081ffa8f1e7589a9fe4d1d9f0749920a1b29a`.
-- **Tape SHA-256**: `84459b4f853dbede3dc52481d0915e5d9f6cdecd916526f7dbc51df876f8377f` (`full_game_tape.npz`, 12 KB compressed).
-- **Video**: `nes/punch_out/recordings/full_game/punch_out_full_clear.mp4` (150.03 MB, H.264 480×480 @ 60 fps + AAC 32 kHz audio, verified with `ffprobe`).
+- **Contract**: Cold power-on (`retro.State.NONE`), pure 9-button NES controller tape (`100,105` frames / `1668.42s` / `27m 48s` @ 60 fps), **0 state loads**, **0 RAM writes**, **Clean** intervention.
+- **Determinism & Dual-Core Parity**: Two independent cold power-on dry runs, the MP4 capture pass, and dual-core parity (`stable-retro` vs `fceumm_fast_libretro.so`) all cleared all 14 bouts (`opp_id` `0 → 14`) with bit-for-bit identical final RAM SHA-256 `16883e8fa5f7b58bd82f0382e9eb2884a9132af0e20c8709dd3ce7c15531f9b4` and final frame SHA-256 `4561d897a53d31f13cbff1455e6081ffa8f1e7589a9fe4d1d9f0749920a1b29a`.
+- **Tape SHA-256**: `64300104cb89609bf11acf00cfce5d77847107fdacbd8ad8dcf965e46357903c` (`full_game_tape.npz`).
+- **Video**: `nes/punch_out/recordings/full_game/punch_out_full_clear.mp4` (104.31 MB, H.264 480×480 @ 60 fps + AAC 32 kHz audio, verified with `ffprobe`).
 
 ### Bout-by-bout splits (`14-0 14KO`)
 
 | # | Circuit | Opponent | Clear Frame | Round | Mac HP |
 |---|---------|----------|-------------|-------|--------|
-| 00 | Minor | Glass Joe | 7,565 | R1 | 96 |
-| 01 | Minor | Von Kaiser | 13,232 | R1 | 94 |
-| 02 | Minor (Champ) | Piston Honda 1 | 20,243 | R1 | 96 |
-| 03 | Major | Don Flamenco 1 | 26,648 | R1 | 96 |
-| 04 | Major | King Hippo | 30,427 | R1 | 96 |
-| 05 | Major | Great Tiger | 41,713 | R2 | 63 |
-| 06 | Major (Champ) | Bald Bull 1 | 48,404 | R1 | 96 |
-| 07 | World | Piston Honda 2 | 61,164 | R2 | 87 |
-| 08 | World | Soda Popinski | 71,778 | R2 | 95 |
-| 09 | World | Bald Bull 2 | 89,051 | R3 | 95 |
-| 10 | World | Don Flamenco 2 | 99,760 | R2 | 95 |
-| 11 | World | Mr. Sandman | 112,886 | R2 | 95 |
-| 12 | World (Champ) | Super Macho Man | 121,641 | R1 | 64 |
-| 13 | Dream Fight | **Mike Tyson** | **138,934** | **R3** | **83** |
-| 14 | Ending | World Champion Credits → `14-0 14KO / THE END` | 143,402 | — | 83 |
+| 00 | Minor | Glass Joe | 4,045 | R1 | 96 |
+| 01 | Minor | Von Kaiser | 8,080 | R1 | 96 |
+| 02 | Minor (Champ) | Piston Honda 1 | 12,387 | R1 | 96 |
+| 03 | Major | Don Flamenco 1 | 18,776 | R1 | 96 |
+| 04 | Major | King Hippo | 22,347 | R1 | 96 |
+| 05 | Major | Great Tiger | 28,734 | R1 | 86 |
+| 06 | Major (Champ) | Bald Bull 1 | 34,193 | R1 | 96 |
+| 07 | World | Piston Honda 2 | 41,382 | R1 | 96 |
+| 08 | World | Soda Popinski | 46,377 | R1 | 96 |
+| 09 | World | Bald Bull 2 | 58,639 | R2 | 95 |
+| 10 | World | Don Flamenco 2 | 64,930 | R1 | 96 |
+| 11 | World | Mr. Sandman | 77,384 | R2 | 95 |
+| 12 | World (Champ) | Super Macho Man | 83,835 | R1 | 96 |
+| 13 | Dream Fight | **Mike Tyson** | **95,637** | **R2** | **91** |
+| 14 | Ending | World Champion Credits → `14-0 14KO / THE END` | 100,105 | — | 91 |
 
 ## Done
 

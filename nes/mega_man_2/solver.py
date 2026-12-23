@@ -30,234 +30,80 @@ from retro_harness.search import (
 # ---------------------------------------------------------------------------
 # Verified WRAM addresses (Mega Man II US, 0x0000-0x07FF)
 # ---------------------------------------------------------------------------
-ADDR_CAMERA_STATE = 0x001B     # 0 idle, 1 horiz scroll, 2 freeze/door, 0x80 vert
-ADDR_CAMERA_X = 0x001F         # fine horizontal scroll
-ADDR_CAMERA_SCREEN = 0x0020    # current room/screen index in stage
-ADDR_CAMERA_Y = 0x0022         # fine vertical scroll
-ADDR_PRG_BANK = 0x0029         # 14 in-stage gameplay, 13 pause menu
-ADDR_STAGE = 0x002A            # stage select cursor (menu) / stage ID (0..13 in-stage)
-ADDR_STATUS = 0x002C           # Mega Man pose SM (1 = dying)
-ADDR_TILE_FEET = 0x0032        # 0 air, 1 solid, 2 ladder, 3 death/spikes, 5 conveyor
-ADDR_IS_SHOOTING = 0x003D
-ADDR_INVULN = 0x004B           # damage invulnerability frames
-ADDR_WEAPONS = 0x009A          # bitmask unlocked weapons
-ADDR_ITEMS = 0x009B            # bitmask unlocked items (1=Item1, 2=Item2, 4=Item3)
-ADDR_AMMO_BASE = 0x009C        # 0x9C..0xA3 weapons (8), 0xA4..0xA6 items (3)
-ADDR_AMMO_HEAT = 0x009C
-ADDR_AMMO_AIR = 0x009D
-ADDR_AMMO_WOOD = 0x009E
-ADDR_AMMO_BUBBLE = 0x009F
-ADDR_AMMO_QUICK = 0x00A0
-ADDR_AMMO_FLASH = 0x00A1
-ADDR_AMMO_METAL = 0x00A2
-ADDR_AMMO_CRASH = 0x00A3
-ADDR_AMMO_ITEM1 = 0x00A4
-ADDR_AMMO_ITEM2 = 0x00A5
-ADDR_AMMO_ITEM3 = 0x00A6
-ADDR_E_TANKS = 0x00A7
-ADDR_LIVES = 0x00A8
-ADDR_WEAPON = 0x00A9           # active weapon ID (0=Buster, 1..8 weapons, 9..11 items)
-ADDR_BOSS_AI = 0x00B1          # boss AI phase / room active
-ADDR_BOSS_TYPE = 0x00B3
-ADDR_DIFFICULTY = 0x00CB       # 0 = NORMAL, 1 = DIFFICULT
-
-# Object slots (0 = Mega Man, 1 = Boss in boss chambers)
-ADDR_OBJ_TYPE = 0x0400
-ADDR_OBJ_FLAGS = 0x0420        # bit7 (0x80) = exists, bit6 (0x40) = right
-ADDR_OBJ_SCREEN = 0x0440       # object screen ID (0x0440 = Mega Man screen)
-ADDR_OBJ_X = 0x0460            # object screen-relative X (0x0460 = Mega Man X)
-ADDR_OBJ_Y = 0x04A0            # object screen-relative Y (0x04A0 = Mega Man Y)
-ADDR_PLAYER_FLAGS = 0x0420
-ADDR_PLAYER_SCREEN = 0x0440
-ADDR_PLAYER_X = 0x0460
-ADDR_PLAYER_Y = 0x04A0
-ADDR_BOSS_FLAGS = 0x0421
-ADDR_BOSS_X = 0x0461
-ADDR_BOSS_Y = 0x04A1
-
-ADDR_PLAYER_HP = 0x06C0        # 0..28
-ADDR_BOSS_HP = 0x06C1          # 0..28
+ADDR_CAMERA_STATE, ADDR_CAMERA_X, ADDR_CAMERA_SCREEN, ADDR_CAMERA_Y = 0x001B, 0x001F, 0x0020, 0x0022
+ADDR_PRG_BANK, ADDR_STAGE, ADDR_STATUS, ADDR_TILE_FEET = 0x0029, 0x002A, 0x002C, 0x0032
+ADDR_IS_SHOOTING, ADDR_INVULN = 0x003D, 0x004B
+ADDR_WEAPONS, ADDR_ITEMS, ADDR_AMMO_BASE = 0x009A, 0x009B, 0x009C
+(
+    ADDR_AMMO_HEAT, ADDR_AMMO_AIR, ADDR_AMMO_WOOD, ADDR_AMMO_BUBBLE,
+    ADDR_AMMO_QUICK, ADDR_AMMO_FLASH, ADDR_AMMO_METAL, ADDR_AMMO_CRASH,
+    ADDR_AMMO_ITEM1, ADDR_AMMO_ITEM2, ADDR_AMMO_ITEM3,
+    ADDR_E_TANKS, ADDR_LIVES, ADDR_WEAPON,
+) = range(0x009C, 0x00AA)
+ADDR_BOSS_AI, ADDR_BOSS_TYPE, ADDR_DIFFICULTY = 0x00B1, 0x00B3, 0x00CB
+ADDR_OBJ_TYPE, ADDR_OBJ_FLAGS, ADDR_OBJ_SCREEN, ADDR_OBJ_X, ADDR_OBJ_Y = 0x0400, 0x0420, 0x0440, 0x0460, 0x04A0
+ADDR_PLAYER_FLAGS, ADDR_PLAYER_SCREEN, ADDR_PLAYER_X, ADDR_PLAYER_Y = 0x0420, 0x0440, 0x0460, 0x04A0
+ADDR_BOSS_FLAGS, ADDR_BOSS_X, ADDR_BOSS_Y = 0x0421, 0x0461, 0x04A1
+ADDR_PLAYER_HP, ADDR_BOSS_HP = 0x06C0, 0x06C1
 
 # Stage IDs (ADDR_STAGE during play)
-STAGE_HEAT = 0
-STAGE_AIR = 1
-STAGE_WOOD = 2
-STAGE_BUBBLE = 3
-STAGE_QUICK = 4
-STAGE_FLASH = 5
-STAGE_METAL = 6
-STAGE_CRASH = 7
-STAGE_WILY1 = 8
-STAGE_WILY2 = 9
-STAGE_WILY3 = 10
-STAGE_WILY4 = 11
-STAGE_WILY5 = 12
-STAGE_WILY6 = 13
+(
+    STAGE_HEAT, STAGE_AIR, STAGE_WOOD, STAGE_BUBBLE, STAGE_QUICK, STAGE_FLASH,
+    STAGE_METAL, STAGE_CRASH, STAGE_WILY1, STAGE_WILY2, STAGE_WILY3,
+    STAGE_WILY4, STAGE_WILY5, STAGE_WILY6,
+) = range(14)
 
 # Stage Select cursors (ADDR_STAGE on menu)
-CURSOR_WILY = 0
-CURSOR_BUBBLE = 1
-CURSOR_AIR = 2
-CURSOR_QUICK = 3
-CURSOR_WOOD = 4
-CURSOR_CRASH = 5
-CURSOR_FLASH = 6
-CURSOR_METAL = 7
-CURSOR_HEAT = 8
+(
+    CURSOR_WILY, CURSOR_BUBBLE, CURSOR_AIR, CURSOR_QUICK, CURSOR_WOOD,
+    CURSOR_CRASH, CURSOR_FLASH, CURSOR_METAL, CURSOR_HEAT,
+) = range(9)
 
 # Active weapon IDs (ADDR_WEAPON = 0x00A9)
-WEAP_BUSTER = 0
-WEAP_HEAT = 1
-WEAP_AIR = 2
-WEAP_WOOD = 3
-WEAP_BUBBLE = 4
-WEAP_QUICK = 5
-WEAP_FLASH = 6
-WEAP_METAL = 7
-WEAP_CRASH = 8
-WEAP_ITEM1 = 9
-WEAP_ITEM2 = 10
-WEAP_ITEM3 = 11
+(
+    WEAP_BUSTER, WEAP_HEAT, WEAP_AIR, WEAP_WOOD, WEAP_BUBBLE, WEAP_QUICK,
+    WEAP_FLASH, WEAP_METAL, WEAP_CRASH, WEAP_ITEM1, WEAP_ITEM2, WEAP_ITEM3,
+) = range(12)
 
-# Default WRAM addresses for beam_search state deduplication
 DEFAULT_DEDUP_ADDRS: tuple[int, ...] = (
-    ADDR_CAMERA_STATE,
-    ADDR_CAMERA_SCREEN,
-    ADDR_CAMERA_X,
-    ADDR_CAMERA_Y,
-    ADDR_PLAYER_SCREEN,
-    ADDR_PLAYER_X,
-    ADDR_PLAYER_Y,
-    ADDR_PLAYER_HP,
-    ADDR_BOSS_HP,
-    ADDR_WEAPON,
-    ADDR_STATUS,
-    ADDR_LIVES,
+    ADDR_CAMERA_STATE, ADDR_CAMERA_SCREEN, ADDR_CAMERA_X, ADDR_CAMERA_Y,
+    ADDR_PLAYER_SCREEN, ADDR_PLAYER_X, ADDR_PLAYER_Y, ADDR_PLAYER_HP,
+    ADDR_BOSS_HP, ADDR_WEAPON, ADDR_STATUS, ADDR_LIVES,
 )
-
 BOSS_DEDUP_ADDRS: tuple[int, ...] = (
-    ADDR_PLAYER_X,
-    ADDR_PLAYER_Y,
-    ADDR_PLAYER_HP,
-    ADDR_BOSS_HP,
-    ADDR_BOSS_X,
-    ADDR_BOSS_Y,
-    ADDR_INVULN,
-    ADDR_WEAPON,
-    ADDR_AMMO_METAL,
-    ADDR_AMMO_CRASH,
-    ADDR_AMMO_BUBBLE,
-    ADDR_AMMO_QUICK,
+    ADDR_PLAYER_X, ADDR_PLAYER_Y, ADDR_PLAYER_HP, ADDR_BOSS_HP,
+    ADDR_BOSS_X, ADDR_BOSS_Y, ADDR_INVULN, ADDR_WEAPON,
+    ADDR_AMMO_METAL, ADDR_AMMO_CRASH, ADDR_AMMO_BUBBLE, ADDR_AMMO_QUICK,
 )
 
-# ---------------------------------------------------------------------------
-# NES Mega Man 2 Chord Palettes
-# ---------------------------------------------------------------------------
-# Note: Both A (jump) and B (shoot) require rising edges for repeat jumps/shots!
+# NES Mega Man 2 Chord Palettes (A and B require rising edges for repeat jumps/shots)
 RIGHT_CHORDS: tuple[str, ...] = (
-    "R",
-    "R+A",
-    "R+A/R+A/R/R",
-    "R+B/R/R",
-    "R+A+B/R+A/R+A",
-    "R+U+B/R/R",
-    "R+U",
-    "A",
-    "L",
-    "L+A",
-    "D",
-    "-",
+    "R", "R+A", "R+A/R+A/R/R", "R+B/R/R", "R+A+B/R+A/R+A", "R+U+B/R/R",
+    "R+U", "A", "L", "L+A", "D", "-",
 )
-
 LEFT_CHORDS: tuple[str, ...] = (
-    "L",
-    "L+A",
-    "L+A/L+A/L/L",
-    "L+B/L/L",
-    "L+A+B/L+A/L+A",
-    "L+U+B/L/L",
-    "L+U",
-    "A",
-    "R",
-    "R+A",
-    "D",
-    "-",
+    "L", "L+A", "L+A/L+A/L/L", "L+B/L/L", "L+A+B/L+A/L+A", "L+U+B/L/L",
+    "L+U", "A", "R", "R+A", "D", "-",
 )
-
 LADDER_UP_CHORDS: tuple[str, ...] = (
-    "U",
-    "U+A",
-    "U+R",
-    "U+L",
-    "R",
-    "L",
-    "R+A",
-    "L+A",
-    "R+B/R/R",
-    "L+B/L/L",
-    "R+A+B/R+A/R+A",
-    "L+A+B/L+A/L+A",
-    "-",
+    "U", "U+A", "U+R", "U+L", "R", "L", "R+A", "L+A",
+    "R+B/R/R", "L+B/L/L", "R+A+B/R+A/R+A", "L+A+B/L+A/L+A", "-",
 )
-
 LADDER_DOWN_CHORDS: tuple[str, ...] = (
-    "D",
-    "D+R",
-    "D+L",
-    "R",
-    "L",
-    "R+A",
-    "L+A",
-    "R+B/R/R",
-    "L+B/L/L",
-    "R+D+B/R/R",
-    "L+D+B/L/L",
-    "-",
+    "D", "D+R", "D+L", "R", "L", "R+A", "L+A",
+    "R+B/R/R", "L+B/L/L", "R+D+B/R/R", "L+D+B/L/L", "-",
 )
-
 ITEM_CHORDS: tuple[str, ...] = (
-    "R",
-    "R+A",
-    "R+B/R/R/R/R/R",
-    "B/-/-/-/-/-",
-    "R+A+B/R+A/R+A/R+A",
-    "A",
-    "L",
-    "L+A",
-    "L+B/L/L/L/L/L",
-    "U",
-    "D",
-    "-",
+    "R", "R+A", "R+B/R/R/R/R/R", "B/-/-/-/-/-", "R+A+B/R+A/R+A/R+A",
+    "A", "L", "L+A", "L+B/L/L/L/L/L", "U", "D", "-",
 )
-
 BOSS_CHORDS: tuple[str, ...] = (
-    "R+B/R/R",
-    "L+B/L/L",
-    "R+A+B/R+A/R+A",
-    "L+A+B/L+A/L+A",
-    "A+B/A/A",
-    "B/-/-",
-    "R+A",
-    "L+A",
-    "R",
-    "L",
-    "A",
-    "-",
+    "R+B/R/R", "L+B/L/L", "R+A+B/R+A/R+A", "L+A+B/L+A/L+A",
+    "A+B/A/A", "B/-/-", "R+A", "L+A", "R", "L", "A", "-",
 )
-
 METAL_BOSS_CHORDS: tuple[str, ...] = (
-    "R+B/R/R",
-    "L+B/L/L",
-    "R+U+B/R/R",
-    "L+U+B/L/L",
-    "R+D+B/R/R",
-    "L+D+B/L/L",
-    "R+A+B/R+A/R+A",
-    "L+A+B/L+A/L+A",
-    "U+B/-/-",
-    "R+A",
-    "L+A",
-    "R",
+    "R+B/R/R", "L+B/L/L", "R+U+B/R/R", "L+U+B/L/L", "R+D+B/R/R", "L+D+B/L/L",
+    "R+A+B/R+A/R+A", "L+A+B/L+A/L+A", "U+B/-/-", "R+A", "L+A", "R",
     "L",
     "-",
 )
@@ -291,44 +137,26 @@ def snap_ram(ram: bytes | np.ndarray) -> dict[str, int]:
         "scr": int(ram[ADDR_CAMERA_SCREEN]),
         "cam_x": int(ram[ADDR_CAMERA_X]),
         "cam_y": int(ram[ADDR_CAMERA_Y]),
-        "cam_st": int(ram[ADDR_CAMERA_STATE]),
-        "pscr": pscr,
-        "sx": sx,
-        "sy": int(ram[ADDR_PLAYER_Y]),
-        "wx": pscr * 256 + sx,
-        "hp": int(ram[ADDR_PLAYER_HP]),
-        "boss_hp": int(ram[ADDR_BOSS_HP]),
-        "lives": int(ram[ADDR_LIVES]),
-        "weapons": int(ram[ADDR_WEAPONS]),
-        "items": int(ram[ADDR_ITEMS]),
-        "weap": int(ram[ADDR_WEAPON]),
-        "invuln": int(ram[ADDR_INVULN]),
-        "tile": int(ram[ADDR_TILE_FEET]),
-        "status": int(ram[ADDR_STATUS]),
-        "fl": int(ram[ADDR_PLAYER_FLAGS]),
-        "b_fl": int(ram[ADDR_BOSS_FLAGS]),
-        "bx": int(ram[ADDR_BOSS_X]),
-        "by": int(ram[ADDR_BOSS_Y]),
-        "boss_ai": int(ram[ADDR_BOSS_AI]),
-        "bank": int(ram[ADDR_PRG_BANK]),
-        "diff": int(ram[ADDR_DIFFICULTY]),
-        "ammo_h": int(ram[ADDR_AMMO_HEAT]),
-        "ammo_a": int(ram[ADDR_AMMO_AIR]),
-        "ammo_w": int(ram[ADDR_AMMO_WOOD]),
-        "ammo_b": int(ram[ADDR_AMMO_BUBBLE]),
-        "ammo_q": int(ram[ADDR_AMMO_QUICK]),
-        "ammo_f": int(ram[ADDR_AMMO_FLASH]),
-        "ammo_m": int(ram[ADDR_AMMO_METAL]),
-        "ammo_c": int(ram[ADDR_AMMO_CRASH]),
-        "ammo_i1": int(ram[ADDR_AMMO_ITEM1]),
-        "ammo_i2": int(ram[ADDR_AMMO_ITEM2]),
+        "cam_st": int(ram[ADDR_CAMERA_STATE]), "pscr": pscr, "sx": sx,
+        "sy": int(ram[ADDR_PLAYER_Y]), "wx": pscr * 256 + sx,
+        "hp": int(ram[ADDR_PLAYER_HP]), "boss_hp": int(ram[ADDR_BOSS_HP]),
+        "lives": int(ram[ADDR_LIVES]), "weapons": int(ram[ADDR_WEAPONS]),
+        "items": int(ram[ADDR_ITEMS]), "weap": int(ram[ADDR_WEAPON]),
+        "invuln": int(ram[ADDR_INVULN]), "tile": int(ram[ADDR_TILE_FEET]),
+        "status": int(ram[ADDR_STATUS]), "fl": int(ram[ADDR_PLAYER_FLAGS]),
+        "b_fl": int(ram[ADDR_BOSS_FLAGS]), "bx": int(ram[ADDR_BOSS_X]),
+        "by": int(ram[ADDR_BOSS_Y]), "boss_ai": int(ram[ADDR_BOSS_AI]),
+        "bank": int(ram[ADDR_PRG_BANK]), "diff": int(ram[ADDR_DIFFICULTY]),
+        "ammo_h": int(ram[ADDR_AMMO_HEAT]), "ammo_a": int(ram[ADDR_AMMO_AIR]),
+        "ammo_w": int(ram[ADDR_AMMO_WOOD]), "ammo_b": int(ram[ADDR_AMMO_BUBBLE]),
+        "ammo_q": int(ram[ADDR_AMMO_QUICK]), "ammo_f": int(ram[ADDR_AMMO_FLASH]),
+        "ammo_m": int(ram[ADDR_AMMO_METAL]), "ammo_c": int(ram[ADDR_AMMO_CRASH]),
+        "ammo_i1": int(ram[ADDR_AMMO_ITEM1]), "ammo_i2": int(ram[ADDR_AMMO_ITEM2]),
         "ammo_i3": int(ram[ADDR_AMMO_ITEM3]),
     }
 
 
-def _step_btns(
-    env: Any, rows: list[np.ndarray], btn: str, count: int
-) -> None:
+def _step_btns(env: Any, rows: list[np.ndarray], btn: str, count: int) -> None:
     row, mask = _btn_mask(btn)
     for _ in range(count):
         env.em.step_mask(mask)
@@ -343,13 +171,8 @@ def build_boot_to_stage_select(env: Any | None = None) -> tuple[np.ndarray, byte
     try:
         env.reset()
         rows: list[np.ndarray] = []
-        _step_btns(env, rows, "-", 200)
-        _step_btns(env, rows, "START", 4)   # skip copyright to title (NORMAL)
-        _step_btns(env, rows, "-", 30)
-        _step_btns(env, rows, "START", 4)   # confirm NORMAL
-        _step_btns(env, rows, "-", 160)     # beam-up -> START/PASSWORD
-        _step_btns(env, rows, "START", 4)   # confirm START -> Stage Select
-        _step_btns(env, rows, "-", 60)
+        for btn, n in (("-", 200), ("START", 4), ("-", 30), ("START", 4), ("-", 160), ("START", 4), ("-", 60)):
+            _step_btns(env, rows, btn, n)
         ram = env.read_ram()
         if int(ram[ADDR_DIFFICULTY]) != 0:
             raise RuntimeError(f"Expected NORMAL difficulty (0), got {ram[ADDR_DIFFICULTY]}")
@@ -361,20 +184,12 @@ def build_boot_to_stage_select(env: Any | None = None) -> tuple[np.ndarray, byte
             env.close()
 
 
-# Cursor navigation paths from Wily center (cursor 0) on Stage Select:
-# 1 Bubble   2 Air     3 Quick
-# 8 Heat     0 Wily    4 Wood
-# 7 Metal    6 Flash   5 Crash
+# Cursor navigation paths from Wily center (cursor 0) on Stage Select
 STAGE_SELECT_PATHS: dict[int, tuple[str, ...]] = {
-    CURSOR_WILY: (),
-    CURSOR_BUBBLE: ("UP", "LEFT"),
-    CURSOR_AIR: ("UP",),
-    CURSOR_QUICK: ("UP", "RIGHT"),
-    CURSOR_WOOD: ("RIGHT",),
-    CURSOR_CRASH: ("DOWN", "RIGHT"),
-    CURSOR_FLASH: ("DOWN",),
-    CURSOR_METAL: ("LEFT", "DOWN"),
-    CURSOR_HEAT: ("LEFT",),
+    CURSOR_WILY: (), CURSOR_BUBBLE: ("UP", "LEFT"), CURSOR_AIR: ("UP",),
+    CURSOR_QUICK: ("UP", "RIGHT"), CURSOR_WOOD: ("RIGHT",),
+    CURSOR_CRASH: ("DOWN", "RIGHT"), CURSOR_FLASH: ("DOWN",),
+    CURSOR_METAL: ("LEFT", "DOWN"), CURSOR_HEAT: ("LEFT",),
 }
 
 
@@ -558,27 +373,13 @@ def is_controllable_now(env: Any) -> bool:
     saved = env.em.get_state()
     _, idle_m = _btn_mask("-")
     _, test_m = _btn_mask("L+A+B")
-    env.em.step_mask(idle_m)
-    env.em.step_mask(idle_m)
-    r_idle = env.read_ram()
-    sig_idle = (
-        r_idle[ADDR_PLAYER_X],
-        r_idle[ADDR_PLAYER_Y],
-        r_idle[ADDR_STATUS],
-        r_idle[ADDR_IS_SHOOTING],
-        r_idle[ADDR_PLAYER_FLAGS],
-    )
+    def _sig(m: int) -> tuple[int, ...]:
+        env.em.step_mask(m); env.em.step_mask(m)
+        r = env.read_ram()
+        return (r[ADDR_PLAYER_X], r[ADDR_PLAYER_Y], r[ADDR_STATUS], r[ADDR_IS_SHOOTING], r[ADDR_PLAYER_FLAGS])
+    sig_idle = _sig(idle_m)
     env.em.set_state(saved)
-    env.em.step_mask(test_m)
-    env.em.step_mask(test_m)
-    r_test = env.read_ram()
-    sig_test = (
-        r_test[ADDR_PLAYER_X],
-        r_test[ADDR_PLAYER_Y],
-        r_test[ADDR_STATUS],
-        r_test[ADDR_IS_SHOOTING],
-        r_test[ADDR_PLAYER_FLAGS],
-    )
+    sig_test = _sig(test_m)
     env.em.set_state(saved)
     return sig_idle != sig_test
 
@@ -728,30 +529,22 @@ def switch_weapon(
 # ---------------------------------------------------------------------------
 # Beam Search Evaluators
 # ---------------------------------------------------------------------------
-def eval_stage(
-    ram: bytes, frame: int, ctx: dict[str, Any]
-) -> tuple[float, Any, bool, bool]:
+def _check_min_ammo(ram: bytes, ctx: dict[str, Any]) -> bool:
+    min_ammo: dict[int, int] | None = ctx.get("min_ammo")
+    return min_ammo is None or all(ram[addr] >= req for addr, req in min_ammo.items())
+
+
+def eval_stage(ram: bytes, frame: int, ctx: dict[str, Any]) -> tuple[float, Any, bool, bool]:
     """Generic stage traversal / screen / waypoint / ladder evaluator for MM2."""
     start_stage: int = ctx["start_stage"]
     start_lives: int = ctx["start_lives"]
     allow_deaths: int = ctx.get("allow_deaths", 0)
 
-    stage = ram[ADDR_STAGE]
-    scr = ram[ADDR_CAMERA_SCREEN]
-    cam_x = ram[ADDR_CAMERA_X]
-    cam_st = ram[ADDR_CAMERA_STATE]
-    pscr = ram[ADDR_PLAYER_SCREEN]
-    sx = ram[ADDR_PLAYER_X]
-    sy = ram[ADDR_PLAYER_Y]
+    stage, scr, cam_x, cam_st = ram[ADDR_STAGE], ram[ADDR_CAMERA_SCREEN], ram[ADDR_CAMERA_X], ram[ADDR_CAMERA_STATE]
+    pscr, sx, sy = ram[ADDR_PLAYER_SCREEN], ram[ADDR_PLAYER_X], ram[ADDR_PLAYER_Y]
     wx = pscr * 256 + sx
-    hp = ram[ADDR_PLAYER_HP]
-    boss_hp = ram[ADDR_BOSS_HP]
-    lives = ram[ADDR_LIVES]
-    status = ram[ADDR_STATUS]
-    fl = ram[ADDR_PLAYER_FLAGS]
-    tile = ram[ADDR_TILE_FEET]
-    invuln = ram[ADDR_INVULN]
-    bank = ram[ADDR_PRG_BANK]
+    hp, boss_hp, lives = ram[ADDR_PLAYER_HP], ram[ADDR_BOSS_HP], ram[ADDR_LIVES]
+    status, fl, tile, invuln, bank = ram[ADDR_STATUS], ram[ADDR_PLAYER_FLAGS], ram[ADDR_TILE_FEET], ram[ADDR_INVULN], ram[ADDR_PRG_BANK]
 
     # Prune accidental pause menu
     if bank == 13:
@@ -772,16 +565,8 @@ def eval_stage(
         if deaths > allow_deaths or (deaths == allow_deaths and dead_now):
             return -1e9, None, False, True
 
-    # Optional minimum HP / ammo guards
-    min_hp: int = ctx.get("min_hp", 1)
-    if hp < min_hp:
+    if hp < ctx.get("min_hp", 1) or not _check_min_ammo(ram, ctx):
         return -1e9, None, False, True
-
-    min_ammo: dict[int, int] | None = ctx.get("min_ammo")
-    if min_ammo is not None:
-        for addr, req in min_ammo.items():
-            if ram[addr] < req:
-                return -1e9, None, False, True
 
     # Forbid backtracking screens & wrong-way vertical scrolls
     forbid_screens = ctx.get("forbid_screens", ())
@@ -914,158 +699,71 @@ def eval_stage(
     pit_pen = -500.0 if (sy > 218 and dir_y < 0) else 0.0
     hit_pen = -80.0 if invuln > 0 else 0.0
 
-    score = (
-        prog
-        + hp * hp_weight
-        + ammo_score
-        + pit_pen
-        + hit_pen
-        - deaths * 20000.0
-        - frame * 0.1
-    )
-    bucket = (scr, sx // 16, sy // 16, 1 if tile == 2 else 0, hp // 8)
-    return score, bucket, False, False
+    score = prog + hp * hp_weight + ammo_score + pit_pen + hit_pen - deaths * 20000.0 - frame * 0.1
+    return score, (scr, sx // 16, sy // 16, 1 if tile == 2 else 0, hp // 8), False, False
 
 
-def eval_boss(
-    ram: bytes, frame: int, ctx: dict[str, Any]
-) -> tuple[float, Any, bool, bool]:
+def eval_boss(ram: bytes, frame: int, ctx: dict[str, Any]) -> tuple[float, Any, bool, bool]:
     """Generic boss fight evaluator for Mega Man 2 (Robot Masters + Wily bosses)."""
-    start_stage: int = ctx["start_stage"]
-    start_lives: int = ctx["start_lives"]
-    start_boss_hp: int = ctx.get("start_boss_hp", 28)
-
-    stage = ram[ADDR_STAGE]
-    scr = ram[ADDR_CAMERA_SCREEN]
-    sx = ram[ADDR_PLAYER_X]
-    sy = ram[ADDR_PLAYER_Y]
-    hp = ram[ADDR_PLAYER_HP]
-    boss_hp = ram[ADDR_BOSS_HP]
-    lives = ram[ADDR_LIVES]
-    status = ram[ADDR_STATUS]
-    fl = ram[ADDR_PLAYER_FLAGS]
-    invuln = ram[ADDR_INVULN]
-    bank = ram[ADDR_PRG_BANK]
-    bx = ram[ADDR_BOSS_X]
-    by = ram[ADDR_BOSS_Y]
+    start_stage, start_lives = ctx["start_stage"], ctx["start_lives"]
+    start_boss_hp = ctx.get("start_boss_hp", 28)
+    stage, scr, sx, sy = ram[ADDR_STAGE], ram[ADDR_CAMERA_SCREEN], ram[ADDR_PLAYER_X], ram[ADDR_PLAYER_Y]
+    hp, boss_hp, lives = ram[ADDR_PLAYER_HP], ram[ADDR_BOSS_HP], ram[ADDR_LIVES]
+    status, fl, invuln, bank = ram[ADDR_STATUS], ram[ADDR_PLAYER_FLAGS], ram[ADDR_INVULN], ram[ADDR_PRG_BANK]
+    bx, by = ram[ADDR_BOSS_X], ram[ADDR_BOSS_Y]
 
     if bank == 13:
         return -1e9, None, False, True
 
-    # Victory check FIRST (boss_hp hits goal_boss_hp while Mega Man is still alive!)
-    goal_boss_hp: int = int(ctx.get("goal_boss_hp", 0))
     alive = 0 < hp <= 28 and lives >= start_lives and status != 1
-    if boss_hp <= goal_boss_hp and alive and stage == start_stage:
-        ammo_bon = 0.0
-        if ctx.get("preserve_ammo_addr") is not None:
-            ammo_bon = ram[ctx["preserve_ammo_addr"]] * 80.0
+    if boss_hp <= int(ctx.get("goal_boss_hp", 0)) and alive and stage == start_stage:
+        ammo_bon = ram[ctx["preserve_ammo_addr"]] * 80.0 if ctx.get("preserve_ammo_addr") is not None else 0.0
         return 400000.0 + hp * 200.0 + ammo_bon - frame * 0.5, None, True, False
 
-    # Death / game over / wrong stage prune
     if (
-        stage != start_stage
-        or lives < start_lives
-        or hp == 0
-        or hp > 28
-        or status == 1
-        or (fl & 0x80) == 0
+        stage != start_stage or not alive or (fl & 0x80) == 0
+        or hp < ctx.get("min_hp", 1) or not _check_min_ammo(ram, ctx)
     ):
         return -1e9, None, False, True
 
-    min_hp: int = ctx.get("min_hp", 1)
-    if hp < min_hp:
-        return -1e9, None, False, True
-
-    # Optional ammo preservation guard (critical for Boobeam Trap Crash Bomber & Wily 5/6 Bubble Lead!)
-    min_ammo: dict[int, int] | None = ctx.get("min_ammo")
-    if min_ammo is not None:
-        for addr, req in min_ammo.items():
-            if ram[addr] < req:
-                return -1e9, None, False, True
-
-    # Damage dealt to boss is dominant!
     dmg = max(0, start_boss_hp - boss_hp)
-    # Keep Mega Man away from screen corners / boss collision
     dist_pen = 0.0
     if 16 <= bx <= 240:
-        ideal_dist = int(ctx.get("ideal_boss_dist", 80))
         d = abs(sx - bx)
-        if d < 28:
-            dist_pen -= (28 - d) * 15.0
-        else:
-            dist_pen -= abs(d - ideal_dist) * 1.0
+        dist_pen -= (28 - d) * 15.0 if d < 28 else abs(d - int(ctx.get("ideal_boss_dist", 80))) * 1.0
     if sx < 28:
         dist_pen -= (28 - sx) * 6.0
     elif sx > 228:
         dist_pen -= (sx - 228) * 6.0
 
-    ammo_score = 0.0
-    if ctx.get("preserve_ammo_addr") is not None:
-        ammo_score = ram[ctx["preserve_ammo_addr"]] * float(ctx.get("ammo_weight", 40.0))
-
-    # Optional target position (e.g., Boobeam Trap turret targeting)
-    pos_score = 0.0
-    if ctx.get("target_x") is not None:
-        pos_score -= abs(sx - ctx["target_x"]) * 6.0
-    if ctx.get("target_y") is not None:
-        pos_score -= abs(sy - ctx["target_y"]) * 6.0
-
-    hp_weight: float = float(ctx.get("hp_weight", 60.0))
-    score = (
-        50000.0
-        + dmg * 4500.0
-        + hp * hp_weight
-        + ammo_score
-        + dist_pen
-        + pos_score
-        - (120.0 if invuln > 0 else 0.0)
-        - frame * 0.3
+    ammo_score = ram[ctx["preserve_ammo_addr"]] * float(ctx.get("ammo_weight", 40.0)) if ctx.get("preserve_ammo_addr") is not None else 0.0
+    pos_score = (
+        (-abs(sx - ctx["target_x"]) * 6.0 if ctx.get("target_x") is not None else 0.0)
+        + (-abs(sy - ctx["target_y"]) * 6.0 if ctx.get("target_y") is not None else 0.0)
     )
-    bucket = (boss_hp, sx // 24, sy // 28, hp // 6)
-    return score, bucket, False, False
+    score = (
+        50000.0 + dmg * 4500.0 + hp * float(ctx.get("hp_weight", 60.0))
+        + ammo_score + dist_pen + pos_score - (120.0 if invuln > 0 else 0.0) - frame * 0.3
+    )
+    return score, (boss_hp, sx // 24, sy // 28, hp // 6), False, False
 
 
-def eval_boobeam(
-    ram: bytes, frame: int, ctx: dict[str, Any]
-) -> tuple[float, Any, bool, bool]:
+def eval_boobeam(ram: bytes, frame: int, ctx: dict[str, Any]) -> tuple[float, Any, bool, bool]:
     """Precision evaluator for Wily 4 Boobeam Trap (exact Crash Bomber budgeting)."""
-    start_stage: int = ctx["start_stage"]
-    start_lives: int = ctx["start_lives"]
-    stage = ram[ADDR_STAGE]
-    sx = ram[ADDR_PLAYER_X]
-    sy = ram[ADDR_PLAYER_Y]
-    hp = ram[ADDR_PLAYER_HP]
-    boss_hp = ram[ADDR_BOSS_HP]
-    lives = ram[ADDR_LIVES]
-    status = ram[ADDR_STATUS]
-    fl = ram[ADDR_PLAYER_FLAGS]
-    invuln = ram[ADDR_INVULN]
-    bank = ram[ADDR_PRG_BANK]
-    ammo_c = ram[ADDR_AMMO_CRASH]
-
-    if bank == 13:
-        return -1e9, None, False, True
+    start_stage, start_lives = ctx["start_stage"], ctx["start_lives"]
+    stage, sx, sy = ram[ADDR_STAGE], ram[ADDR_PLAYER_X], ram[ADDR_PLAYER_Y]
+    hp, boss_hp, lives = ram[ADDR_PLAYER_HP], ram[ADDR_BOSS_HP], ram[ADDR_LIVES]
+    status, fl, invuln, bank, ammo_c = ram[ADDR_STATUS], ram[ADDR_PLAYER_FLAGS], ram[ADDR_INVULN], ram[ADDR_PRG_BANK], ram[ADDR_AMMO_CRASH]
 
     alive = 0 < hp <= 28 and lives >= start_lives and status != 1 and (fl & 0x80) != 0
-    if not alive or stage != start_stage:
+    if (
+        bank == 13 or not alive or stage != start_stage
+        or hp < ctx.get("min_hp", 1)
+        or (ctx.get("max_sy") is not None and sy > ctx["max_sy"])
+        or ammo_c < ctx.get("min_crash_ammo", 0)
+        or not _check_min_ammo(ram, ctx)
+    ):
         return -1e9, None, False, True
-
-    min_hp: int = ctx.get("min_hp", 1)
-    if hp < min_hp:
-        return -1e9, None, False, True
-
-    if ctx.get("max_sy") is not None and sy > ctx["max_sy"]:
-        return -1e9, None, False, True
-
-    min_c: int = ctx.get("min_crash_ammo", 0)
-    if ammo_c < min_c:
-        return -1e9, None, False, True
-
-    min_ammo: dict[int, int] | None = ctx.get("min_ammo")
-    if min_ammo is not None:
-        for addr, req in min_ammo.items():
-            if ram[addr] < req:
-                return -1e9, None, False, True
 
     target_slot: int | None = ctx.get("target_slot")
     hit = False
@@ -1143,15 +841,8 @@ def eval_wily5_pod(
     ram: bytes, frame: int, ctx: dict[str, Any]
 ) -> tuple[float, Any, bool, bool]:
     """Navigate Wily 5 teleporter hub (scr=24) into a specific pod (pod_x, pod_y)."""
-    stage = ram[ADDR_STAGE]
-    scr = ram[ADDR_CAMERA_SCREEN]
-    sx = ram[ADDR_PLAYER_X]
-    sy = ram[ADDR_PLAYER_Y]
-    hp = ram[ADDR_PLAYER_HP]
-    lives = ram[ADDR_LIVES]
-    status = ram[ADDR_STATUS]
-    fl = ram[ADDR_PLAYER_FLAGS]
-    bank = ram[ADDR_PRG_BANK]
+    stage, scr, sx, sy = ram[ADDR_STAGE], ram[ADDR_CAMERA_SCREEN], ram[ADDR_PLAYER_X], ram[ADDR_PLAYER_Y]
+    hp, lives, status, fl, bank = ram[ADDR_PLAYER_HP], ram[ADDR_LIVES], ram[ADDR_STATUS], ram[ADDR_PLAYER_FLAGS], ram[ADDR_PRG_BANK]
 
     if bank == 13 or stage != STAGE_WILY5 or lives < ctx["start_lives"] or hp == 0 or status == 1:
         return -1e9, None, False, True
@@ -1226,72 +917,42 @@ def advance_wily5_return_to_hub(
 
 
 def run_segment(
-    start_state: bytes,
-    factory: NesFastFactory,
-    *,
-    ctx: dict[str, Any],
-    chords: Sequence[str] = RIGHT_CHORDS,
-    eval_fn: Any = eval_stage,
-    chunk: int = 8,
-    width: int = 16,
-    max_steps: int = 180,
-    jobs: int = 2,
-    early_check_every: int = 2,
-    max_per_bucket: int = 2,
-    log_every: int = 20,
+    start_state: bytes, factory: NesFastFactory, *, ctx: dict[str, Any],
+    chords: Sequence[str] = RIGHT_CHORDS, eval_fn: Any = eval_stage,
+    chunk: int = 8, width: int = 16, max_steps: int = 180, jobs: int = 2,
+    early_check_every: int = 2, max_per_bucket: int = 2, log_every: int = 20,
     dedup_addrs: Sequence[int] | None = DEFAULT_DEDUP_ADDRS,
-    dedup_scope: str = "global",
-    stall_steps: int = 0,
-    max_wall_s: float = 0.0,
+    dedup_scope: str = "global", stall_steps: int = 0, max_wall_s: float = 0.0,
 ) -> SearchResult:
     """Run parallel beam_search with dedup_addrs for one Mega Man 2 segment."""
     return beam_search(
-        start_state,
-        factory,
-        eval_fn,
-        chords,
-        system="nes",
-        chunk=chunk,
-        width=width,
-        max_steps=max_steps,
-        jobs=jobs,
-        user_ctx=ctx,
-        early_check_every=early_check_every,
-        stop_on_first=True,
-        max_per_bucket=max_per_bucket,
-        log_every=log_every,
-        dedup_addrs=dedup_addrs,
-        dedup_scope=dedup_scope,
-        stall_steps=stall_steps,
-        max_wall_s=max_wall_s,
+        start_state, factory, eval_fn, chords, system="nes",
+        chunk=chunk, width=width, max_steps=max_steps, jobs=jobs, user_ctx=ctx,
+        early_check_every=early_check_every, stop_on_first=True,
+        max_per_bucket=max_per_bucket, log_every=log_every,
+        dedup_addrs=dedup_addrs, dedup_scope=dedup_scope,
+        stall_steps=stall_steps, max_wall_s=max_wall_s,
     )
 
 
 def save_checkpoint(
-    name: str,
-    actions: np.ndarray,
-    state_bytes: bytes,
-    info: dict[str, Any],
-    *,
-    seg_dir: Path = SEGMENTS_DIR,
+    name: str, actions: np.ndarray, state_bytes: bytes, info: dict[str, Any],
+    *, seg_dir: Path = SEGMENTS_DIR,
 ) -> None:
     """Persist a verified segment tape + end state + metadata."""
     seg_dir.mkdir(parents=True, exist_ok=True)
     np.savez_compressed(seg_dir / f"{name}.npz", actions=actions.astype(np.int8))
     (seg_dir / f"{name}.state").write_bytes(state_bytes)
-    (seg_dir / f"{name}.json").write_text(
-        json.dumps(info, indent=2) + "\n", encoding="utf-8"
-    )
+    (seg_dir / f"{name}.json").write_text(json.dumps(info, indent=2) + "\n", encoding="utf-8")
 
 
-def load_checkpoint(
-    name: str, *, seg_dir: Path = SEGMENTS_DIR
-) -> tuple[np.ndarray, bytes, dict[str, int]]:
+def load_checkpoint(name: str, *, seg_dir: Path = SEGMENTS_DIR) -> tuple[np.ndarray, bytes, dict[str, int]]:
     """Load a previously saved segment tape + end state + metadata."""
-    actions = np.load(seg_dir / f"{name}.npz")["actions"].astype(np.int8)
-    state_bytes = (seg_dir / f"{name}.state").read_bytes()
-    info = json.loads((seg_dir / f"{name}.json").read_text(encoding="utf-8"))
-    return actions, state_bytes, info
+    return (
+        np.load(seg_dir / f"{name}.npz")["actions"].astype(np.int8),
+        (seg_dir / f"{name}.state").read_bytes(),
+        json.loads((seg_dir / f"{name}.json").read_text(encoding="utf-8")),
+    )
 
 
 def has_checkpoint(name: str, *, seg_dir: Path = SEGMENTS_DIR) -> bool:

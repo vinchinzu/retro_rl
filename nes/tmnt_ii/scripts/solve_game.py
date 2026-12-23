@@ -14,6 +14,7 @@ from __future__ import annotations
 import argparse
 import os
 import time
+from pathlib import Path
 from typing import Any
 
 os.environ.setdefault("PYGLET_HEADLESS", "1")
@@ -95,7 +96,7 @@ def solve_scroll_to_goal(
     width: int = 6,
     chunk: int = 16,
     leg_steps: int = 260,
-    max_legs: int = 24,
+    max_legs: int = 36,
     allow_deaths_fallback: int = 1,
 ) -> tuple[np.ndarray, bytes, dict[str, int], bool]:
     """Advance a scrolling stage in chained legs until ``goal_type`` is achieved."""
@@ -138,7 +139,7 @@ def solve_scroll_to_goal(
                 max_steps=leg_steps,
                 jobs=jobs,
                 early_check_every=4,
-                stall_steps=40,
+                stall_steps=55,
                 max_wall_s=25.0,
                 log_every=40,
                 use_dedup=(idx_a == 0),
@@ -267,7 +268,7 @@ def solve_boss_fight(
                 max_steps=leg_steps,
                 jobs=jobs,
                 early_check_every=4,
-                stall_steps=40,
+                stall_steps=65,
                 max_wall_s=25.0,
                 log_every=40,
                 use_dedup=(idx_a == 0),
@@ -315,13 +316,14 @@ def solve_single_stage(
     parts: list[np.ndarray] = []
     cur_state = start_state
 
-    # Wait for stage to become playable
+    # Wait for stage to become playable (pulse START safely on non-playable cutscenes)
     tr, cur_state, cur_info = advance_idle(
         env,
         cur_state,
         max_frames=1200,
         stop_stage=stage_id,
         stop_when_playable=True,
+        press_start_every=16,
     )
     if len(tr) > 0:
         parts.append(tr)
@@ -371,7 +373,7 @@ def solve_single_stage(
             goal_type="boss_spawn",
             overrides=WAVE_OVERRIDES,
             jobs=jobs,
-            max_legs=24,
+            max_legs=36,
         )
         parts.append(act_sp)
         if not ok_sp:
@@ -391,10 +393,10 @@ def solve_single_stage(
             parts.append(act_b)
             if not ok_b:
                 raise RuntimeError(f"Failed to defeat boss in {name}: {cur_info}")
-            # Step idle through boss explosion + victory cheer into next stage
+            # Step through boss explosion + victory cutscene (pulse START to skip cutscene!)
             if cur_info["stage"] <= stage_id:
                 tr_b, cur_state, cur_info = advance_idle(
-                    env, cur_state, max_frames=1500, stop_stage=stage_id + 1
+                    env, cur_state, max_frames=1500, stop_stage=stage_id + 1, press_start_every=16
                 )
                 if len(tr_b) > 0:
                     parts.append(tr_b)
@@ -439,7 +441,7 @@ def solve_single_stage(
                 boss_type=103,
                 jobs=jobs,
                 stop_on_boss_zero=True,
-                width=10,
+                width=12,
                 max_legs=24,
             )
             parts.append(act_k)
@@ -507,6 +509,7 @@ def solve_single_stage(
 
 
 def main() -> None:
+    global CKPT_DIR
     parser = argparse.ArgumentParser(description="TMNT II (NES) Clean power-on solver")
     parser.add_argument("--through", type=int, default=11, help="Solve through stage ID (0..11)")
     parser.add_argument("--jobs", type=int, default=2, help="Parallel worker count (strictly max 2)")
@@ -518,22 +521,25 @@ def main() -> None:
         help="Force re-solving starting at this stage ID (keeps earlier checkpoints)",
     )
     parser.add_argument("--verify", action="store_true", help="Verify full cold power-on replay + save M7 bundle")
+    parser.add_argument("--ckpt-dir", type=Path, default=CKPT_DIR, help="Checkpoint directory")
     args = parser.parse_args()
-    max_jobs = int(os.environ.get("RETRO_MAX_JOBS", "2"))
-    args.jobs = max(1, min(args.jobs, max_jobs, 2))
+    max_jobs = int(os.environ.get("RETRO_MAX_JOBS", "8"))
+    args.jobs = max(1, min(args.jobs, max_jobs))
+    ckpt_dir: Path = args.ckpt_dir
+    CKPT_DIR = ckpt_dir
 
     t_start = time.monotonic()
-    CKPT_DIR.mkdir(parents=True, exist_ok=True)
+    ckpt_dir.mkdir(parents=True, exist_ok=True)
     factory = make_tmnt_factory()
 
     # 1. Boot checkpoint (cold power-on -> Stage 0 playable)
     boot_name = "s00_boot"
-    if not args.force and args.from_stage != -2 and (CKPT_DIR / f"{boot_name}.npz").exists():
-        boot_act, cur_state, boot_info = load_checkpoint(CKPT_DIR, boot_name)
+    if not args.force and args.from_stage != -2 and (ckpt_dir / f"{boot_name}.npz").exists():
+        boot_act, cur_state, boot_info = load_checkpoint(ckpt_dir, boot_name)
         print(f"[load] {boot_name}: frames={len(boot_act)} info={boot_info}", flush=True)
     else:
         boot_act, cur_state, boot_info = build_boot_tape()
-        save_checkpoint(CKPT_DIR, boot_name, boot_act, cur_state, boot_info)
+        save_checkpoint(ckpt_dir, boot_name, boot_act, cur_state, boot_info)
         print(f"[save] {boot_name}: frames={len(boot_act)} info={boot_info}", flush=True)
 
     # Create single live env AFTER build_boot_tape has closed its env!
@@ -560,8 +566,8 @@ def main() -> None:
             if stage_id > args.through:
                 break
             must_solve = args.force or (args.from_stage >= 0 and stage_id >= args.from_stage)
-            if not must_solve and (CKPT_DIR / f"{name}.npz").exists():
-                seg_act, cur_state, seg_info = load_checkpoint(CKPT_DIR, name)
+            if not must_solve and (ckpt_dir / f"{name}.npz").exists():
+                seg_act, cur_state, seg_info = load_checkpoint(ckpt_dir, name)
                 print(
                     f"[load] {name}: frames={len(seg_act)} cum={cum_frames + len(seg_act)} "
                     f"hp={seg_info['hp']} lives={seg_info['lives']} sc={seg_info['score']}",
@@ -571,7 +577,7 @@ def main() -> None:
                 seg_act, cur_state, seg_info = solve_single_stage(
                     env, factory, cur_state, spec, jobs=args.jobs
                 )
-                save_checkpoint(CKPT_DIR, name, seg_act, cur_state, seg_info)
+                save_checkpoint(ckpt_dir, name, seg_act, cur_state, seg_info)
                 print(
                     f"[save] {name}: frames={len(seg_act)} cum={cum_frames + len(seg_act)} "
                     f"info={seg_info}",

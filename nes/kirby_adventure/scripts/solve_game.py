@@ -212,7 +212,9 @@ def step_frames(env: Any, btn: str, count: int) -> np.ndarray:
 
 
 def snap_screen(env: Any, state_bytes: bytes, path: str) -> None:
-    """Save an accurate rendered screenshot for ``state_bytes``."""
+    """No-op unless KIRBY_DEBUG_SNAPS=1 is set (avoids cluttering /tmp)."""
+    if os.environ.get("KIRBY_DEBUG_SNAPS") != "1":
+        return
     env.em.set_state(state_bytes)
     env.em.set_capture(video=True, audio=False)
     env._render = True
@@ -2775,12 +2777,15 @@ def finalize_m7(jobs: int = 2, max_frames: int = 388200) -> dict[str, Any]:
 
 
 def main() -> None:
+    global CKPT_DIR
     parser = argparse.ArgumentParser()
     parser.add_argument("--world", type=int, default=0, help="Run a specific world 1..7")
     parser.add_argument("--all", action="store_true", help="Run Worlds 1..7 sequentially")
     parser.add_argument("--finalize", action="store_true", help="Finalize verified M7 tape, manifest, PNGs & dual-core replay")
     parser.add_argument("--jobs", type=int, default=2)
+    parser.add_argument("--ckpt-dir", type=Path, default=CKPT_DIR)
     args = parser.parse_args()
+    CKPT_DIR = args.ckpt_dir
     if args.all:
         for w in range(1, 8):
             if not run_world(w, jobs=args.jobs):

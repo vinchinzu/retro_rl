@@ -1,0 +1,4591 @@
+[
+  {
+    "name": "01_morph_ball",
+    "ctx": {
+      "target_equip_bit": 16,
+      "target_wx": 256,
+      "target_wy": 3480,
+      "weight_x": 10.0,
+      "weight_y": 0.0
+    },
+    "chords": "LEFT_CHORDS",
+    "width": 16,
+    "max_steps": 100,
+    "milestone": "Morph Ball"
+  },
+  {
+    "name": "02_east_door1",
+    "ctx": {
+      "target_cell": {
+        "__tuple__": [
+          6,
+          14
+        ]
+      },
+      "require_no_door": true,
+      "target_wx": 1792,
+      "target_wy": 3472,
+      "weight_x": 10.0,
+      "weight_y": 2.0,
+      "door_bonus": 5000.0,
+      "hp_weight": 15.0
+    },
+    "max_steps": 220
+  },
+  {
+    "name": "03_east_door2",
+    "ctx": {
+      "target_cell": {
+        "__tuple__": [
+          7,
+          14
+        ]
+      },
+      "require_no_door": true,
+      "target_wx": 2048,
+      "target_wy": 3472,
+      "weight_x": 10.0,
+      "weight_y": 2.0,
+      "door_bonus": 5000.0,
+      "hp_weight": 15.0
+    },
+    "max_steps": 160
+  },
+  {
+    "name": "04_east_door3",
+    "ctx": {
+      "target_cell": {
+        "__tuple__": [
+          11,
+          14
+        ]
+      },
+      "require_no_door": true,
+      "target_wx": 3072,
+      "target_wy": 3472,
+      "weight_x": 8.0,
+      "weight_y": 6.0,
+      "door_bonus": 1500.0,
+      "hp_weight": 40.0,
+      "min_hp": 14,
+      "bucket_x": 24,
+      "bucket_y": 24
+    },
+    "chunk": 8,
+    "max_steps": 200,
+    "max_per_bucket": 1
+  },
+  {
+    "name": "05a_climb_11_10",
+    "ctx": {
+      "target_cell": {
+        "__tuple__": [
+          11,
+          10
+        ]
+      },
+      "require_no_door": true,
+      "target_wx": 2944,
+      "target_wy": 2400,
+      "weight_x": 0.0,
+      "weight_y": 10.0,
+      "grounded_bonus": 150.0,
+      "x_bounds": {
+        "__tuple__": [
+          11,
+          11
+        ]
+      },
+      "hp_weight": 8.0,
+      "min_hp": 10,
+      "bucket_x": 24,
+      "bucket_y": 24
+    },
+    "chords": "CLIMB_CHORDS",
+    "chunk": 12,
+    "width": 40,
+    "max_steps": 160,
+    "stall_steps": 80,
+    "max_per_bucket": 1
+  },
+  {
+    "name": "05b_climb_11_7",
+    "ctx": {
+      "target_cell": {
+        "__tuple__": [
+          11,
+          7
+        ]
+      },
+      "require_no_door": true,
+      "max_wy": 1812,
+      "target_wx": 2944,
+      "target_wy": 1760,
+      "weight_x": 0.0,
+      "weight_y": 10.0,
+      "grounded_bonus": 150.0,
+      "x_bounds": {
+        "__tuple__": [
+          11,
+          11
+        ]
+      },
+      "hp_weight": 8.0,
+      "min_hp": 6,
+      "bucket_x": 24,
+      "bucket_y": 24
+    },
+    "chords": "CLIMB_CHORDS",
+    "chunk": 12,
+    "width": 40,
+    "max_steps": 180,
+    "stall_steps": 80,
+    "max_per_bucket": 1
+  },
+  {
+    "name": "06_bridge_to_13_7",
+    "ctx": {
+      "target_cell": {
+        "__tuple__": [
+          13,
+          7
+        ]
+      },
+      "require_no_door": true,
+      "target_wx": 3584,
+      "target_wy": 1792,
+      "weight_x": 10.0,
+      "weight_y": 4.0,
+      "door_bonus": 1500.0,
+      "hp_weight": 12.0,
+      "bucket_x": 24,
+      "bucket_y": 24
+    },
+    "chunk": 8,
+    "max_steps": 160,
+    "max_per_bucket": 1
+  },
+  {
+    "name": "07_descend_13_11",
+    "ctx": {
+      "target_cell": {
+        "__tuple__": [
+          13,
+          11
+        ]
+      },
+      "require_no_door": true,
+      "min_wy": 2720,
+      "target_wx": 3456,
+      "target_wy": 2752,
+      "weight_x": 0.0,
+      "weight_y": 10.0,
+      "x_bounds": {
+        "__tuple__": [
+          13,
+          13
+        ]
+      },
+      "hp_weight": 12.0,
+      "min_hp": 10,
+      "bucket_x": 24,
+      "bucket_y": 24
+    },
+    "chords": "DESCEND_CHORDS",
+    "chunk": 8,
+    "width": 24,
+    "max_steps": 160,
+    "max_per_bucket": 1
+  },
+  {
+    "name": "08_first_missiles",
+    "ctx": {
+      "target_missile_cap_gt": 0,
+      "target_wx": 4864,
+      "target_wy": 2752,
+      "weight_x": 10.0,
+      "weight_y": 4.0,
+      "door_bonus": 1500.0,
+      "hp_weight": 20.0,
+      "min_hp": 10,
+      "bucket_x": 24,
+      "bucket_y": 24
+    },
+    "chunk": 8,
+    "width": 32,
+    "max_per_bucket": 1,
+    "milestone": "First Missiles"
+  },
+  {
+    "name": "12_return_13_11",
+    "ctx": {
+      "target_cell": {
+        "__tuple__": [
+          13,
+          11
+        ]
+      },
+      "require_no_door": true,
+      "target_wx": 3072,
+      "target_wy": 2752,
+      "weight_x": 8.0,
+      "weight_y": 6.0,
+      "door_bonus": 1500.0,
+      "hp_weight": 15.0,
+      "bucket_x": 24,
+      "bucket_y": 24
+    },
+    "chords": "LEFT_CHORDS",
+    "chunk": 8,
+    "width": 32,
+    "max_per_bucket": 1
+  },
+  {
+    "name": "13_climb_13_7",
+    "ctx": {
+      "target_cell": {
+        "__tuple__": [
+          13,
+          7
+        ]
+      },
+      "require_no_door": true,
+      "max_wy": 1812,
+      "target_wx": 3456,
+      "target_wy": 1760,
+      "weight_x": 0.0,
+      "weight_y": 10.0,
+      "grounded_bonus": 150.0,
+      "x_bounds": {
+        "__tuple__": [
+          13,
+          13
+        ]
+      },
+      "hp_weight": 10.0,
+      "bucket_x": 24,
+      "bucket_y": 24
+    },
+    "chords": "CLIMB_CHORDS",
+    "chunk": 12,
+    "width": 40,
+    "max_steps": 180,
+    "stall_steps": 80,
+    "max_per_bucket": 1
+  },
+  {
+    "name": "14_corridor_22_7",
+    "ctx": {
+      "target_cell": {
+        "__tuple__": [
+          22,
+          7
+        ]
+      },
+      "require_no_door": true,
+      "target_wx": 5888,
+      "target_wy": 1792,
+      "weight_x": 8.0,
+      "weight_y": 6.0,
+      "grounded_bonus": 120.0,
+      "door_bonus": 1500.0,
+      "hp_weight": 15.0,
+      "bucket_x": 24,
+      "bucket_y": 24
+    },
+    "chunk": 10,
+    "width": 32,
+    "max_steps": 400,
+    "max_per_bucket": 1
+  },
+  {
+    "name": "15_corridor_30_7",
+    "ctx": {
+      "target_cell": {
+        "__tuple__": [
+          30,
+          7
+        ]
+      },
+      "require_no_door": true,
+      "target_wx": 7936,
+      "target_wy": 1792,
+      "weight_x": 8.0,
+      "weight_y": 6.0,
+      "grounded_bonus": 120.0,
+      "door_bonus": 1500.0,
+      "hp_weight": 15.0,
+      "bucket_x": 24,
+      "bucket_y": 24
+    },
+    "chunk": 10,
+    "width": 32,
+    "max_steps": 400,
+    "max_per_bucket": 1
+  },
+  {
+    "name": "16_climb_30_5",
+    "ctx": {
+      "target_cell": {
+        "__tuple__": [
+          30,
+          5
+        ]
+      },
+      "require_no_door": true,
+      "max_wy": 1332,
+      "target_wx": 7808,
+      "target_wy": 1280,
+      "weight_x": 0.0,
+      "weight_y": 10.0,
+      "grounded_bonus": 150.0,
+      "x_bounds": {
+        "__tuple__": [
+          30,
+          30
+        ]
+      },
+      "hp_weight": 12.0,
+      "bucket_x": 24,
+      "bucket_y": 24
+    },
+    "chords": "CLIMB_CHORDS",
+    "chunk": 12,
+    "width": 36,
+    "max_steps": 140,
+    "max_per_bucket": 1
+  },
+  {
+    "name": "17a_enter_29_5",
+    "ctx": {
+      "target_cell": {
+        "__tuple__": [
+          29,
+          5
+        ]
+      },
+      "require_no_door": true,
+      "target_wx": 7168,
+      "target_wy": 1312,
+      "weight_x": 10.0,
+      "weight_y": 4.0,
+      "door_bonus": 1500.0,
+      "hp_weight": 12.0,
+      "bucket_x": 24,
+      "bucket_y": 24
+    },
+    "chords": "LEFT_CHORDS",
+    "chunk": 8,
+    "max_steps": 120,
+    "max_per_bucket": 1
+  },
+  {
+    "name": "17b_to_26_5",
+    "ctx": {
+      "target_cell": {
+        "__tuple__": [
+          26,
+          5
+        ]
+      },
+      "require_no_door": true,
+      "max_wx": 6700,
+      "max_sy": 124,
+      "target_wx": 6680,
+      "target_wy": 1312,
+      "weight_x": 8.0,
+      "weight_y": 8.0,
+      "grounded_bonus": 150.0,
+      "door_bonus": 1500.0,
+      "hp_weight": 12.0,
+      "bucket_x": 24,
+      "bucket_y": 24
+    },
+    "chords": "LEFT_CHORDS",
+    "chunk": 8,
+    "width": 32,
+    "max_steps": 180,
+    "max_per_bucket": 1,
+    "want_missiles": false
+  },
+  {
+    "name": "17c_enter_25_5",
+    "ctx": {
+      "target_cell": {
+        "__tuple__": [
+          25,
+          5
+        ]
+      },
+      "require_no_door": true,
+      "target_wx": 6528,
+      "target_wy": 1312,
+      "weight_x": 8.0,
+      "weight_y": 6.0,
+      "door_bonus": 2500.0,
+      "door_hit_bonus": 500.0,
+      "door_fire_cell": {
+        "__tuple__": [
+          26,
+          5
+        ]
+      },
+      "door_fire_side": "L",
+      "start_missiles": 5,
+      "missile_weight": 0.0,
+      "hp_weight": 12.0,
+      "bucket_x": 24,
+      "bucket_y": 24
+    },
+    "chords": "DOOR_MISSILE_CHORDS",
+    "width": 36,
+    "max_steps": 120,
+    "max_per_bucket": 1,
+    "dedup_addrs": null,
+    "want_missiles": true
+  },
+  {
+    "name": "17d_bombs_25_5",
+    "ctx": {
+      "target_equip_bit": 1,
+      "target_wx": 6516,
+      "target_wy": 1256,
+      "weight_x": 4.0,
+      "weight_y": 14.0,
+      "grounded_bonus": 150.0,
+      "hp_weight": 10.0,
+      "bucket_x": 16,
+      "bucket_y": 16
+    },
+    "chords": "LEFT_CHORDS",
+    "max_steps": 120,
+    "dedup_addrs": null,
+    "want_missiles": false,
+    "milestone": "Bombs"
+  },
+  {
+    "name": "18a_return_30_5",
+    "ctx": {
+      "target_cell": {
+        "__tuple__": [
+          30,
+          5
+        ]
+      },
+      "require_no_door": true,
+      "target_wx": 7936,
+      "target_wy": 1312,
+      "weight_x": 8.0,
+      "weight_y": 6.0,
+      "door_bonus": 1500.0,
+      "hp_weight": 12.0,
+      "bucket_x": 24,
+      "bucket_y": 24
+    },
+    "chunk": 8,
+    "max_steps": 220,
+    "max_per_bucket": 1,
+    "want_missiles": false
+  },
+  {
+    "name": "18b_descend_30_7",
+    "ctx": {
+      "target_cell": {
+        "__tuple__": [
+          30,
+          7
+        ]
+      },
+      "require_no_door": true,
+      "min_wy": 1760,
+      "target_wx": 7808,
+      "target_wy": 1792,
+      "weight_x": 0.0,
+      "weight_y": 10.0,
+      "x_bounds": {
+        "__tuple__": [
+          30,
+          30
+        ]
+      },
+      "hp_weight": 12.0,
+      "bucket_x": 24,
+      "bucket_y": 24
+    },
+    "chords": "DESCEND_CHORDS",
+    "chunk": 8,
+    "width": 24,
+    "max_steps": 120,
+    "max_per_bucket": 1
+  },
+  {
+    "name": "19a_etank_25_7",
+    "ctx": {
+      "target_tanks_gt": 0,
+      "target_wx": 6528,
+      "target_wy": 1792,
+      "weight_x": 8.0,
+      "weight_y": 4.0,
+      "door_bonus": 1500.0,
+      "hp_weight": 12.0,
+      "bucket_x": 24,
+      "bucket_y": 24
+    },
+    "chords": "LEFT_CHORDS",
+    "chunk": 8,
+    "width": 32,
+    "max_steps": 280,
+    "max_per_bucket": 1,
+    "milestone": "Energy Tank 1"
+  },
+  {
+    "name": "19b_west_22_7",
+    "ctx": {
+      "target_cell": {
+        "__tuple__": [
+          22,
+          7
+        ]
+      },
+      "require_no_door": true,
+      "target_wx": 5376,
+      "target_wy": 1792,
+      "weight_x": 8.0,
+      "weight_y": 6.0,
+      "door_bonus": 1500.0,
+      "hp_weight": 8.0,
+      "bucket_x": 24,
+      "bucket_y": 24
+    },
+    "chords": "LEFT_CHORDS",
+    "chunk": 10,
+    "width": 32,
+    "max_steps": 260,
+    "max_per_bucket": 1
+  },
+  {
+    "name": "19c_west_13_7",
+    "ctx": {
+      "target_cell": {
+        "__tuple__": [
+          13,
+          7
+        ]
+      },
+      "require_no_door": true,
+      "target_wx": 3072,
+      "target_wy": 1792,
+      "weight_x": 8.0,
+      "weight_y": 6.0,
+      "door_bonus": 1500.0,
+      "hp_weight": 8.0,
+      "bucket_x": 24,
+      "bucket_y": 24
+    },
+    "chords": "LEFT_CHORDS",
+    "chunk": 10,
+    "width": 32,
+    "max_steps": 400,
+    "max_per_bucket": 1
+  },
+  {
+    "name": "19d_west_11_7",
+    "ctx": {
+      "target_cell": {
+        "__tuple__": [
+          11,
+          7
+        ]
+      },
+      "require_no_door": true,
+      "target_wx": 2560,
+      "target_wy": 1792,
+      "weight_x": 8.0,
+      "weight_y": 6.0,
+      "door_bonus": 1500.0,
+      "hp_weight": 8.0,
+      "bucket_x": 24,
+      "bucket_y": 24
+    },
+    "chords": "LEFT_CHORDS",
+    "chunk": 8,
+    "max_steps": 180,
+    "max_per_bucket": 1
+  },
+  {
+    "name": "20a_drop_11_14",
+    "ctx": {
+      "target_cell": {
+        "__tuple__": [
+          11,
+          14
+        ]
+      },
+      "require_no_door": true,
+      "min_wy": 3440,
+      "target_wx": 2944,
+      "target_wy": 3600,
+      "weight_x": 0.0,
+      "weight_y": 10.0,
+      "x_bounds": {
+        "__tuple__": [
+          11,
+          11
+        ]
+      },
+      "hp_weight": 8.0,
+      "bucket_x": 24,
+      "bucket_y": 24
+    },
+    "chords": "DESCEND_CHORDS",
+    "chunk": 10,
+    "max_steps": 200,
+    "max_per_bucket": 1
+  },
+  {
+    "name": "20b_west_7_14",
+    "ctx": {
+      "target_cell": {
+        "__tuple__": [
+          7,
+          14
+        ]
+      },
+      "require_no_door": true,
+      "target_wx": 1536,
+      "target_wy": 3472,
+      "weight_x": 8.0,
+      "weight_y": 6.0,
+      "door_bonus": 1500.0,
+      "hp_weight": 8.0,
+      "bucket_x": 24,
+      "bucket_y": 24
+    },
+    "chords": "LEFT_CHORDS",
+    "chunk": 10,
+    "width": 32,
+    "max_steps": 260,
+    "max_per_bucket": 1
+  },
+  {
+    "name": "20c_west_6_14",
+    "ctx": {
+      "target_cell": {
+        "__tuple__": [
+          6,
+          14
+        ]
+      },
+      "require_no_door": true,
+      "target_wx": 1280,
+      "target_wy": 3472,
+      "weight_x": 8.0,
+      "weight_y": 6.0,
+      "door_bonus": 1500.0,
+      "hp_weight": 8.0,
+      "bucket_x": 24,
+      "bucket_y": 24
+    },
+    "chords": "LEFT_CHORDS",
+    "chunk": 8,
+    "max_steps": 160,
+    "max_per_bucket": 1
+  },
+  {
+    "name": "20d_bomb_drop_6_15",
+    "ctx": {
+      "target_cell": {
+        "__tuple__": [
+          6,
+          15
+        ]
+      },
+      "require_no_door": true,
+      "target_wx": 1664,
+      "target_wy": 3840,
+      "weight_x": 1.0,
+      "weight_y": 14.0,
+      "prefer_morph": 200.0,
+      "bomb_bonus": 600.0,
+      "x_bounds": {
+        "__tuple__": [
+          6,
+          6
+        ]
+      },
+      "hp_weight": 4.0,
+      "bucket_x": 24,
+      "bucket_y": 16
+    },
+    "chords": "BOMB_CHORDS",
+    "chunk": 10,
+    "width": 36,
+    "max_steps": 120,
+    "max_per_bucket": 3,
+    "dedup_addrs": null
+  },
+  {
+    "name": "20e_drop_6_18",
+    "ctx": {
+      "target_cell": {
+        "__tuple__": [
+          6,
+          18
+        ]
+      },
+      "require_no_door": true,
+      "min_wy": 4400,
+      "target_wx": 1664,
+      "target_wy": 4560,
+      "weight_x": 0.0,
+      "weight_y": 10.0,
+      "x_bounds": {
+        "__tuple__": [
+          6,
+          6
+        ]
+      },
+      "hp_weight": 8.0,
+      "bucket_x": 24,
+      "bucket_y": 24
+    },
+    "chords": "DESCEND_CHORDS",
+    "chunk": 8,
+    "width": 24,
+    "max_steps": 160,
+    "max_per_bucket": 1
+  },
+  {
+    "name": "20f_enter_kraid_elev",
+    "ctx": {
+      "target_cell": {
+        "__tuple__": [
+          7,
+          18
+        ]
+      },
+      "require_no_door": true,
+      "target_wx": 1920,
+      "target_wy": 4432,
+      "weight_x": 8.0,
+      "weight_y": 4.0,
+      "door_bonus": 1500.0,
+      "hp_weight": 8.0,
+      "bucket_x": 24,
+      "bucket_y": 24
+    },
+    "chunk": 8,
+    "max_steps": 140,
+    "max_per_bucket": 1
+  },
+  {
+    "name": "20g_ride_to_kraid",
+    "ctx": {
+      "target_area": 18,
+      "require_controllable": false,
+      "allow_non_playing": true,
+      "target_wx": 1920,
+      "target_wy": 4920,
+      "weight_x": 4.0,
+      "weight_y": 8.0,
+      "hp_weight": 8.0
+    },
+    "chords": "ELEVATOR_CHORDS",
+    "chunk": 12,
+    "width": 20,
+    "max_steps": 120,
+    "max_per_bucket": 1,
+    "milestone": "Kraid's Lair"
+  },
+  {
+    "name": "21a_kraid_drop_7_21",
+    "ctx": {
+      "target_cell": {
+        "__tuple__": [
+          7,
+          21
+        ]
+      },
+      "require_no_door": true,
+      "min_wy": 5120,
+      "target_wx": 1920,
+      "target_wy": 5170,
+      "weight_x": 0.0,
+      "weight_y": 10.0,
+      "x_bounds": {
+        "__tuple__": [
+          7,
+          7
+        ]
+      },
+      "hp_weight": 45.0,
+      "bucket_x": 24,
+      "bucket_y": 24
+    },
+    "chords": "CLIMB_CHORDS",
+    "chunk": 8,
+    "width": 36,
+    "max_steps": 160,
+    "max_per_bucket": 1
+  },
+  {
+    "name": "21b_kraid_missiles_4_21",
+    "ctx": {
+      "bomb_bonus": 450.0,
+      "target_missile_cap_gt": 5,
+      "target_wx": 768,
+      "target_wy": 5152,
+      "weight_x": 8.0,
+      "weight_y": 4.0,
+      "door_bonus": 1500.0,
+      "hp_weight": 45.0,
+      "bucket_x": 24,
+      "bucket_y": 24
+    },
+    "chords": "LEFT_CHORDS",
+    "chunk": 8,
+    "width": 32,
+    "max_steps": 260,
+    "max_per_bucket": 1
+  },
+  {
+    "name": "21c_kraid_return_7_21",
+    "ctx": {
+      "bomb_bonus": 450.0,
+      "target_cell": {
+        "__tuple__": [
+          7,
+          21
+        ]
+      },
+      "require_no_door": true,
+      "target_wx": 2048,
+      "target_wy": 5152,
+      "weight_x": 8.0,
+      "weight_y": 4.0,
+      "door_bonus": 1500.0,
+      "hp_weight": 45.0,
+      "bucket_x": 24,
+      "bucket_y": 24
+    },
+    "chunk": 8,
+    "width": 32,
+    "max_per_bucket": 1
+  },
+  {
+    "name": "21d_kraid_drop_7_24",
+    "ctx": {
+      "target_cell": {
+        "__tuple__": [
+          7,
+          24
+        ]
+      },
+      "require_no_door": true,
+      "min_wy": 5840,
+      "max_wy": 5900,
+      "min_wx": 2012,
+      "max_sy": 120,
+      "target_wx": 2020,
+      "target_wy": 5872,
+      "weight_x": 4.0,
+      "weight_y": 10.0,
+      "x_bounds": {
+        "__tuple__": [
+          7,
+          7
+        ]
+      },
+      "hp_weight": 45.0,
+      "bucket_x": 24,
+      "bucket_y": 24
+    },
+    "chords": "DESCEND_CHORDS",
+    "chunk": 8,
+    "width": 32,
+    "max_steps": 200,
+    "max_per_bucket": 1
+  },
+  {
+    "name": "21e_kraid_red_8_24",
+    "ctx": {
+      "target_cell": {
+        "__tuple__": [
+          8,
+          24
+        ]
+      },
+      "require_no_door": true,
+      "target_wx": 2176,
+      "target_wy": 5872,
+      "weight_x": 8.0,
+      "weight_y": 6.0,
+      "door_bonus": 2500.0,
+      "door_hit_bonus": 500.0,
+      "door_fire_cell": {
+        "__tuple__": [
+          7,
+          24
+        ]
+      },
+      "door_fire_side": "R",
+      "start_missiles": 5,
+      "missile_weight": 0.0,
+      "hp_weight": 45.0,
+      "bucket_x": 24,
+      "bucket_y": 24
+    },
+    "chords": "DOOR_MISSILE_CHORDS",
+    "width": 36,
+    "max_steps": 140,
+    "max_per_bucket": 1,
+    "dedup_addrs": null,
+    "want_missiles": true
+  },
+  {
+    "name": "21f_kraid_east_12_24",
+    "ctx": {
+      "bomb_bonus": 450.0,
+      "target_cell": {
+        "__tuple__": [
+          12,
+          24
+        ]
+      },
+      "require_no_door": true,
+      "target_wx": 3328,
+      "target_wy": 5872,
+      "weight_x": 8.0,
+      "weight_y": 4.0,
+      "door_bonus": 1500.0,
+      "hp_weight": 45.0,
+      "bucket_x": 24,
+      "bucket_y": 24
+    },
+    "chunk": 8,
+    "width": 32,
+    "max_steps": 260,
+    "max_per_bucket": 1,
+    "want_missiles": false
+  },
+  {
+    "name": "21g_kraid_drop_12_25",
+    "ctx": {
+      "target_cell": {
+        "__tuple__": [
+          12,
+          25
+        ]
+      },
+      "require_no_door": true,
+      "min_wy": 6080,
+      "target_wx": 3200,
+      "target_wy": 6112,
+      "weight_x": 0.0,
+      "weight_y": 10.0,
+      "x_bounds": {
+        "__tuple__": [
+          12,
+          12
+        ]
+      },
+      "hp_weight": 45.0,
+      "bucket_x": 24,
+      "bucket_y": 24
+    },
+    "chords": "DESCEND_CHORDS",
+    "chunk": 8,
+    "width": 24,
+    "max_steps": 120,
+    "max_per_bucket": 1
+  },
+  {
+    "name": "21h_kraid_missiles_10_25",
+    "ctx": {
+      "bomb_bonus": 450.0,
+      "target_missile_cap_gt": 10,
+      "target_wx": 2304,
+      "target_wy": 6112,
+      "weight_x": 8.0,
+      "weight_y": 4.0,
+      "door_bonus": 600.0,
+      "hp_weight": 20.0,
+      "bucket_x": 24,
+      "bucket_y": 24
+    },
+    "chords": "LEFT_CHORDS",
+    "chunk": 8,
+    "width": 32,
+    "max_steps": 220,
+    "max_per_bucket": 1
+  },
+  {
+    "name": "21i_kraid_return_12_25",
+    "ctx": {
+      "bomb_bonus": 450.0,
+      "target_cell": {
+        "__tuple__": [
+          12,
+          25
+        ]
+      },
+      "require_no_door": true,
+      "target_wx": 3328,
+      "target_wy": 6112,
+      "weight_x": 8.0,
+      "weight_y": 4.0,
+      "door_bonus": 1500.0,
+      "hp_weight": 45.0,
+      "bucket_x": 24,
+      "bucket_y": 24
+    },
+    "chunk": 8,
+    "max_steps": 200,
+    "max_per_bucket": 1
+  },
+  {
+    "name": "21j_kraid_drop_12_29",
+    "ctx": {
+      "target_cell": {
+        "__tuple__": [
+          12,
+          29
+        ]
+      },
+      "require_no_door": true,
+      "min_wy": 7040,
+      "target_wx": 3200,
+      "target_wy": 7072,
+      "weight_x": 0.0,
+      "weight_y": 10.0,
+      "x_bounds": {
+        "__tuple__": [
+          12,
+          12
+        ]
+      },
+      "hp_weight": 45.0,
+      "bucket_x": 24,
+      "bucket_y": 24
+    },
+    "chords": "DESCEND_CHORDS",
+    "chunk": 8,
+    "max_steps": 200,
+    "max_per_bucket": 1
+  },
+  {
+    "name": "21k_kraid_to_9_29",
+    "ctx": {
+      "bomb_bonus": 450.0,
+      "target_cell": {
+        "__tuple__": [
+          9,
+          29
+        ]
+      },
+      "require_no_door": true,
+      "max_wx": 2348,
+      "max_sy": 124,
+      "target_wx": 2328,
+      "target_wy": 7072,
+      "weight_x": 8.0,
+      "weight_y": 6.0,
+      "grounded_bonus": 150.0,
+      "door_bonus": 1500.0,
+      "hp_weight": 45.0,
+      "bucket_x": 24,
+      "bucket_y": 24
+    },
+    "chords": "LEFT_CHORDS",
+    "chunk": 8,
+    "width": 32,
+    "max_steps": 260,
+    "max_per_bucket": 1,
+    "want_missiles": false
+  },
+  {
+    "name": "21l_enter_kraid_8_29",
+    "ctx": {
+      "target_cell": {
+        "__tuple__": [
+          8,
+          29
+        ]
+      },
+      "require_no_door": true,
+      "target_wx": 2176,
+      "target_wy": 7072,
+      "weight_x": 8.0,
+      "weight_y": 6.0,
+      "door_bonus": 2500.0,
+      "door_hit_bonus": 500.0,
+      "door_fire_cell": {
+        "__tuple__": [
+          9,
+          29
+        ]
+      },
+      "door_fire_side": "L",
+      "start_missiles": 5,
+      "missile_weight": 0.0,
+      "hp_weight": 45.0,
+      "bucket_x": 24,
+      "bucket_y": 24
+    },
+    "chords": "DOOR_MISSILE_CHORDS",
+    "width": 36,
+    "max_steps": 140,
+    "max_per_bucket": 1,
+    "dedup_addrs": null,
+    "want_missiles": true,
+    "milestone": "Kraid Chamber"
+  },
+  {
+    "name": "22_kill_kraid",
+    "ctx": {
+      "boss_flag_off": 4219,
+      "boss_flag_mask": 1,
+      "boss_cell": {
+        "__tuple__": [
+          8,
+          29
+        ]
+      },
+      "boss_hp_addr": 1035,
+      "max_boss_hp": 96,
+      "ideal_y": 170,
+      "hp_weight": 40.0
+    },
+    "chords": "BOSS_CHORDS",
+    "eval_fn": "eval_boss",
+    "width": 40,
+    "max_steps": 450,
+    "stall_steps": 110,
+    "dedup_addrs": null,
+    "want_missiles": false,
+    "milestone": "Kraid Defeated"
+  },
+  {
+    "name": "23b_kraid_east_12_29",
+    "ctx": {
+      "target_cell": {
+        "__tuple__": [
+          12,
+          29
+        ]
+      },
+      "require_no_door": true,
+      "target_wx": 3328,
+      "target_wy": 7072,
+      "weight_x": 8.0,
+      "weight_y": 6.0,
+      "grounded_bonus": 150.0,
+      "bomb_bonus": 450.0,
+      "door_bonus": 800.0,
+      "hp_weight": 20.0,
+      "bucket_x": 24,
+      "bucket_y": 24
+    },
+    "chunk": 8,
+    "width": 32,
+    "max_steps": 300,
+    "max_per_bucket": 1,
+    "want_missiles": false
+  },
+  {
+    "name": "23c1_kraid_climb_12_27",
+    "ctx": {
+      "target_cell": {
+        "__tuple__": [
+          12,
+          27
+        ]
+      },
+      "require_no_door": true,
+      "max_wy": 6660,
+      "target_wx": 3200,
+      "target_wy": 6240,
+      "weight_x": 0.0,
+      "weight_y": 10.0,
+      "grounded_bonus": 150.0,
+      "x_bounds": {
+        "__tuple__": [
+          12,
+          12
+        ]
+      },
+      "hp_weight": 8.0,
+      "bucket_x": 16,
+      "bucket_y": 16
+    },
+    "chords": "CLIMB_CHORDS",
+    "chunk": 8,
+    "width": 44,
+    "max_steps": 450,
+    "stall_steps": 200,
+    "max_per_bucket": 1
+  },
+  {
+    "name": "23c2_kraid_orange_climb_12_25",
+    "ctx": {
+      "target_sx": 168,
+      "target_wy": 5990,
+      "t_thr": 5,
+      "j_len": 26,
+      "s_len": 16,
+      "s_mod": 6,
+      "max_frames": 4500
+    },
+    "want_missiles": false,
+    "policy_fn": "climb_orange_column"
+  },
+  {
+    "name": "23c3_kraid_climb_12_24",
+    "ctx": {
+      "target_cell": {
+        "__tuple__": [
+          12,
+          24
+        ]
+      },
+      "require_no_door": true,
+      "max_wy": 5892,
+      "target_wx": 3200,
+      "target_wy": 5840,
+      "weight_x": 0.0,
+      "weight_y": 10.0,
+      "grounded_bonus": 180.0,
+      "x_bounds": {
+        "__tuple__": [
+          12,
+          12
+        ]
+      },
+      "hp_weight": 8.0,
+      "bucket_x": 16,
+      "bucket_y": 16
+    },
+    "chords": "CLIMB_CHORDS",
+    "chunk": 8,
+    "width": 40,
+    "max_steps": 220,
+    "stall_steps": 100,
+    "max_per_bucket": 1
+  },
+  {
+    "name": "23d_kraid_west_8_24",
+    "ctx": {
+      "target_cell": {
+        "__tuple__": [
+          8,
+          24
+        ]
+      },
+      "require_no_door": true,
+      "max_wx": 2092,
+      "max_sy": 124,
+      "target_wx": 2072,
+      "target_wy": 5872,
+      "weight_x": 8.0,
+      "weight_y": 6.0,
+      "grounded_bonus": 150.0,
+      "bomb_bonus": 450.0,
+      "door_bonus": 400.0,
+      "hp_weight": 8.0,
+      "bucket_x": 24,
+      "bucket_y": 24
+    },
+    "chords": "LEFT_CHORDS",
+    "chunk": 8,
+    "width": 32,
+    "max_steps": 300,
+    "stall_steps": 110,
+    "max_per_bucket": 1,
+    "want_missiles": false
+  },
+  {
+    "name": "23e_kraid_red_7_24",
+    "ctx": {
+      "target_cell": {
+        "__tuple__": [
+          7,
+          24
+        ]
+      },
+      "require_no_door": true,
+      "target_wx": 1920,
+      "target_wy": 5872,
+      "weight_x": 8.0,
+      "weight_y": 6.0,
+      "door_bonus": 2500.0,
+      "door_hit_bonus": 500.0,
+      "door_fire_cell": {
+        "__tuple__": [
+          8,
+          24
+        ]
+      },
+      "door_fire_side": "L",
+      "start_missiles": 75,
+      "missile_weight": 0.0,
+      "hp_weight": 8.0,
+      "bucket_x": 24,
+      "bucket_y": 24
+    },
+    "chords": "DOOR_MISSILE_CHORDS",
+    "width": 36,
+    "max_steps": 140,
+    "max_per_bucket": 1,
+    "dedup_addrs": null,
+    "want_missiles": true
+  },
+  {
+    "name": "23f1_kraid_drop_7_26",
+    "ctx": {
+      "target_cell": {
+        "__tuple__": [
+          7,
+          26
+        ]
+      },
+      "require_no_door": true,
+      "min_wy": 6340,
+      "target_wx": 1944,
+      "target_wy": 6380,
+      "weight_x": 2.0,
+      "weight_y": 10.0,
+      "x_bounds": {
+        "__tuple__": [
+          7,
+          7
+        ]
+      },
+      "hp_weight": 8.0,
+      "bucket_x": 20,
+      "bucket_y": 20
+    },
+    "chords": "DESCEND_CHORDS",
+    "chunk": 8,
+    "max_steps": 160,
+    "max_per_bucket": 1,
+    "want_missiles": false
+  },
+  {
+    "name": "23f2_kraid_west_4_26",
+    "ctx": {
+      "target_cell": {
+        "__tuple__": [
+          4,
+          26
+        ]
+      },
+      "require_no_door": true,
+      "target_wx": 768,
+      "target_wy": 6352,
+      "weight_x": 8.0,
+      "weight_y": 6.0,
+      "grounded_bonus": 120.0,
+      "door_bonus": 500.0,
+      "hp_weight": 8.0,
+      "bucket_x": 24,
+      "bucket_y": 24
+    },
+    "chords": "LEFT_CHORDS",
+    "chunk": 8,
+    "width": 32,
+    "max_steps": 260,
+    "stall_steps": 100,
+    "max_per_bucket": 1,
+    "want_missiles": false
+  },
+  {
+    "name": "23f3_kraid_climb_4_24",
+    "ctx": {
+      "target_cell": {
+        "__tuple__": [
+          4,
+          24
+        ]
+      },
+      "require_no_door": true,
+      "max_wy": 5892,
+      "target_wx": 1152,
+      "target_wy": 5840,
+      "weight_x": 0.0,
+      "weight_y": 10.0,
+      "grounded_bonus": 150.0,
+      "x_bounds": {
+        "__tuple__": [
+          4,
+          4
+        ]
+      },
+      "hp_weight": 8.0,
+      "bucket_x": 20,
+      "bucket_y": 20
+    },
+    "chords": "CLIMB_CHORDS",
+    "chunk": 8,
+    "width": 40,
+    "max_steps": 260,
+    "stall_steps": 100,
+    "max_per_bucket": 1,
+    "want_missiles": false
+  },
+  {
+    "name": "23f4_kraid_east_7_24_left",
+    "ctx": {
+      "target_cell": {
+        "__tuple__": [
+          7,
+          24
+        ]
+      },
+      "require_no_door": true,
+      "target_wx": 2048,
+      "target_wy": 5872,
+      "weight_x": 8.0,
+      "weight_y": 6.0,
+      "grounded_bonus": 120.0,
+      "door_bonus": 500.0,
+      "hp_weight": 8.0,
+      "bucket_x": 24,
+      "bucket_y": 24
+    },
+    "chunk": 8,
+    "width": 32,
+    "max_steps": 260,
+    "stall_steps": 100,
+    "max_per_bucket": 1,
+    "want_missiles": false
+  },
+  {
+    "name": "23f5_kraid_climb_7_20",
+    "ctx": {
+      "target_cell": {
+        "__tuple__": [
+          7,
+          20
+        ]
+      },
+      "require_no_door": true,
+      "max_wy": 4950,
+      "target_wx": 1920,
+      "target_wy": 4920,
+      "weight_x": 0.0,
+      "weight_y": 10.0,
+      "grounded_bonus": 150.0,
+      "x_bounds": {
+        "__tuple__": [
+          7,
+          7
+        ]
+      },
+      "hp_weight": 8.0,
+      "bucket_x": 20,
+      "bucket_y": 20
+    },
+    "chords": "CLIMB_CHORDS",
+    "chunk": 8,
+    "width": 44,
+    "max_steps": 320,
+    "stall_steps": 110,
+    "max_per_bucket": 1,
+    "want_missiles": false
+  },
+  {
+    "name": "23g_ride_to_brinstar",
+    "ctx": {
+      "target_area": 16,
+      "require_controllable": false,
+      "allow_non_playing": true,
+      "target_wx": 1920,
+      "target_wy": 4432,
+      "weight_x": 6.0,
+      "weight_y": 6.0,
+      "hp_weight": 8.0
+    },
+    "chords": "ELEVATOR_CHORDS",
+    "chunk": 12,
+    "width": 24,
+    "max_steps": 140,
+    "max_per_bucket": 1
+  },
+  {
+    "name": "24a_west_6_18",
+    "ctx": {
+      "target_cell": {
+        "__tuple__": [
+          6,
+          18
+        ]
+      },
+      "require_no_door": true,
+      "target_wx": 1280,
+      "target_wy": 4432,
+      "weight_x": 8.0,
+      "weight_y": 4.0,
+      "door_bonus": 800.0,
+      "hp_weight": 12.0,
+      "bucket_x": 24,
+      "bucket_y": 24
+    },
+    "chords": "LEFT_CHORDS",
+    "chunk": 8,
+    "max_steps": 140,
+    "max_per_bucket": 1
+  },
+  {
+    "name": "24b_climb_6_14",
+    "ctx": {
+      "target_cell": {
+        "__tuple__": [
+          6,
+          14
+        ]
+      },
+      "require_no_door": true,
+      "require_grounded": true,
+      "max_wy": 3475,
+      "target_wx": 1664,
+      "target_wy": 3440,
+      "weight_x": 0.0,
+      "weight_y": 10.0,
+      "grounded_bonus": 150.0,
+      "x_bounds": {
+        "__tuple__": [
+          6,
+          6
+        ]
+      },
+      "hp_weight": 20.0,
+      "bucket_x": 20,
+      "bucket_y": 20
+    },
+    "chords": "CLIMB_CHORDS",
+    "chunk": 8,
+    "width": 40,
+    "max_steps": 320,
+    "stall_steps": 110,
+    "max_per_bucket": 1
+  },
+  {
+    "name": "24c_east_7_14",
+    "ctx": {
+      "target_cell": {
+        "__tuple__": [
+          7,
+          14
+        ]
+      },
+      "require_no_door": true,
+      "target_wx": 2048,
+      "target_wy": 3472,
+      "weight_x": 8.0,
+      "weight_y": 6.0,
+      "door_bonus": 800.0,
+      "hp_weight": 12.0,
+      "bucket_x": 24,
+      "bucket_y": 24
+    },
+    "chunk": 8,
+    "max_steps": 160,
+    "max_per_bucket": 1
+  },
+  {
+    "name": "24d_east_11_14",
+    "ctx": {
+      "target_cell": {
+        "__tuple__": [
+          11,
+          14
+        ]
+      },
+      "require_no_door": true,
+      "target_wx": 3072,
+      "target_wy": 3472,
+      "weight_x": 8.0,
+      "weight_y": 6.0,
+      "door_bonus": 800.0,
+      "hp_weight": 12.0,
+      "bucket_x": 24,
+      "bucket_y": 24
+    },
+    "chunk": 8,
+    "width": 32,
+    "max_steps": 260,
+    "max_per_bucket": 1
+  },
+  {
+    "name": "24e_climb_11_10",
+    "ctx": {
+      "target_cell": {
+        "__tuple__": [
+          11,
+          10
+        ]
+      },
+      "require_no_door": true,
+      "target_wx": 2944,
+      "target_wy": 2400,
+      "weight_x": 0.0,
+      "weight_y": 10.0,
+      "grounded_bonus": 150.0,
+      "x_bounds": {
+        "__tuple__": [
+          11,
+          11
+        ]
+      },
+      "hp_weight": 15.0,
+      "bucket_x": 24,
+      "bucket_y": 24
+    },
+    "chords": "CLIMB_CHORDS",
+    "chunk": 12,
+    "width": 44,
+    "max_steps": 200,
+    "stall_steps": 100,
+    "max_per_bucket": 1
+  },
+  {
+    "name": "24f_climb_11_5",
+    "ctx": {
+      "target_cell": {
+        "__tuple__": [
+          11,
+          5
+        ]
+      },
+      "require_no_door": true,
+      "max_wy": 1332,
+      "target_wx": 2944,
+      "target_wy": 1280,
+      "weight_x": 0.0,
+      "weight_y": 10.0,
+      "grounded_bonus": 150.0,
+      "x_bounds": {
+        "__tuple__": [
+          11,
+          11
+        ]
+      },
+      "hp_weight": 15.0,
+      "bucket_x": 24,
+      "bucket_y": 24
+    },
+    "chords": "CLIMB_CHORDS",
+    "chunk": 12,
+    "width": 44,
+    "stall_steps": 100,
+    "max_per_bucket": 1
+  },
+  {
+    "name": "24g_to_8_5",
+    "ctx": {
+      "target_cell": {
+        "__tuple__": [
+          8,
+          5
+        ]
+      },
+      "require_no_door": true,
+      "max_wx": 2092,
+      "max_sy": 124,
+      "target_wx": 2072,
+      "target_wy": 1312,
+      "weight_x": 8.0,
+      "weight_y": 6.0,
+      "grounded_bonus": 150.0,
+      "door_bonus": 800.0,
+      "hp_weight": 12.0,
+      "bucket_x": 24,
+      "bucket_y": 24
+    },
+    "chords": "LEFT_CHORDS",
+    "chunk": 8,
+    "width": 32,
+    "max_per_bucket": 1,
+    "want_missiles": false
+  },
+  {
+    "name": "24h_red_7_5",
+    "ctx": {
+      "target_cell": {
+        "__tuple__": [
+          7,
+          5
+        ]
+      },
+      "require_no_door": true,
+      "target_wx": 1920,
+      "target_wy": 1312,
+      "weight_x": 8.0,
+      "weight_y": 6.0,
+      "door_bonus": 2500.0,
+      "door_hit_bonus": 500.0,
+      "door_fire_cell": {
+        "__tuple__": [
+          8,
+          5
+        ]
+      },
+      "door_fire_side": "L",
+      "start_missiles": 73,
+      "missile_weight": 0.0,
+      "hp_weight": 12.0,
+      "bucket_x": 24,
+      "bucket_y": 24
+    },
+    "chords": "DOOR_MISSILE_CHORDS",
+    "width": 36,
+    "max_steps": 140,
+    "max_per_bucket": 1,
+    "dedup_addrs": null,
+    "want_missiles": true
+  },
+  {
+    "name": "24i_long_beam",
+    "ctx": {
+      "target_equip_bit": 4,
+      "target_wx": 1888,
+      "target_wy": 1256,
+      "weight_x": 10.0,
+      "weight_y": 14.0,
+      "hp_weight": 10.0,
+      "bucket_x": 12,
+      "bucket_y": 12
+    },
+    "chords": "LEFT_CHORDS",
+    "max_steps": 120,
+    "dedup_addrs": null,
+    "want_missiles": false,
+    "milestone": "Long Beam"
+  },
+  {
+    "name": "24j_return_11_5",
+    "ctx": {
+      "target_cell": {
+        "__tuple__": [
+          11,
+          5
+        ]
+      },
+      "require_no_door": true,
+      "target_wx": 3072,
+      "target_wy": 1312,
+      "weight_x": 8.0,
+      "weight_y": 6.0,
+      "door_bonus": 800.0,
+      "hp_weight": 12.0,
+      "bucket_x": 24,
+      "bucket_y": 24
+    },
+    "chunk": 8,
+    "width": 32,
+    "max_per_bucket": 1
+  },
+  {
+    "name": "24k_drop_11_7",
+    "ctx": {
+      "target_cell": {
+        "__tuple__": [
+          11,
+          7
+        ]
+      },
+      "require_no_door": true,
+      "min_wy": 1760,
+      "target_wx": 2944,
+      "target_wy": 1792,
+      "weight_x": 0.0,
+      "weight_y": 10.0,
+      "x_bounds": {
+        "__tuple__": [
+          11,
+          11
+        ]
+      },
+      "hp_weight": 12.0,
+      "bucket_x": 24,
+      "bucket_y": 24
+    },
+    "chords": "DESCEND_CHORDS",
+    "chunk": 8,
+    "width": 24,
+    "max_steps": 120,
+    "max_per_bucket": 1
+  },
+  {
+    "name": "24l_bridge_13_7",
+    "ctx": {
+      "target_cell": {
+        "__tuple__": [
+          13,
+          7
+        ]
+      },
+      "require_no_door": true,
+      "target_wx": 3584,
+      "target_wy": 1792,
+      "weight_x": 8.0,
+      "weight_y": 4.0,
+      "door_bonus": 800.0,
+      "hp_weight": 12.0,
+      "bucket_x": 24,
+      "bucket_y": 24
+    },
+    "chunk": 8,
+    "max_steps": 160,
+    "max_per_bucket": 1
+  },
+  {
+    "name": "24m_east_22_7",
+    "ctx": {
+      "target_cell": {
+        "__tuple__": [
+          22,
+          7
+        ]
+      },
+      "require_no_door": true,
+      "target_wx": 5888,
+      "target_wy": 1792,
+      "weight_x": 8.0,
+      "weight_y": 6.0,
+      "grounded_bonus": 120.0,
+      "door_bonus": 1500.0,
+      "hp_weight": 15.0,
+      "bucket_x": 24,
+      "bucket_y": 24
+    },
+    "chunk": 10,
+    "width": 36,
+    "max_steps": 400,
+    "stall_steps": 110,
+    "max_per_bucket": 1
+  },
+  {
+    "name": "24n_drop_22_9",
+    "ctx": {
+      "target_cell": {
+        "__tuple__": [
+          22,
+          9
+        ]
+      },
+      "require_no_door": true,
+      "min_wy": 2240,
+      "target_wx": 5760,
+      "target_wy": 2272,
+      "weight_x": 0.0,
+      "weight_y": 10.0,
+      "x_bounds": {
+        "__tuple__": [
+          22,
+          22
+        ]
+      },
+      "hp_weight": 12.0,
+      "bucket_x": 24,
+      "bucket_y": 24
+    },
+    "chords": "DESCEND_CHORDS",
+    "chunk": 8,
+    "width": 24,
+    "max_steps": 120,
+    "max_per_bucket": 1
+  },
+  {
+    "name": "24o_to_20_9",
+    "ctx": {
+      "target_cell": {
+        "__tuple__": [
+          20,
+          9
+        ]
+      },
+      "require_no_door": true,
+      "require_grounded": true,
+      "max_wx": 5248,
+      "max_sy": 124,
+      "target_wx": 5216,
+      "target_wy": 2272,
+      "weight_x": 8.0,
+      "weight_y": 6.0,
+      "grounded_bonus": 150.0,
+      "door_bonus": 800.0,
+      "hp_weight": 30.0,
+      "done_hp_weight": 40.0,
+      "bucket_x": 24,
+      "bucket_y": 24
+    },
+    "chords": "LEFT_CHORDS",
+    "chunk": 8,
+    "width": 32,
+    "max_steps": 200,
+    "max_per_bucket": 1,
+    "want_missiles": false
+  },
+  {
+    "name": "24p_red_19_9",
+    "ctx": {
+      "target_cell": {
+        "__tuple__": [
+          19,
+          9
+        ]
+      },
+      "require_no_door": true,
+      "target_wx": 4992,
+      "target_wy": 2272,
+      "weight_x": 8.0,
+      "weight_y": 6.0,
+      "door_bonus": 2500.0,
+      "door_hit_bonus": 500.0,
+      "door_fire_cell": {
+        "__tuple__": [
+          20,
+          9
+        ]
+      },
+      "door_fire_side": "L",
+      "start_missiles": 68,
+      "missile_weight": 12.0,
+      "hp_weight": 12.0,
+      "bucket_x": 24,
+      "bucket_y": 24
+    },
+    "chords": "DOOR_MISSILE_CHORDS",
+    "width": 36,
+    "max_steps": 140,
+    "max_per_bucket": 1,
+    "dedup_addrs": null,
+    "want_missiles": true
+  },
+  {
+    "name": "24q_ice_beam",
+    "ctx": {
+      "target_equip_bit": 128,
+      "target_wx": 4960,
+      "target_wy": 2216,
+      "weight_x": 10.0,
+      "weight_y": 14.0,
+      "hp_weight": 10.0,
+      "bucket_x": 12,
+      "bucket_y": 12
+    },
+    "chords": "LEFT_CHORDS",
+    "max_steps": 120,
+    "dedup_addrs": null,
+    "want_missiles": false,
+    "milestone": "Ice Beam"
+  },
+  {
+    "name": "24r_return_22_9",
+    "ctx": {
+      "target_cell": {
+        "__tuple__": [
+          22,
+          9
+        ]
+      },
+      "require_no_door": true,
+      "target_wx": 5888,
+      "target_wy": 2272,
+      "weight_x": 8.0,
+      "weight_y": 6.0,
+      "door_bonus": 1200.0,
+      "hp_weight": 15.0,
+      "bucket_x": 24,
+      "bucket_y": 24
+    },
+    "chunk": 8,
+    "width": 36,
+    "max_steps": 260,
+    "stall_steps": 110,
+    "max_per_bucket": 1
+  },
+  {
+    "name": "24s1_climb_22_7",
+    "ctx": {
+      "target_cell": {
+        "__tuple__": [
+          22,
+          7
+        ]
+      },
+      "require_no_door": true,
+      "require_grounded": true,
+      "max_wy": 1795,
+      "target_wx": 5760,
+      "target_wy": 1760,
+      "weight_x": 0.0,
+      "weight_y": 10.0,
+      "grounded_bonus": 150.0,
+      "x_bounds": {
+        "__tuple__": [
+          22,
+          22
+        ]
+      },
+      "hp_weight": 15.0,
+      "bucket_x": 24,
+      "bucket_y": 24
+    },
+    "chords": "CLIMB_CHORDS",
+    "chunk": 12,
+    "width": 40,
+    "max_steps": 180,
+    "stall_steps": 90,
+    "max_per_bucket": 1
+  },
+  {
+    "name": "24s2_west_13_7",
+    "ctx": {
+      "target_cell": {
+        "__tuple__": [
+          13,
+          7
+        ]
+      },
+      "require_no_door": true,
+      "target_wx": 3072,
+      "target_wy": 1792,
+      "weight_x": 8.0,
+      "weight_y": 6.0,
+      "grounded_bonus": 120.0,
+      "door_bonus": 1500.0,
+      "hp_weight": 15.0,
+      "bucket_x": 24,
+      "bucket_y": 24
+    },
+    "chords": "LEFT_CHORDS",
+    "chunk": 10,
+    "width": 36,
+    "max_steps": 420,
+    "stall_steps": 110,
+    "max_per_bucket": 1
+  },
+  {
+    "name": "24s3_drop_13_11",
+    "ctx": {
+      "target_cell": {
+        "__tuple__": [
+          13,
+          11
+        ]
+      },
+      "require_no_door": true,
+      "min_wy": 2720,
+      "target_wx": 3456,
+      "target_wy": 2752,
+      "weight_x": 0.0,
+      "weight_y": 10.0,
+      "x_bounds": {
+        "__tuple__": [
+          13,
+          13
+        ]
+      },
+      "hp_weight": 15.0,
+      "bucket_x": 24,
+      "bucket_y": 24
+    },
+    "chords": "DESCEND_CHORDS",
+    "chunk": 8,
+    "width": 24,
+    "max_steps": 160,
+    "max_per_bucket": 1
+  },
+  {
+    "name": "24s4_east_18_11",
+    "ctx": {
+      "target_cell": {
+        "__tuple__": [
+          18,
+          11
+        ]
+      },
+      "require_no_door": true,
+      "target_wx": 4864,
+      "target_wy": 2752,
+      "weight_x": 8.0,
+      "weight_y": 6.0,
+      "grounded_bonus": 120.0,
+      "door_bonus": 1200.0,
+      "hp_weight": 15.0,
+      "bucket_x": 24,
+      "bucket_y": 24
+    },
+    "chunk": 8,
+    "width": 32,
+    "max_steps": 260,
+    "stall_steps": 100,
+    "max_per_bucket": 1
+  },
+  {
+    "name": "24s5_east_22_11",
+    "ctx": {
+      "target_cell": {
+        "__tuple__": [
+          22,
+          11
+        ]
+      },
+      "require_no_door": true,
+      "target_wx": 5760,
+      "target_wy": 2752,
+      "weight_x": 8.0,
+      "weight_y": 6.0,
+      "grounded_bonus": 120.0,
+      "door_bonus": 1200.0,
+      "hp_weight": 15.0,
+      "bucket_x": 24,
+      "bucket_y": 24
+    },
+    "chunk": 8,
+    "width": 32,
+    "max_steps": 260,
+    "stall_steps": 100,
+    "max_per_bucket": 1
+  },
+  {
+    "name": "24t_ride_to_norfair",
+    "ctx": {
+      "target_area": 17,
+      "require_controllable": false,
+      "allow_non_playing": true,
+      "target_wx": 5760,
+      "target_wy": 2992,
+      "weight_x": 4.0,
+      "weight_y": 8.0,
+      "hp_weight": 10.0
+    },
+    "chords": "ELEVATOR_CHORDS",
+    "chunk": 12,
+    "width": 24,
+    "max_steps": 140,
+    "max_per_bucket": 1,
+    "milestone": "Norfair"
+  },
+  {
+    "name": "25a_norfair_drop_22_14",
+    "ctx": {
+      "target_cell": {
+        "__tuple__": [
+          22,
+          14
+        ]
+      },
+      "require_no_door": true,
+      "min_wy": 3440,
+      "target_wx": 5760,
+      "target_wy": 3472,
+      "weight_x": 0.0,
+      "weight_y": 10.0,
+      "x_bounds": {
+        "__tuple__": [
+          22,
+          22
+        ]
+      },
+      "hp_weight": 15.0,
+      "bucket_x": 24,
+      "bucket_y": 24
+    },
+    "chords": "DESCEND_CHORDS",
+    "chunk": 8,
+    "max_steps": 140,
+    "max_per_bucket": 1,
+    "want_missiles": false
+  },
+  {
+    "name": "25b_norfair_east_30_14",
+    "ctx": {
+      "target_cell": {
+        "__tuple__": [
+          30,
+          14
+        ]
+      },
+      "require_no_door": true,
+      "target_wx": 7936,
+      "target_wy": 3472,
+      "weight_x": 8.0,
+      "weight_y": 6.0,
+      "grounded_bonus": 120.0,
+      "door_bonus": 500.0,
+      "hp_weight": 15.0,
+      "bucket_x": 24,
+      "bucket_y": 24
+    },
+    "chunk": 10,
+    "width": 36,
+    "max_steps": 420,
+    "stall_steps": 110,
+    "max_per_bucket": 1
+  },
+  {
+    "name": "25c_norfair_drop_30_17",
+    "ctx": {
+      "target_cell": {
+        "__tuple__": [
+          30,
+          17
+        ]
+      },
+      "require_no_door": true,
+      "min_wy": 4160,
+      "target_wx": 7808,
+      "target_wy": 4192,
+      "weight_x": 0.0,
+      "weight_y": 10.0,
+      "x_bounds": {
+        "__tuple__": [
+          30,
+          30
+        ]
+      },
+      "hp_weight": 15.0,
+      "bucket_x": 24,
+      "bucket_y": 24
+    },
+    "chords": "DESCEND_CHORDS",
+    "chunk": 8,
+    "max_steps": 200,
+    "max_per_bucket": 1
+  },
+  {
+    "name": "25d_to_28_17",
+    "ctx": {
+      "target_cell": {
+        "__tuple__": [
+          28,
+          17
+        ]
+      },
+      "require_no_door": true,
+      "max_wx": 7212,
+      "max_sy": 124,
+      "target_wx": 7192,
+      "target_wy": 4192,
+      "weight_x": 8.0,
+      "weight_y": 6.0,
+      "grounded_bonus": 150.0,
+      "door_bonus": 500.0,
+      "hp_weight": 15.0,
+      "bucket_x": 24,
+      "bucket_y": 24
+    },
+    "chords": "LEFT_CHORDS",
+    "chunk": 8,
+    "width": 32,
+    "max_steps": 220,
+    "max_per_bucket": 1,
+    "want_missiles": false
+  },
+  {
+    "name": "25e_red_27_17",
+    "ctx": {
+      "target_cell": {
+        "__tuple__": [
+          27,
+          17
+        ]
+      },
+      "require_no_door": true,
+      "target_wx": 7040,
+      "target_wy": 4192,
+      "weight_x": 8.0,
+      "weight_y": 6.0,
+      "door_bonus": 2500.0,
+      "door_hit_bonus": 500.0,
+      "door_fire_cell": {
+        "__tuple__": [
+          28,
+          17
+        ]
+      },
+      "door_fire_side": "L",
+      "start_missiles": 62,
+      "missile_weight": 12.0,
+      "hp_weight": 15.0,
+      "bucket_x": 24,
+      "bucket_y": 24
+    },
+    "chords": "DOOR_MISSILE_CHORDS",
+    "width": 36,
+    "max_steps": 140,
+    "max_per_bucket": 1,
+    "dedup_addrs": null,
+    "want_missiles": true
+  },
+  {
+    "name": "25f_high_jump",
+    "ctx": {
+      "target_equip_bit": 2,
+      "target_wx": 7008,
+      "target_wy": 4136,
+      "weight_x": 10.0,
+      "weight_y": 14.0,
+      "hp_weight": 12.0,
+      "bucket_x": 12,
+      "bucket_y": 12
+    },
+    "chords": "LEFT_CHORDS",
+    "max_steps": 120,
+    "dedup_addrs": null,
+    "want_missiles": false,
+    "milestone": "High Jump Boots"
+  },
+  {
+    "name": "25g1_exit_28_17",
+    "ctx": {
+      "target_cell": {
+        "__tuple__": [
+          28,
+          17
+        ]
+      },
+      "require_no_door": true,
+      "target_wx": 7424,
+      "target_wy": 4192,
+      "weight_x": 8.0,
+      "weight_y": 6.0,
+      "door_bonus": 1500.0,
+      "hp_weight": 15.0,
+      "bucket_x": 16,
+      "bucket_y": 20
+    },
+    "chunk": 8,
+    "width": 32,
+    "max_steps": 140
+  },
+  {
+    "name": "25g2_return_30_17",
+    "ctx": {
+      "target_cell": {
+        "__tuple__": [
+          30,
+          17
+        ]
+      },
+      "require_no_door": true,
+      "x_bounds": {
+        "__tuple__": [
+          28,
+          30
+        ]
+      },
+      "target_wx": 7936,
+      "target_wy": 4180,
+      "weight_x": 8.0,
+      "weight_y": 10.0,
+      "grounded_bonus": 150.0,
+      "door_bonus": 800.0,
+      "hp_weight": 25.0,
+      "bucket_x": 20,
+      "bucket_y": 20
+    },
+    "chords": "CLIMB_CHORDS",
+    "chunk": 8,
+    "width": 44,
+    "max_steps": 260,
+    "stall_steps": 110
+  },
+  {
+    "name": "25h_drop_30_21",
+    "ctx": {
+      "target_cell": {
+        "__tuple__": [
+          30,
+          21
+        ]
+      },
+      "require_no_door": true,
+      "min_wy": 5120,
+      "target_wx": 7808,
+      "target_wy": 5152,
+      "weight_x": 0.0,
+      "weight_y": 10.0,
+      "x_bounds": {
+        "__tuple__": [
+          30,
+          30
+        ]
+      },
+      "hp_weight": 15.0,
+      "bucket_x": 24,
+      "bucket_y": 24
+    },
+    "chords": "DESCEND_CHORDS",
+    "chunk": 8,
+    "max_steps": 220,
+    "max_per_bucket": 1
+  },
+  {
+    "name": "25i_west_24_21",
+    "ctx": {
+      "target_cell": {
+        "__tuple__": [
+          24,
+          21
+        ]
+      },
+      "require_no_door": true,
+      "target_wx": 5888,
+      "target_wy": 5152,
+      "weight_x": 8.0,
+      "weight_y": 6.0,
+      "grounded_bonus": 120.0,
+      "door_bonus": 500.0,
+      "hp_weight": 15.0,
+      "bucket_x": 24,
+      "bucket_y": 24
+    },
+    "chords": "LEFT_CHORDS",
+    "chunk": 10,
+    "width": 36,
+    "max_steps": 380,
+    "stall_steps": 110,
+    "max_per_bucket": 1
+  },
+  {
+    "name": "25j_drop_24_22",
+    "ctx": {
+      "target_cell": {
+        "__tuple__": [
+          24,
+          22
+        ]
+      },
+      "require_no_door": true,
+      "min_wy": 5360,
+      "target_wx": 6272,
+      "target_wy": 5392,
+      "weight_x": 0.0,
+      "weight_y": 10.0,
+      "x_bounds": {
+        "__tuple__": [
+          24,
+          24
+        ]
+      },
+      "hp_weight": 15.0,
+      "bucket_x": 24,
+      "bucket_y": 24
+    },
+    "chords": "DESCEND_CHORDS",
+    "chunk": 8,
+    "max_steps": 140,
+    "max_per_bucket": 1
+  },
+  {
+    "name": "25k_east_25_22",
+    "ctx": {
+      "target_cell": {
+        "__tuple__": [
+          25,
+          22
+        ]
+      },
+      "require_no_door": true,
+      "target_wx": 6528,
+      "target_wy": 5392,
+      "weight_x": 8.0,
+      "weight_y": 6.0,
+      "door_bonus": 500.0,
+      "hp_weight": 15.0,
+      "bucket_x": 24,
+      "bucket_y": 24
+    },
+    "chunk": 8,
+    "max_steps": 140,
+    "max_per_bucket": 1
+  },
+  {
+    "name": "25l_ride_to_ridley",
+    "ctx": {
+      "target_area": 20,
+      "require_controllable": false,
+      "allow_non_playing": true,
+      "target_wx": 6528,
+      "target_wy": 5872,
+      "weight_x": 4.0,
+      "weight_y": 8.0,
+      "hp_weight": 12.0
+    },
+    "chords": "ELEVATOR_CHORDS",
+    "chunk": 12,
+    "width": 24,
+    "max_steps": 140,
+    "max_per_bucket": 1,
+    "milestone": "Ridley's Lair"
+  },
+  {
+    "name": "26a_ridley_drop_25_25",
+    "ctx": {
+      "target_cell": {
+        "__tuple__": [
+          25,
+          25
+        ]
+      },
+      "require_no_door": true,
+      "min_wy": 6080,
+      "target_wx": 6528,
+      "target_wy": 6112,
+      "weight_x": 0.0,
+      "weight_y": 10.0,
+      "x_bounds": {
+        "__tuple__": [
+          25,
+          25
+        ]
+      },
+      "hp_weight": 15.0,
+      "bucket_x": 24,
+      "bucket_y": 24
+    },
+    "chords": "DESCEND_CHORDS",
+    "chunk": 8,
+    "max_steps": 140,
+    "max_per_bucket": 1,
+    "want_missiles": false
+  },
+  {
+    "name": "26b_ridley_east_30_25",
+    "ctx": {
+      "target_cell": {
+        "__tuple__": [
+          30,
+          25
+        ]
+      },
+      "require_no_door": true,
+      "target_wx": 7936,
+      "target_wy": 6112,
+      "weight_x": 8.0,
+      "weight_y": 6.0,
+      "grounded_bonus": 150.0,
+      "door_bonus": 1200.0,
+      "hp_weight": 25.0,
+      "bucket_x": 24,
+      "bucket_y": 24
+    },
+    "chunk": 10,
+    "width": 36,
+    "max_steps": 340,
+    "stall_steps": 110,
+    "max_per_bucket": 1,
+    "want_missiles": false
+  },
+  {
+    "name": "26c1_ridley_drop_30_28",
+    "ctx": {
+      "target_cell": {
+        "__tuple__": [
+          30,
+          28
+        ]
+      },
+      "require_no_door": true,
+      "min_wy": 6800,
+      "target_wx": 7808,
+      "target_wy": 6880,
+      "weight_x": 0.0,
+      "weight_y": 10.0,
+      "x_bounds": {
+        "__tuple__": [
+          30,
+          30
+        ]
+      },
+      "hp_weight": 20.0,
+      "bucket_x": 24,
+      "bucket_y": 24
+    },
+    "chords": "DESCEND_CHORDS",
+    "chunk": 8,
+    "max_steps": 200,
+    "max_per_bucket": 1,
+    "want_missiles": false
+  },
+  {
+    "name": "26c2_ridley_enter_29_29",
+    "ctx": {
+      "target_cell": {
+        "__tuple__": [
+          29,
+          29
+        ]
+      },
+      "require_no_door": true,
+      "target_wx": 7168,
+      "target_wy": 7072,
+      "weight_x": 8.0,
+      "weight_y": 10.0,
+      "grounded_bonus": 150.0,
+      "door_bonus": 1500.0,
+      "hp_weight": 20.0,
+      "bucket_x": 16,
+      "bucket_y": 20
+    },
+    "chords": "LEFT_CHORDS",
+    "chunk": 8,
+    "width": 36,
+    "stall_steps": 100,
+    "want_missiles": false
+  },
+  {
+    "name": "26d_ridley_west_22_29",
+    "ctx": {
+      "target_cell": {
+        "__tuple__": [
+          22,
+          29
+        ]
+      },
+      "require_no_door": true,
+      "target_wx": 5376,
+      "target_wy": 7072,
+      "weight_x": 8.0,
+      "weight_y": 6.0,
+      "grounded_bonus": 150.0,
+      "door_bonus": 1200.0,
+      "hp_weight": 25.0,
+      "bucket_x": 24,
+      "bucket_y": 24
+    },
+    "chords": "LEFT_CHORDS",
+    "chunk": 10,
+    "width": 36,
+    "max_steps": 420,
+    "stall_steps": 120,
+    "max_per_bucket": 1,
+    "want_missiles": false
+  },
+  {
+    "name": "26g_ridley_to_17_29",
+    "ctx": {
+      "target_cell": {
+        "__tuple__": [
+          17,
+          29
+        ]
+      },
+      "require_no_door": true,
+      "require_grounded": true,
+      "max_wx": 4448,
+      "max_sy": 124,
+      "target_wx": 4400,
+      "target_wy": 7072,
+      "weight_x": 8.0,
+      "weight_y": 6.0,
+      "grounded_bonus": 150.0,
+      "door_bonus": 1200.0,
+      "hp_weight": 25.0,
+      "bucket_x": 24,
+      "bucket_y": 24
+    },
+    "chords": "LEFT_CHORDS",
+    "chunk": 10,
+    "width": 36,
+    "max_steps": 360,
+    "stall_steps": 110,
+    "max_per_bucket": 1,
+    "want_missiles": false
+  },
+  {
+    "name": "26h_kill_ridley",
+    "ctx": {
+      "boss_cell": {
+        "__tuple__": [
+          17,
+          29
+        ]
+      },
+      "boss_flag_off": 4220,
+      "boss_flag_mask": 255,
+      "boss_hp_addr": 1035,
+      "max_boss_hp": 140,
+      "ideal_y": 113,
+      "ideal_dist": 48,
+      "lava_y": 168,
+      "prune_lava": true,
+      "hp_weight": 35.0
+    },
+    "chords": "BOSS_CHORDS",
+    "eval_fn": "eval_boss",
+    "width": 44,
+    "max_steps": 280,
+    "stall_steps": 100,
+    "dedup_addrs": null,
+    "want_missiles": true,
+    "milestone": "Ridley Defeated"
+  },
+  {
+    "name": "26l_ridley_east_22_29",
+    "ctx": {
+      "target_cell": {
+        "__tuple__": [
+          22,
+          29
+        ]
+      },
+      "require_no_door": true,
+      "target_wx": 5888,
+      "target_wy": 7072,
+      "weight_x": 8.0,
+      "weight_y": 6.0,
+      "grounded_bonus": 120.0,
+      "door_bonus": 1200.0,
+      "hp_weight": 20.0,
+      "bucket_x": 24,
+      "bucket_y": 24
+    },
+    "chunk": 10,
+    "width": 36,
+    "max_steps": 380,
+    "stall_steps": 110,
+    "max_per_bucket": 1,
+    "want_missiles": false
+  },
+  {
+    "name": "26m_ridley_east_30_29",
+    "ctx": {
+      "target_cell": {
+        "__tuple__": [
+          30,
+          29
+        ]
+      },
+      "require_no_door": true,
+      "target_wx": 7936,
+      "target_wy": 7072,
+      "weight_x": 8.0,
+      "weight_y": 6.0,
+      "grounded_bonus": 120.0,
+      "door_bonus": 1200.0,
+      "hp_weight": 8.0,
+      "bucket_x": 24,
+      "bucket_y": 24
+    },
+    "chunk": 10,
+    "width": 36,
+    "max_steps": 440,
+    "stall_steps": 120,
+    "max_per_bucket": 1,
+    "want_missiles": false
+  },
+  {
+    "name": "26n1_ridley_climb_30_27",
+    "ctx": {
+      "target_cell": {
+        "__tuple__": [
+          30,
+          27
+        ]
+      },
+      "require_no_door": true,
+      "require_grounded": true,
+      "max_wy": 6620,
+      "target_wx": 7808,
+      "target_wy": 6540,
+      "weight_x": 0.0,
+      "weight_y": 14.0,
+      "x_bounds": {
+        "__tuple__": [
+          30,
+          30
+        ]
+      },
+      "grounded_bonus": 160.0,
+      "hp_weight": 8.0,
+      "bucket_x": 20,
+      "bucket_y": 16
+    },
+    "chords": "CLIMB_CHORDS",
+    "chunk": 8,
+    "width": 36,
+    "max_steps": 280,
+    "stall_steps": 100,
+    "max_per_bucket": 1,
+    "want_missiles": false
+  },
+  {
+    "name": "26n2_ridley_climb_30_25",
+    "ctx": {
+      "target_cell": {
+        "__tuple__": [
+          30,
+          25
+        ]
+      },
+      "require_no_door": true,
+      "require_grounded": true,
+      "max_wy": 6132,
+      "target_wx": 7808,
+      "target_wy": 6060,
+      "weight_x": 0.0,
+      "weight_y": 8.0,
+      "x_bounds": {
+        "__tuple__": [
+          30,
+          30
+        ]
+      },
+      "grounded_bonus": 550.0,
+      "hp_weight": 12.0,
+      "bucket_x": 16,
+      "bucket_y": 24
+    },
+    "chords": "CLIMB_CHORDS",
+    "chunk": 8,
+    "width": 40,
+    "max_steps": 320,
+    "stall_steps": 110,
+    "want_missiles": false
+  },
+  {
+    "name": "26o_ridley_west_25_25",
+    "ctx": {
+      "target_cell": {
+        "__tuple__": [
+          25,
+          25
+        ]
+      },
+      "require_no_door": true,
+      "target_wx": 6144,
+      "target_wy": 6112,
+      "weight_x": 8.0,
+      "weight_y": 6.0,
+      "grounded_bonus": 120.0,
+      "door_bonus": 1200.0,
+      "hp_weight": 8.0,
+      "bucket_x": 24,
+      "bucket_y": 24
+    },
+    "chords": "LEFT_CHORDS",
+    "chunk": 10,
+    "width": 36,
+    "max_steps": 360,
+    "stall_steps": 110,
+    "max_per_bucket": 1,
+    "want_missiles": false
+  },
+  {
+    "name": "26p_ridley_climb_25_24",
+    "ctx": {
+      "target_cell": {
+        "__tuple__": [
+          25,
+          24
+        ]
+      },
+      "require_no_door": true,
+      "require_grounded": true,
+      "max_wy": 5920,
+      "target_wx": 6528,
+      "target_wy": 5860,
+      "weight_x": 0.0,
+      "weight_y": 8.0,
+      "x_bounds": {
+        "__tuple__": [
+          25,
+          25
+        ]
+      },
+      "grounded_bonus": 550.0,
+      "hp_weight": 12.0,
+      "bucket_x": 16,
+      "bucket_y": 24
+    },
+    "chords": "CLIMB_CHORDS",
+    "chunk": 8,
+    "width": 36,
+    "max_steps": 220,
+    "stall_steps": 90,
+    "want_missiles": false
+  },
+  {
+    "name": "26q_ride_to_norfair",
+    "ctx": {
+      "target_elevator_riding": true,
+      "start_area": 20,
+      "target_wx": 6528,
+      "target_wy": 5872,
+      "weight_x": 6.0,
+      "weight_y": 4.0,
+      "hp_weight": 8.0,
+      "bucket_x": 16,
+      "bucket_y": 16
+    },
+    "chords": "ELEVATOR_CHORDS",
+    "chunk": 8,
+    "max_steps": 160,
+    "want_missiles": false,
+    "settle_max_frames": 640
+  },
+  {
+    "name": "27a_norfair_west_24_22",
+    "ctx": {
+      "target_cell": {
+        "__tuple__": [
+          24,
+          22
+        ]
+      },
+      "require_no_door": true,
+      "target_wx": 5888,
+      "target_wy": 5392,
+      "weight_x": 8.0,
+      "weight_y": 6.0,
+      "door_bonus": 1200.0,
+      "hp_weight": 15.0,
+      "bucket_x": 20,
+      "bucket_y": 20
+    },
+    "chords": "LEFT_CHORDS",
+    "chunk": 8,
+    "width": 32,
+    "max_steps": 180,
+    "max_per_bucket": 1,
+    "want_missiles": false
+  },
+  {
+    "name": "27b_norfair_climb_24_21",
+    "ctx": {
+      "target_cell": {
+        "__tuple__": [
+          24,
+          21
+        ]
+      },
+      "require_no_door": true,
+      "require_grounded": true,
+      "max_wy": 5172,
+      "target_wx": 6272,
+      "target_wy": 5120,
+      "weight_x": 0.0,
+      "weight_y": 8.0,
+      "x_bounds": {
+        "__tuple__": [
+          24,
+          24
+        ]
+      },
+      "grounded_bonus": 550.0,
+      "hp_weight": 15.0,
+      "bucket_x": 16,
+      "bucket_y": 24
+    },
+    "chords": "CLIMB_CHORDS",
+    "chunk": 8,
+    "width": 36,
+    "max_steps": 220,
+    "want_missiles": false
+  },
+  {
+    "name": "27c_norfair_east_30_21",
+    "ctx": {
+      "target_cell": {
+        "__tuple__": [
+          30,
+          21
+        ]
+      },
+      "require_no_door": true,
+      "target_wx": 7936,
+      "target_wy": 5152,
+      "weight_x": 8.0,
+      "weight_y": 6.0,
+      "grounded_bonus": 120.0,
+      "door_bonus": 1200.0,
+      "hp_weight": 15.0,
+      "bucket_x": 24,
+      "bucket_y": 24
+    },
+    "chunk": 10,
+    "width": 36,
+    "max_steps": 380,
+    "stall_steps": 110,
+    "max_per_bucket": 1,
+    "want_missiles": false
+  },
+  {
+    "name": "27d1_norfair_climb_30_18",
+    "ctx": {
+      "target_cell": {
+        "__tuple__": [
+          30,
+          18
+        ]
+      },
+      "require_no_door": true,
+      "require_grounded": true,
+      "max_wy": 4460,
+      "target_wx": 7808,
+      "target_wy": 4380,
+      "weight_x": 0.0,
+      "weight_y": 8.0,
+      "x_bounds": {
+        "__tuple__": [
+          30,
+          30
+        ]
+      },
+      "grounded_bonus": 550.0,
+      "hp_weight": 15.0,
+      "bucket_x": 16,
+      "bucket_y": 24
+    },
+    "chords": "CLIMB_CHORDS",
+    "chunk": 8,
+    "width": 40,
+    "max_steps": 320,
+    "stall_steps": 110,
+    "want_missiles": false
+  },
+  {
+    "name": "27d2_norfair_climb_30_14",
+    "ctx": {
+      "target_cell": {
+        "__tuple__": [
+          30,
+          14
+        ]
+      },
+      "require_no_door": true,
+      "require_grounded": true,
+      "max_wy": 3492,
+      "target_wx": 7808,
+      "target_wy": 3420,
+      "weight_x": 0.0,
+      "weight_y": 8.0,
+      "x_bounds": {
+        "__tuple__": [
+          30,
+          30
+        ]
+      },
+      "grounded_bonus": 550.0,
+      "hp_weight": 15.0,
+      "bucket_x": 16,
+      "bucket_y": 24
+    },
+    "chords": "CLIMB_CHORDS",
+    "chunk": 8,
+    "width": 40,
+    "max_steps": 340,
+    "stall_steps": 110,
+    "want_missiles": false
+  },
+  {
+    "name": "27e_norfair_west_22_14",
+    "ctx": {
+      "target_cell": {
+        "__tuple__": [
+          22,
+          14
+        ]
+      },
+      "require_no_door": true,
+      "target_wx": 5376,
+      "target_wy": 3472,
+      "weight_x": 8.0,
+      "weight_y": 6.0,
+      "grounded_bonus": 120.0,
+      "door_bonus": 1200.0,
+      "hp_weight": 15.0,
+      "bucket_x": 24,
+      "bucket_y": 24
+    },
+    "chords": "LEFT_CHORDS",
+    "chunk": 10,
+    "width": 36,
+    "max_steps": 440,
+    "stall_steps": 120,
+    "max_per_bucket": 1,
+    "want_missiles": false
+  },
+  {
+    "name": "27f_norfair_climb_22_13",
+    "ctx": {
+      "target_cell": {
+        "__tuple__": [
+          22,
+          13
+        ]
+      },
+      "require_no_door": true,
+      "require_grounded": true,
+      "max_wy": 3280,
+      "target_wx": 5760,
+      "target_wy": 3220,
+      "weight_x": 0.0,
+      "weight_y": 8.0,
+      "x_bounds": {
+        "__tuple__": [
+          22,
+          22
+        ]
+      },
+      "grounded_bonus": 550.0,
+      "hp_weight": 15.0,
+      "bucket_x": 16,
+      "bucket_y": 24
+    },
+    "chords": "CLIMB_CHORDS",
+    "chunk": 8,
+    "width": 36,
+    "max_steps": 220,
+    "stall_steps": 90,
+    "want_missiles": false
+  },
+  {
+    "name": "27g_ride_to_brinstar",
+    "ctx": {
+      "target_elevator_riding": true,
+      "start_area": 17,
+      "target_wx": 5760,
+      "target_wy": 3232,
+      "weight_x": 6.0,
+      "weight_y": 4.0,
+      "hp_weight": 15.0,
+      "bucket_x": 16,
+      "bucket_y": 16
+    },
+    "chords": "ELEVATOR_CHORDS",
+    "chunk": 8,
+    "max_steps": 160,
+    "want_missiles": false,
+    "settle_max_frames": 640
+  },
+  {
+    "name": "28a_brin_west_18_11",
+    "ctx": {
+      "target_cell": {
+        "__tuple__": [
+          18,
+          11
+        ]
+      },
+      "require_no_door": true,
+      "target_wx": 4352,
+      "target_wy": 2752,
+      "weight_x": 8.0,
+      "weight_y": 6.0,
+      "grounded_bonus": 120.0,
+      "door_bonus": 1200.0,
+      "hp_weight": 15.0,
+      "bucket_x": 24,
+      "bucket_y": 24
+    },
+    "chords": "LEFT_CHORDS",
+    "chunk": 10,
+    "width": 36,
+    "max_steps": 320,
+    "stall_steps": 110,
+    "max_per_bucket": 1,
+    "want_missiles": false
+  },
+  {
+    "name": "28b_brin_west_13_11",
+    "ctx": {
+      "target_cell": {
+        "__tuple__": [
+          13,
+          11
+        ]
+      },
+      "require_no_door": true,
+      "target_wx": 3072,
+      "target_wy": 2752,
+      "weight_x": 8.0,
+      "weight_y": 6.0,
+      "grounded_bonus": 120.0,
+      "door_bonus": 1200.0,
+      "hp_weight": 15.0,
+      "bucket_x": 24,
+      "bucket_y": 24
+    },
+    "chords": "LEFT_CHORDS",
+    "chunk": 10,
+    "width": 36,
+    "max_steps": 360,
+    "stall_steps": 110,
+    "max_per_bucket": 1,
+    "want_missiles": false
+  },
+  {
+    "name": "28c_brin_climb_13_7",
+    "ctx": {
+      "target_cell": {
+        "__tuple__": [
+          13,
+          7
+        ]
+      },
+      "require_no_door": true,
+      "require_grounded": true,
+      "max_wy": 1812,
+      "target_wx": 3456,
+      "target_wy": 1740,
+      "weight_x": 0.0,
+      "weight_y": 8.0,
+      "x_bounds": {
+        "__tuple__": [
+          13,
+          13
+        ]
+      },
+      "grounded_bonus": 550.0,
+      "hp_weight": 15.0,
+      "bucket_x": 16,
+      "bucket_y": 24
+    },
+    "chords": "CLIMB_CHORDS",
+    "chunk": 8,
+    "width": 40,
+    "max_steps": 340,
+    "stall_steps": 110,
+    "want_missiles": false
+  },
+  {
+    "name": "28d_brin_west_11_7",
+    "ctx": {
+      "target_cell": {
+        "__tuple__": [
+          11,
+          7
+        ]
+      },
+      "require_no_door": true,
+      "target_wx": 2560,
+      "target_wy": 1792,
+      "weight_x": 8.0,
+      "weight_y": 6.0,
+      "door_bonus": 1200.0,
+      "hp_weight": 15.0,
+      "bucket_x": 24,
+      "bucket_y": 24
+    },
+    "chords": "LEFT_CHORDS",
+    "chunk": 10,
+    "width": 36,
+    "max_steps": 260,
+    "max_per_bucket": 1,
+    "want_missiles": false
+  },
+  {
+    "name": "28h1_brin_climb_11_5",
+    "ctx": {
+      "target_cell": {
+        "__tuple__": [
+          11,
+          5
+        ]
+      },
+      "require_no_door": true,
+      "require_grounded": true,
+      "max_wy": 1340,
+      "target_wx": 2944,
+      "target_wy": 1260,
+      "weight_x": 0.0,
+      "weight_y": 8.0,
+      "x_bounds": {
+        "__tuple__": [
+          11,
+          11
+        ]
+      },
+      "grounded_bonus": 550.0,
+      "hp_weight": 20.0,
+      "bucket_x": 16,
+      "bucket_y": 24
+    },
+    "chords": "CLIMB_CHORDS",
+    "chunk": 8,
+    "width": 40,
+    "max_steps": 280,
+    "stall_steps": 100,
+    "want_missiles": false
+  },
+  {
+    "name": "28h3_brin_climb_11_2",
+    "ctx": {
+      "target_cell": {
+        "__tuple__": [
+          11,
+          2
+        ]
+      },
+      "require_no_door": true,
+      "require_grounded": true,
+      "max_wy": 612,
+      "target_wx": 2944,
+      "target_wy": 540,
+      "weight_x": 0.0,
+      "weight_y": 8.0,
+      "x_bounds": {
+        "__tuple__": [
+          11,
+          11
+        ]
+      },
+      "grounded_bonus": 600.0,
+      "hp_weight": 10.0,
+      "bucket_x": 16,
+      "bucket_y": 16
+    },
+    "chords": "CLIMB_CHORDS",
+    "width": 48,
+    "max_steps": 380,
+    "stall_steps": 120,
+    "want_missiles": false
+  },
+  {
+    "name": "28i_brin_west_5_2",
+    "ctx": {
+      "target_cell": {
+        "__tuple__": [
+          5,
+          2
+        ]
+      },
+      "require_no_door": true,
+      "require_grounded": true,
+      "max_wx": 1376,
+      "target_wx": 1328,
+      "target_wy": 592,
+      "weight_x": 8.0,
+      "weight_y": 6.0,
+      "grounded_bonus": 150.0,
+      "door_bonus": 1200.0,
+      "hp_weight": 8.0,
+      "bucket_x": 24,
+      "bucket_y": 24
+    },
+    "chords": "LEFT_CHORDS",
+    "chunk": 10,
+    "width": 36,
+    "max_steps": 400,
+    "stall_steps": 120,
+    "max_per_bucket": 1,
+    "want_missiles": false
+  },
+  {
+    "name": "28i2_farm_hp_5_2",
+    "ctx": {
+      "target_hp_ge": 11,
+      "x_bounds": {
+        "__tuple__": [
+          5,
+          7
+        ]
+      },
+      "target_wx": 1646,
+      "target_wy": 630,
+      "weight_x": 0.4,
+      "weight_y": 0.2,
+      "hp_weight": 600.0,
+      "missile_weight": 20.0,
+      "frame_penalty": 0.5,
+      "bucket_x": 32,
+      "bucket_y": 32
+    },
+    "chords": "BOSS_CHORDS",
+    "chunk": 8,
+    "width": 36,
+    "max_steps": 160,
+    "stall_steps": 45,
+    "dedup_scope": "layer",
+    "max_wall_s": 25.0,
+    "want_missiles": false
+  },
+  {
+    "name": "28i2b_farm_hp2",
+    "ctx": {
+      "target_hp_ge": 21,
+      "min_hp": 1,
+      "x_bounds": {
+        "__tuple__": [
+          5,
+          9
+        ]
+      },
+      "target_wx": 1920,
+      "target_wy": 620,
+      "weight_x": 0.4,
+      "weight_y": 0.2,
+      "hp_weight": 800.0,
+      "missile_weight": 20.0,
+      "frame_penalty": 0.1,
+      "bucket_x": 32,
+      "bucket_y": 32
+    },
+    "chords": "BOSS_CHORDS",
+    "chunk": 8,
+    "width": 36,
+    "max_steps": 260,
+    "stall_steps": 50,
+    "dedup_scope": "layer",
+    "max_wall_s": 30.0,
+    "want_missiles": false
+  },
+  {
+    "name": "28i2c_farm_hp3",
+    "ctx": {
+      "target_hp_ge": 26,
+      "min_hp": 10,
+      "x_bounds": {
+        "__tuple__": [
+          5,
+          9
+        ]
+      },
+      "target_wx": 1664,
+      "target_wy": 620,
+      "weight_x": 0.4,
+      "weight_y": 0.2,
+      "hp_weight": 800.0,
+      "missile_weight": 20.0,
+      "frame_penalty": 0.1,
+      "bucket_x": 32,
+      "bucket_y": 32
+    },
+    "chords": "BOSS_CHORDS",
+    "chunk": 8,
+    "width": 36,
+    "max_steps": 260,
+    "stall_steps": 50,
+    "dedup_scope": "layer",
+    "max_wall_s": 30.0,
+    "want_missiles": false
+  },
+  {
+    "name": "28i2d_farm_hp4",
+    "ctx": {
+      "target_hp_ge": 36,
+      "min_hp": 16,
+      "x_bounds": {
+        "__tuple__": [
+          5,
+          9
+        ]
+      },
+      "target_wx": 1852,
+      "target_wy": 620,
+      "weight_x": 0.4,
+      "weight_y": 0.2,
+      "hp_weight": 800.0,
+      "missile_weight": 20.0,
+      "frame_penalty": 0.1,
+      "bucket_x": 32,
+      "bucket_y": 32
+    },
+    "chords": "BOSS_CHORDS",
+    "chunk": 8,
+    "width": 36,
+    "max_steps": 260,
+    "stall_steps": 50,
+    "dedup_scope": "layer",
+    "max_wall_s": 30.0,
+    "want_missiles": false
+  },
+  {
+    "name": "28i2e_farm_hp5",
+    "ctx": {
+      "target_hp_ge": 46,
+      "min_hp": 26,
+      "x_bounds": {
+        "__tuple__": [
+          5,
+          9
+        ]
+      },
+      "target_wx": 1664,
+      "target_wy": 620,
+      "weight_x": 0.4,
+      "weight_y": 0.2,
+      "hp_weight": 800.0,
+      "missile_weight": 20.0,
+      "frame_penalty": 0.1,
+      "bucket_x": 32,
+      "bucket_y": 32
+    },
+    "chords": "BOSS_CHORDS",
+    "chunk": 8,
+    "width": 36,
+    "max_steps": 260,
+    "stall_steps": 50,
+    "dedup_scope": "layer",
+    "max_wall_s": 30.0,
+    "want_missiles": false
+  },
+  {
+    "name": "28i2f_farm_hp6",
+    "ctx": {
+      "target_hp_ge": 56,
+      "min_hp": 36,
+      "x_bounds": {
+        "__tuple__": [
+          5,
+          9
+        ]
+      },
+      "target_wx": 1852,
+      "target_wy": 620,
+      "weight_x": 0.4,
+      "weight_y": 0.2,
+      "hp_weight": 800.0,
+      "missile_weight": 20.0,
+      "frame_penalty": 0.1,
+      "bucket_x": 32,
+      "bucket_y": 32
+    },
+    "chords": "BOSS_CHORDS",
+    "chunk": 8,
+    "width": 36,
+    "max_steps": 260,
+    "stall_steps": 50,
+    "dedup_scope": "layer",
+    "max_wall_s": 30.0,
+    "want_missiles": false
+  },
+  {
+    "name": "28i2g0_farm_hp_66",
+    "ctx": {
+      "target_hp_ge": 66,
+      "min_hp": 36,
+      "x_bounds": {
+        "__tuple__": [
+          5,
+          10
+        ]
+      },
+      "target_wx": 1952,
+      "target_wy": 620,
+      "weight_x": 0.3,
+      "weight_y": 0.2,
+      "hp_weight": 800.0,
+      "missile_weight": 150.0,
+      "frame_penalty": 0.05,
+      "bucket_x": 32,
+      "bucket_y": 32
+    },
+    "chords": "BOSS_CHORDS",
+    "chunk": 8,
+    "width": 36,
+    "max_steps": 280,
+    "stall_steps": 65,
+    "dedup_scope": "layer",
+    "max_wall_s": 32.0,
+    "want_missiles": false
+  },
+  {
+    "name": "28i2g1_farm_hp_81",
+    "ctx": {
+      "target_hp_ge": 81,
+      "min_hp": 51,
+      "x_bounds": {
+        "__tuple__": [
+          5,
+          10
+        ]
+      },
+      "target_wx": 1664,
+      "target_wy": 620,
+      "weight_x": 0.3,
+      "weight_y": 0.2,
+      "hp_weight": 800.0,
+      "missile_weight": 150.0,
+      "frame_penalty": 0.05,
+      "bucket_x": 32,
+      "bucket_y": 32
+    },
+    "chords": "BOSS_CHORDS",
+    "chunk": 8,
+    "width": 36,
+    "max_steps": 280,
+    "stall_steps": 65,
+    "dedup_scope": "layer",
+    "max_wall_s": 32.0,
+    "want_missiles": false
+  },
+  {
+    "name": "28i2g2_farm_hp_96",
+    "ctx": {
+      "target_hp_ge": 96,
+      "min_hp": 66,
+      "x_bounds": {
+        "__tuple__": [
+          5,
+          10
+        ]
+      },
+      "target_wx": 1952,
+      "target_wy": 620,
+      "weight_x": 0.3,
+      "weight_y": 0.2,
+      "hp_weight": 800.0,
+      "missile_weight": 150.0,
+      "frame_penalty": 0.05,
+      "bucket_x": 32,
+      "bucket_y": 32
+    },
+    "chords": "BOSS_CHORDS",
+    "chunk": 8,
+    "width": 36,
+    "max_steps": 280,
+    "stall_steps": 65,
+    "dedup_scope": "layer",
+    "max_wall_s": 32.0,
+    "want_missiles": false
+  },
+  {
+    "name": "28i2g3_farm_hp_111",
+    "ctx": {
+      "target_hp_ge": 111,
+      "min_hp": 81,
+      "x_bounds": {
+        "__tuple__": [
+          5,
+          10
+        ]
+      },
+      "target_wx": 1664,
+      "target_wy": 620,
+      "weight_x": 0.3,
+      "weight_y": 0.2,
+      "hp_weight": 800.0,
+      "missile_weight": 150.0,
+      "frame_penalty": 0.05,
+      "bucket_x": 32,
+      "bucket_y": 32
+    },
+    "chords": "BOSS_CHORDS",
+    "chunk": 8,
+    "width": 36,
+    "max_steps": 280,
+    "stall_steps": 65,
+    "dedup_scope": "layer",
+    "max_wall_s": 32.0,
+    "want_missiles": false
+  },
+  {
+    "name": "28i2g4_farm_hp_126",
+    "ctx": {
+      "target_hp_ge": 126,
+      "min_hp": 96,
+      "x_bounds": {
+        "__tuple__": [
+          5,
+          10
+        ]
+      },
+      "target_wx": 1952,
+      "target_wy": 620,
+      "weight_x": 0.3,
+      "weight_y": 0.2,
+      "hp_weight": 800.0,
+      "missile_weight": 150.0,
+      "frame_penalty": 0.05,
+      "bucket_x": 32,
+      "bucket_y": 32
+    },
+    "chords": "BOSS_CHORDS",
+    "chunk": 8,
+    "width": 36,
+    "max_steps": 280,
+    "stall_steps": 65,
+    "dedup_scope": "layer",
+    "max_wall_s": 32.0,
+    "want_missiles": false
+  },
+  {
+    "name": "28i2h_farm_missiles",
+    "ctx": {
+      "target_missiles_ge": 112,
+      "min_hp": 115,
+      "x_bounds": {
+        "__tuple__": [
+          5,
+          10
+        ]
+      },
+      "target_wx": 2148,
+      "target_wy": 620,
+      "weight_x": 0.3,
+      "weight_y": 0.2,
+      "hp_weight": 200.0,
+      "missile_weight": 800.0,
+      "frame_penalty": 0.05,
+      "bucket_x": 32,
+      "bucket_y": 32
+    },
+    "chords": "BOSS_CHORDS",
+    "chunk": 8,
+    "width": 36,
+    "max_steps": 280,
+    "stall_steps": 65,
+    "dedup_scope": "layer",
+    "max_wall_s": 32.0,
+    "want_missiles": false
+  },
+  {
+    "name": "28i2i0_farm_hp_145",
+    "ctx": {
+      "target_hp_ge": 145,
+      "min_hp": 110,
+      "x_bounds": {
+        "__tuple__": [
+          5,
+          10
+        ]
+      },
+      "target_wx": 1952,
+      "target_wy": 620,
+      "weight_x": 0.3,
+      "weight_y": 0.2,
+      "hp_weight": 800.0,
+      "missile_weight": 200.0,
+      "frame_penalty": 0.05,
+      "bucket_x": 32,
+      "bucket_y": 32
+    },
+    "chords": "BOSS_CHORDS",
+    "chunk": 8,
+    "width": 36,
+    "max_steps": 280,
+    "stall_steps": 95,
+    "dedup_scope": "layer",
+    "max_wall_s": 32.0,
+    "want_missiles": false
+  },
+  {
+    "name": "28i2i1_farm_hp_165",
+    "ctx": {
+      "target_hp_ge": 165,
+      "min_hp": 130,
+      "x_bounds": {
+        "__tuple__": [
+          5,
+          10
+        ]
+      },
+      "target_wx": 1664,
+      "target_wy": 620,
+      "weight_x": 0.3,
+      "weight_y": 0.2,
+      "hp_weight": 800.0,
+      "missile_weight": 200.0,
+      "frame_penalty": 0.05,
+      "bucket_x": 32,
+      "bucket_y": 32
+    },
+    "chords": "BOSS_CHORDS",
+    "chunk": 8,
+    "width": 36,
+    "max_steps": 280,
+    "stall_steps": 95,
+    "dedup_scope": "layer",
+    "max_wall_s": 32.0,
+    "want_missiles": false
+  },
+  {
+    "name": "28i2i2_farm_hp_180",
+    "ctx": {
+      "target_hp_ge": 180,
+      "min_hp": 145,
+      "x_bounds": {
+        "__tuple__": [
+          5,
+          10
+        ]
+      },
+      "target_wx": 1952,
+      "target_wy": 620,
+      "weight_x": 0.3,
+      "weight_y": 0.2,
+      "hp_weight": 800.0,
+      "missile_weight": 200.0,
+      "frame_penalty": 0.05,
+      "bucket_x": 32,
+      "bucket_y": 32
+    },
+    "chords": "BOSS_CHORDS",
+    "chunk": 8,
+    "width": 36,
+    "max_steps": 280,
+    "stall_steps": 95,
+    "dedup_scope": "layer",
+    "max_wall_s": 32.0,
+    "want_missiles": false
+  },
+  {
+    "name": "28i3_return_5_2",
+    "ctx": {
+      "target_cell": {
+        "__tuple__": [
+          5,
+          2
+        ]
+      },
+      "require_no_door": true,
+      "require_grounded": true,
+      "max_wx": 1376,
+      "max_sy": 124,
+      "target_wx": 1328,
+      "target_wy": 592,
+      "weight_x": 8.0,
+      "weight_y": 8.0,
+      "grounded_bonus": 150.0,
+      "hp_weight": 30.0,
+      "min_hp": 165,
+      "bucket_x": 24,
+      "bucket_y": 24
+    },
+    "chords": "LEFT_CHORDS",
+    "chunk": 8,
+    "width": 36,
+    "stall_steps": 40,
+    "max_wall_s": 28.0,
+    "want_missiles": false
+  },
+  {
+    "name": "28j_brin_red_4_2",
+    "ctx": {
+      "side": "L",
+      "shots": 5,
+      "target_mx": 4
+    },
+    "want_missiles": true,
+    "policy_fn": "open_missile_door",
+    "settle": false
+  },
+  {
+    "name": "28k_bridge_to_3_2",
+    "ctx": {},
+    "want_missiles": false,
+    "policy_fn": "raise_and_cross_tourian_bridge",
+    "settle": false
+  },
+  {
+    "name": "28l_ride_to_tourian",
+    "ctx": {
+      "target_elevator_riding": true,
+      "start_area": 16,
+      "target_wx": 896,
+      "target_wy": 592,
+      "weight_x": 6.0,
+      "weight_y": 4.0,
+      "hp_weight": 8.0,
+      "bucket_x": 16,
+      "bucket_y": 16
+    },
+    "chords": "ELEVATOR_CHORDS",
+    "chunk": 8,
+    "max_steps": 160,
+    "want_missiles": false,
+    "settle_max_frames": 640,
+    "milestone": "Tourian"
+  },
+  {
+    "name": "29a_tourian_drop_3_7",
+    "ctx": {
+      "target_cell": {
+        "__tuple__": [
+          3,
+          7
+        ]
+      },
+      "require_no_door": true,
+      "require_grounded": true,
+      "min_wy": 1760,
+      "min_hp": 180,
+      "target_wx": 952,
+      "target_wy": 1792,
+      "weight_x": 0.5,
+      "weight_y": 10.0,
+      "x_bounds": {
+        "__tuple__": [
+          3,
+          3
+        ]
+      },
+      "hp_weight": 20.0,
+      "bucket_x": 16,
+      "bucket_y": 16
+    },
+    "chords": "DESCEND_CHORDS",
+    "chunk": 8,
+    "width": 36,
+    "max_steps": 200,
+    "stall_steps": 50,
+    "max_wall_s": 28.0,
+    "want_missiles": false
+  },
+  {
+    "name": "29a2_tourian_yellow_4_7",
+    "ctx": {
+      "side": "R",
+      "shots": 10,
+      "target_mx": 4
+    },
+    "want_missiles": true,
+    "policy_fn": "open_missile_door",
+    "settle": false
+  },
+  {
+    "name": "29b_tourian_east_9_7",
+    "ctx": {
+      "target_cell": {
+        "__tuple__": [
+          9,
+          7
+        ]
+      },
+      "require_no_door": true,
+      "require_grounded": true,
+      "min_wx": 2456,
+      "min_hp": 150,
+      "target_wx": 2520,
+      "target_wy": 1792,
+      "weight_x": 10.0,
+      "weight_y": 6.0,
+      "grounded_bonus": 150.0,
+      "door_bonus": 1200.0,
+      "hp_weight": 25.0,
+      "bucket_x": 20,
+      "bucket_y": 24
+    },
+    "chunk": 8,
+    "width": 40,
+    "max_steps": 440,
+    "stall_steps": 75,
+    "dedup_scope": "layer",
+    "max_wall_s": 30.0,
+    "want_missiles": false
+  },
+  {
+    "name": "29c_tourian_red_10_7",
+    "ctx": {
+      "target_cell": {
+        "__tuple__": [
+          10,
+          7
+        ]
+      },
+      "require_no_door": true,
+      "target_wx": 2688,
+      "target_wy": 1792,
+      "weight_x": 8.0,
+      "weight_y": 6.0,
+      "door_bonus": 2500.0,
+      "door_hit_bonus": 500.0,
+      "door_shots": 10,
+      "door_fire_cell": {
+        "__tuple__": [
+          9,
+          7
+        ]
+      },
+      "door_fire_side": "R",
+      "auto_start_missiles": true,
+      "missile_weight": 0.0,
+      "hp_weight": 40.0,
+      "bucket_x": 24,
+      "bucket_y": 24
+    },
+    "chords": "DOOR_MISSILE_CHORDS",
+    "width": 36,
+    "max_steps": 200,
+    "stall_steps": 45,
+    "max_per_bucket": 1,
+    "dedup_scope": "layer",
+    "max_wall_s": 28.0,
+    "want_missiles": true
+  },
+  {
+    "name": "29d_tourian_drop_10_11",
+    "ctx": {
+      "target_cell": {
+        "__tuple__": [
+          10,
+          11
+        ]
+      },
+      "require_no_door": true,
+      "require_grounded": true,
+      "min_wy": 2720,
+      "max_sx": 60,
+      "min_sy": 100,
+      "max_sy": 124,
+      "min_hp": 150,
+      "target_wx": 2596,
+      "target_wy": 2753,
+      "weight_x": 0.0,
+      "weight_y": 10.0,
+      "x_bounds": {
+        "__tuple__": [
+          10,
+          10
+        ]
+      },
+      "hp_weight": 30.0,
+      "bucket_x": 20,
+      "bucket_y": 20
+    },
+    "chords": "DESCEND_CHORDS",
+    "chunk": 8,
+    "width": 36,
+    "max_steps": 260,
+    "stall_steps": 65,
+    "dedup_scope": "layer",
+    "max_wall_s": 30.0,
+    "want_missiles": false
+  },
+  {
+    "name": "29e_tourian_red_9_11",
+    "ctx": {
+      "target_cell": {
+        "__tuple__": [
+          9,
+          11
+        ]
+      },
+      "require_no_door": true,
+      "target_wx": 2432,
+      "target_wy": 2752,
+      "weight_x": 8.0,
+      "weight_y": 6.0,
+      "door_bonus": 2500.0,
+      "door_hit_bonus": 500.0,
+      "door_shots": 5,
+      "door_fire_cell": {
+        "__tuple__": [
+          10,
+          11
+        ]
+      },
+      "door_fire_side": "L",
+      "auto_start_missiles": true,
+      "missile_weight": 25.0,
+      "hp_weight": 40.0,
+      "min_hp": 100,
+      "bucket_x": 24,
+      "bucket_y": 24
+    },
+    "chords": "DOOR_MISSILE_CHORDS",
+    "width": 40,
+    "max_steps": 220,
+    "stall_steps": 45,
+    "max_per_bucket": 1,
+    "dedup_scope": "layer",
+    "max_wall_s": 30.0,
+    "want_missiles": true
+  },
+  {
+    "name": "29f_tourian_west_6_11",
+    "ctx": {
+      "target_cell": {
+        "__tuple__": [
+          6,
+          11
+        ]
+      },
+      "require_no_door": true,
+      "max_sx": 84,
+      "min_hp": 117,
+      "target_wx": 1568,
+      "target_wy": 2752,
+      "weight_x": 10.0,
+      "weight_y": 4.0,
+      "grounded_bonus": 150.0,
+      "door_bonus": 1200.0,
+      "hp_weight": 25.0,
+      "bucket_x": 20,
+      "bucket_y": 24
+    },
+    "chords": "LEFT_CHORDS",
+    "chunk": 8,
+    "width": 40,
+    "max_steps": 340,
+    "stall_steps": 65,
+    "dedup_scope": "layer",
+    "max_wall_s": 30.0,
+    "want_missiles": false
+  },
+  {
+    "name": "29g_tourian_to_mb_door",
+    "ctx": {
+      "target_cells": {
+        "__tuple__": [
+          {
+            "__tuple__": [
+              5,
+              11
+            ]
+          },
+          {
+            "__tuple__": [
+              4,
+              11
+            ]
+          }
+        ]
+      },
+      "require_no_door": true,
+      "require_grounded": true,
+      "max_wx": 1352,
+      "max_sy": 130,
+      "min_hp": 115,
+      "target_wx": 1204,
+      "target_wy": 2752,
+      "weight_x": 10.0,
+      "weight_y": 6.0,
+      "grounded_bonus": 150.0,
+      "door_bonus": 1500.0,
+      "hp_weight": 25.0,
+      "bucket_x": 20,
+      "bucket_y": 24
+    },
+    "chords": "LEFT_CHORDS",
+    "chunk": 8,
+    "width": 40,
+    "max_steps": 300,
+    "stall_steps": 45,
+    "dedup_scope": "layer",
+    "max_wall_s": 30.0,
+    "want_missiles": false
+  },
+  {
+    "name": "30a_enter_mb_room",
+    "ctx": {
+      "side": "L",
+      "shots": 0,
+      "target_mx": 4
+    },
+    "want_missiles": false,
+    "policy_fn": "open_missile_door",
+    "settle": false,
+    "milestone": "Mother Brain Room"
+  },
+  {
+    "name": "30b_zeb1",
+    "ctx": {
+      "target_cells": {
+        "__tuple__": [
+          {
+            "__tuple__": [
+              4,
+              11
+            ]
+          },
+          {
+            "__tuple__": [
+              3,
+              11
+            ]
+          }
+        ]
+      },
+      "require_no_door": true,
+      "require_grounded": true,
+      "max_wx": 1136,
+      "max_sy": 136,
+      "min_hp": 65,
+      "zebetite_bonus": 600.0,
+      "target_wx": 1112,
+      "target_wy": 2753,
+      "weight_x": 12.0,
+      "weight_y": 12.0,
+      "grounded_bonus": 200.0,
+      "hp_weight": 80.0,
+      "missile_weight": 100.0,
+      "bucket_x": 24,
+      "bucket_y": 24
+    },
+    "chords": "MB_CHORDS",
+    "width": 40,
+    "max_steps": 180,
+    "stall_steps": 65,
+    "dedup_scope": "layer",
+    "max_wall_s": 32.0,
+    "want_missiles": true
+  },
+  {
+    "name": "30c_zeb2",
+    "ctx": {
+      "target_cells": {
+        "__tuple__": [
+          {
+            "__tuple__": [
+              4,
+              11
+            ]
+          },
+          {
+            "__tuple__": [
+              3,
+              11
+            ]
+          }
+        ]
+      },
+      "require_no_door": true,
+      "require_grounded": true,
+      "max_wx": 1004,
+      "max_sy": 136,
+      "min_hp": 1,
+      "zebetite_bonus": 600.0,
+      "target_wx": 980,
+      "target_wy": 2753,
+      "weight_x": 12.0,
+      "weight_y": 12.0,
+      "grounded_bonus": 200.0,
+      "hp_weight": 80.0,
+      "missile_weight": 100.0,
+      "bucket_x": 24,
+      "bucket_y": 24
+    },
+    "chords": "MB_CHORDS",
+    "width": 40,
+    "max_steps": 180,
+    "stall_steps": 65,
+    "dedup_scope": "layer",
+    "max_wall_s": 32.0,
+    "want_missiles": true
+  },
+  {
+    "name": "30d_zeb3",
+    "ctx": {
+      "target_cells": {
+        "__tuple__": [
+          {
+            "__tuple__": [
+              3,
+              11
+            ]
+          },
+          {
+            "__tuple__": [
+              2,
+              11
+            ]
+          }
+        ]
+      },
+      "require_no_door": true,
+      "require_grounded": true,
+      "max_wx": 880,
+      "max_sy": 136,
+      "min_hp": 1,
+      "zebetite_bonus": 600.0,
+      "target_wx": 856,
+      "target_wy": 2753,
+      "weight_x": 12.0,
+      "weight_y": 12.0,
+      "grounded_bonus": 200.0,
+      "hp_weight": 80.0,
+      "missile_weight": 100.0,
+      "bucket_x": 24,
+      "bucket_y": 24
+    },
+    "chords": "MB_CHORDS",
+    "width": 40,
+    "max_steps": 180,
+    "stall_steps": 65,
+    "dedup_scope": "layer",
+    "max_wall_s": 32.0,
+    "want_missiles": true
+  },
+  {
+    "name": "30e_zeb4",
+    "ctx": {
+      "target_cells": {
+        "__tuple__": [
+          {
+            "__tuple__": [
+              3,
+              11
+            ]
+          },
+          {
+            "__tuple__": [
+              2,
+              11
+            ]
+          }
+        ]
+      },
+      "require_no_door": true,
+      "require_grounded": true,
+      "max_wx": 752,
+      "max_sy": 136,
+      "min_hp": 1,
+      "zebetite_bonus": 600.0,
+      "target_wx": 728,
+      "target_wy": 2753,
+      "weight_x": 12.0,
+      "weight_y": 12.0,
+      "grounded_bonus": 200.0,
+      "hp_weight": 80.0,
+      "missile_weight": 100.0,
+      "bucket_x": 24,
+      "bucket_y": 24
+    },
+    "chords": "MB_CHORDS",
+    "width": 40,
+    "max_steps": 180,
+    "stall_steps": 65,
+    "dedup_scope": "layer",
+    "max_wall_s": 32.0,
+    "want_missiles": true
+  },
+  {
+    "name": "30f_zeb5",
+    "ctx": {
+      "target_cells": {
+        "__tuple__": [
+          {
+            "__tuple__": [
+              2,
+              11
+            ]
+          }
+        ]
+      },
+      "require_no_door": true,
+      "require_grounded": true,
+      "max_wx": 636,
+      "max_sy": 136,
+      "min_hp": 1,
+      "zebetite_bonus": 600.0,
+      "target_wx": 612,
+      "target_wy": 2753,
+      "weight_x": 12.0,
+      "weight_y": 12.0,
+      "grounded_bonus": 200.0,
+      "hp_weight": 80.0,
+      "missile_weight": 100.0,
+      "bucket_x": 24,
+      "bucket_y": 24
+    },
+    "chords": "MB_CHORDS",
+    "width": 40,
+    "max_steps": 180,
+    "stall_steps": 65,
+    "dedup_scope": "layer",
+    "max_wall_s": 32.0,
+    "want_missiles": true
+  },
+  {
+    "name": "30g_kill_mother_brain",
+    "ctx": {
+      "target_mb_hits": 32,
+      "auto_start_missiles": true,
+      "ideal_sx": 124,
+      "ideal_sy": 113,
+      "min_hp": 1,
+      "hp_weight": 50.0,
+      "missile_weight": 120.0
+    },
+    "chords": "MB_BOSS_CHORDS",
+    "eval_fn": "eval_mother_brain",
+    "width": 44,
+    "max_steps": 620,
+    "stall_steps": 95,
+    "dedup_scope": "layer",
+    "max_wall_s": 115.0,
+    "want_missiles": true,
+    "settle": false,
+    "milestone": "Mother Brain Defeated"
+  },
+  {
+    "name": "31a_enter_escape_shaft",
+    "ctx": {},
+    "want_missiles": false,
+    "policy_fn": "enter_escape_shaft",
+    "settle": false,
+    "milestone": "Escape Shaft"
+  },
+  {
+    "name": "31b_escape_climb_1_8",
+    "ctx": {
+      "target_cell": {
+        "__tuple__": [
+          1,
+          8
+        ]
+      },
+      "require_no_door": true,
+      "require_grounded": true,
+      "max_wy": 2140,
+      "target_wx": 384,
+      "target_wy": 1680,
+      "weight_x": 0.0,
+      "weight_y": 12.0,
+      "grounded_bonus": 650.0,
+      "x_bounds": {
+        "__tuple__": [
+          1,
+          1
+        ]
+      },
+      "hp_weight": 5.0,
+      "bucket_x": 16,
+      "bucket_y": 16
+    },
+    "chords": "CLIMB_CHORDS",
+    "chunk": 8,
+    "width": 40,
+    "max_steps": 260,
+    "stall_steps": 60,
+    "max_wall_s": 35.0,
+    "want_missiles": false
+  },
+  {
+    "name": "31c_escape_climb_1_5",
+    "ctx": {
+      "target_cell": {
+        "__tuple__": [
+          1,
+          5
+        ]
+      },
+      "require_no_door": true,
+      "require_grounded": true,
+      "max_wy": 1420,
+      "target_wx": 384,
+      "target_wy": 960,
+      "weight_x": 0.0,
+      "weight_y": 12.0,
+      "grounded_bonus": 650.0,
+      "x_bounds": {
+        "__tuple__": [
+          1,
+          1
+        ]
+      },
+      "hp_weight": 5.0,
+      "bucket_x": 16,
+      "bucket_y": 16
+    },
+    "chords": "CLIMB_CHORDS",
+    "chunk": 8,
+    "width": 40,
+    "max_steps": 260,
+    "stall_steps": 60,
+    "max_wall_s": 35.0,
+    "want_missiles": false
+  },
+  {
+    "name": "31d_escape_climb_1_4",
+    "ctx": {
+      "target_cell": {
+        "__tuple__": [
+          1,
+          4
+        ]
+      },
+      "require_no_door": true,
+      "require_grounded": true,
+      "max_wy": 1180,
+      "target_wx": 384,
+      "target_wy": 720,
+      "weight_x": 0.0,
+      "weight_y": 12.0,
+      "grounded_bonus": 650.0,
+      "x_bounds": {
+        "__tuple__": [
+          1,
+          1
+        ]
+      },
+      "hp_weight": 5.0,
+      "bucket_x": 16,
+      "bucket_y": 16
+    },
+    "chords": "CLIMB_CHORDS",
+    "chunk": 8,
+    "width": 40,
+    "max_steps": 220,
+    "stall_steps": 60,
+    "max_wall_s": 35.0,
+    "want_missiles": false
+  },
+  {
+    "name": "31d2_escape_climb_1_3",
+    "ctx": {
+      "target_cell": {
+        "__tuple__": [
+          1,
+          3
+        ]
+      },
+      "require_no_door": true,
+      "require_grounded": true,
+      "max_wy": 880,
+      "target_wx": 384,
+      "target_wy": 832,
+      "weight_x": 0.0,
+      "weight_y": 12.0,
+      "grounded_bonus": 650.0,
+      "x_bounds": {
+        "__tuple__": [
+          1,
+          1
+        ]
+      },
+      "hp_weight": 5.0,
+      "bucket_x": 16,
+      "bucket_y": 16
+    },
+    "chords": "CLIMB_CHORDS",
+    "chunk": 8,
+    "width": 40,
+    "max_steps": 200,
+    "stall_steps": 60,
+    "max_wall_s": 35.0,
+    "want_missiles": false
+  },
+  {
+    "name": "31e_escape_elevator_ending",
+    "ctx": {
+      "target_elevator_riding": true,
+      "target_game_beaten": true,
+      "target_wx": 384,
+      "target_wy": 832,
+      "weight_x": 8.0,
+      "weight_y": 8.0,
+      "hp_weight": 5.0,
+      "allow_non_playing": true,
+      "bucket_x": 16,
+      "bucket_y": 16
+    },
+    "chords": "ELEVATOR_CHORDS",
+    "chunk": 8,
+    "width": 36,
+    "max_steps": 160,
+    "stall_steps": 60,
+    "max_wall_s": 30.0,
+    "want_missiles": false,
+    "settle_max_frames": 1600,
+    "milestone": "Escape Elevator"
+  },
+  {
+    "name": "31f_ending_display",
+    "ctx": {
+      "frames": 480
+    },
+    "want_missiles": false,
+    "policy_fn": "idle_ending_frames",
+    "settle": false,
+    "milestone": "Ending / Staff Credits"
+  }
+]

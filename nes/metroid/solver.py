@@ -20,29 +20,11 @@ import numpy as np
 
 from metroid.paths import GAME, GAME_DIR, ROMS_DIR
 from metroid.ram import (
-    ADDR_AREA,
-    ADDR_ENGINE_MODE,
-    ADDR_GAME_MODE,
-    ADDR_HEALTH_HI,
-    ADDR_HEALTH_LO,
-    ADDR_IN_DOOR,
-    ADDR_MAP_X,
-    ADDR_MAP_Y,
-    ADDR_MISSILES_ENABLED,
-    ADDR_PAUSED,
-    ADDR_SAMUS_DIR,
-    ADDR_SAMUS_STATUS,
-    ADDR_SAMUS_X,
-    ADDR_SAMUS_Y,
-    ADDR_TITLE_MODE,
-    EQUIP_BOMBS,
-    EQUIP_HIGH_JUMP,
-    EQUIP_ICE_BEAM,
-    EQUIP_LONG_BEAM,
-    EQUIP_MORPH,
-    EQUIP_SCREW_ATTACK,
-    EQUIP_VARIA,
-    EQUIP_WAVE_BEAM,
+    ADDR_AREA, ADDR_ENGINE_MODE, ADDR_GAME_MODE, ADDR_HEALTH_HI, ADDR_HEALTH_LO,
+    ADDR_IN_DOOR, ADDR_MAP_X, ADDR_MAP_Y, ADDR_MISSILES_ENABLED, ADDR_PAUSED,
+    ADDR_SAMUS_DIR, ADDR_SAMUS_STATUS, ADDR_SAMUS_X, ADDR_SAMUS_Y, ADDR_TITLE_MODE,
+    EQUIP_BOMBS, EQUIP_HIGH_JUMP, EQUIP_ICE_BEAM, EQUIP_LONG_BEAM, EQUIP_MORPH,
+    EQUIP_SCREW_ATTACK, EQUIP_VARIA, EQUIP_WAVE_BEAM,
 )
 from retro_harness.fastcore.nes import make_nes_env
 from retro_harness.search import NesFastFactory, SearchResult, beam_search, chord
@@ -70,207 +52,59 @@ OFF_KRAID_STATUE = 0x687B + WRAM_OFFSET  # 0x107B (& 0x80 = Kraid defeated)
 OFF_RIDLEY_STATUE = 0x687C + WRAM_OFFSET # 0x107C (& 0x80 = Ridley defeated)
 OFF_GAME_BEATEN = 0x6883 + WRAM_OFFSET   # 0x1083 (> 0 after escape elevator)
 
-# Area codes ($0074)
-AREA_BRINSTAR = 0x10
-AREA_NORFAIR = 0x11
-AREA_KRAID = 0x12
-AREA_TOURIAN = 0x13
-AREA_RIDLEY = 0x14
-
+AREA_BRINSTAR, AREA_NORFAIR, AREA_KRAID, AREA_TOURIAN, AREA_RIDLEY = (
+    0x10, 0x11, 0x12, 0x13, 0x14,
+)
 ROM_PATH = ROMS_DIR / "Metroid.nes"
 
 # Default dedup addresses for navigation beam search
 DEFAULT_DEDUP_ADDRS: tuple[int, ...] = (
-    ADDR_MAP_X,
-    ADDR_MAP_Y,
-    ADDR_SCROLL_DIR,
-    ADDR_SCROLL_X,
-    ADDR_SCROLL_Y,
-    ADDR_SAMUS_X,
-    ADDR_SAMUS_Y,
-    ADDR_SAMUS_STATUS,
-    ADDR_IN_DOOR,
-    ADDR_AREA,
-    0x03D0,  # projectile / bomb slot 0 status (9 = bomb)
-    0x03D3,  # bomb slot 0 timer (prevents dedup while waiting for bomb detonation!)
-    0x03E0,  # projectile / bomb slot 1 status
-    0x03F0,  # projectile / bomb slot 2 status
-    0x0600,  # door slot 0 status
-    0x0601,  # door slot 0 hits
-    0x0610,  # door slot 1 status
-    0x0611,  # door slot 1 hits
-    OFF_EQUIPMENT,
-    OFF_MISSILE_CAP,
-    OFF_ENERGY_TANKS,
-    OFF_KRAID_STATUE,
-    OFF_RIDLEY_STATUE,
+    ADDR_MAP_X, ADDR_MAP_Y, ADDR_SCROLL_DIR, ADDR_SCROLL_X, ADDR_SCROLL_Y,
+    ADDR_SAMUS_X, ADDR_SAMUS_Y, ADDR_SAMUS_STATUS, ADDR_IN_DOOR, ADDR_AREA,
+    0x03D0, 0x03D3, 0x03E0, 0x03F0, 0x0600, 0x0601, 0x0610, 0x0611,
+    OFF_EQUIPMENT, OFF_MISSILE_CAP, OFF_ENERGY_TANKS, OFF_KRAID_STATUE, OFF_RIDLEY_STATUE,
 )
 
 # --- Chord palettes (NES 9-button layout) ---
 LEFT_CHORDS: tuple[str, ...] = (
-    "L",
-    "L+A",
-    "L+B/L/L/L",
-    "L+A+B/L+A",
-    "L+U+B/L+U/L/L",
-    "A",
-    "R",
-    "R+A",
-    "D",
-    "U",
-    "B/-",
-    "-",
+    "L", "L+A", "L+B/L/L/L", "L+A+B/L+A", "L+U+B/L+U/L/L",
+    "A", "R", "R+A", "D", "U", "B/-", "-",
 )
-
 RIGHT_CHORDS: tuple[str, ...] = (
-    "R",
-    "R+A",
-    "R+B/R/R/R",
-    "R+A+B/R+A",
-    "R+U+B/R+U/R/R",
-    "A",
-    "L",
-    "L+A",
-    "D",
-    "U",
-    "B/-",
-    "-",
+    "R", "R+A", "R+B/R/R/R", "R+A+B/R+A", "R+U+B/R+U/R/R",
+    "A", "L", "L+A", "D", "U", "B/-", "-",
 )
-
 CLIMB_CHORDS: tuple[str, ...] = (
-    "R+A",
-    "L+A",
-    "R/R+A/R+A/R+A/R+A/R+A/R+A/R+A",
-    "L/L+A/L+A/L+A/L+A/L+A/L+A/L+A",
-    "-/A/A/A/A/A/A/A",
-    "A",
-    "R",
-    "L",
-    "R+A+B/R+A",
-    "L+A+B/L+A",
-    "R+B/R/R",
-    "L+B/L/L",
-    "U+B/-",
-    "U+A+B/U+A",
-    "-",
+    "R+A", "L+A", "R/R+A/R+A/R+A/R+A/R+A/R+A/R+A", "L/L+A/L+A/L+A/L+A/L+A/L+A/L+A",
+    "-/A/A/A/A/A/A/A", "A", "R", "L", "R+A+B/R+A", "L+A+B/L+A",
+    "R+B/R/R", "L+B/L/L", "U+B/-", "U+A+B/U+A", "-",
 )
-
 ORANGE_CLIMB_CHORDS: tuple[str, ...] = (
-    "U+B/U",
-    "U+A+B/U+A",
-    "U+A",
-    "U+R+A+B/U+R+A",
-    "U+L+A+B/U+L+A",
-    "L+B/L/L",
-    "R+B/R/R",
-    "L+A+B/L+A",
-    "R+A+B/R+A",
-    "L+A",
-    "R+A",
-    "A",
-    "L",
-    "R",
-    "-",
+    "U+B/U", "U+A+B/U+A", "U+A", "U+R+A+B/U+R+A", "U+L+A+B/U+L+A",
+    "L+B/L/L", "R+B/R/R", "L+A+B/L+A", "R+A+B/R+A", "L+A", "R+A", "A", "L", "R", "-",
 )
-
 DESCEND_CHORDS: tuple[str, ...] = (
-    "R",
-    "L",
-    "R+A",
-    "L+A",
-    "D",
-    "U",
-    "R+B/R/R",
-    "L+B/L/L",
-    "B/-",
-    "-",
+    "R", "L", "R+A", "L+A", "D", "U", "R+B/R/R", "L+B/L/L", "B/-", "-",
 )
-
 BOMB_CHORDS: tuple[str, ...] = (
-    "D",
-    "U",
-    "B/-",
-    "R",
-    "L",
-    "R+B/R/R",
-    "L+B/L/L",
-    "R+A",
-    "L+A",
-    "A",
-    "-",
+    "D", "U", "B/-", "R", "L", "R+B/R/R", "L+B/L/L", "R+A", "L+A", "A", "-",
 )
-
 DOOR_MISSILE_CHORDS: tuple[str, ...] = (
-    "R+B/R/R",
-    "L+B/L/L",
-    "R+A+B/R+A",
-    "L+A+B/L+A",
-    "B/-",
-    "R",
-    "L",
-    "R+A",
-    "L+A",
-    "A",
-    "-",
+    "R+B/R/R", "L+B/L/L", "R+A+B/R+A", "L+A+B/L+A", "B/-",
+    "R", "L", "R+A", "L+A", "A", "-",
 )
-
 MB_CHORDS: tuple[str, ...] = (
-    "B/B/-/-",
-    "B/-",
-    "L+B/L/L",
-    "L+A+B/L+A",
-    "R+B/R/R",
-    "R+A+B/R+A",
-    "L",
-    "R",
-    "L+A",
-    "R+A",
-    "A",
-    "-",
+    "B/B/-/-", "B/-", "L+B/L/L", "L+A+B/L+A", "R+B/R/R", "R+A+B/R+A",
+    "L", "R", "L+A", "R+A", "A", "-",
 )
-
 MB_BOSS_CHORDS: tuple[str, ...] = (
-    "A+B/A",
-    "A+B/A/A",
-    "B/-",
-    "B/B/-/-",
-    "L+B/L/L",
-    "L+A+B/L+A",
-    "R+B/R/R",
-    "R+A+B/R+A",
-    "A",
-    "L",
-    "R",
-    "L+A",
-    "R+A",
-    "-",
+    "A+B/A", "A+B/A/A", "B/-", "B/B/-/-", "L+B/L/L", "L+A+B/L+A",
+    "R+B/R/R", "R+A+B/R+A", "A", "L", "R", "L+A", "R+A", "-",
 )
-
-ELEVATOR_CHORDS: tuple[str, ...] = (
-    "D",
-    "U",
-    "R",
-    "L",
-    "R+A",
-    "L+A",
-    "-",
-)
-
+ELEVATOR_CHORDS: tuple[str, ...] = ("D", "U", "R", "L", "R+A", "L+A", "-")
 BOSS_CHORDS: tuple[str, ...] = (
-    "L+B/L/L",
-    "R+B/R/R",
-    "L+A+B/L+A",
-    "R+A+B/R+A",
-    "B/-",
-    "U+B/-",
-    "D",
-    "U",
-    "L",
-    "R",
-    "L+A",
-    "R+A",
-    "A",
-    "-",
+    "L+B/L/L", "R+B/R/R", "L+A+B/L+A", "R+A+B/R+A", "B/-", "U+B/-",
+    "D", "U", "L", "R", "L+A", "R+A", "A", "-",
 )
 
 
@@ -333,24 +167,14 @@ def snap_ram(ram: bytes | np.ndarray) -> dict[str, int]:
     """Return a compact dictionary of verified Metroid RAM + WRAM fields."""
     has_wram = len(ram) > OFF_GAME_BEATEN
     return {
-        "engine": int(ram[ADDR_ENGINE_MODE]),
-        "mode": int(ram[ADDR_GAME_MODE]),
-        "title": int(ram[ADDR_TITLE_MODE]),
-        "paused": int(ram[ADDR_PAUSED]),
-        "area": int(ram[ADDR_AREA]),
-        "mx": int(ram[ADDR_MAP_X]),
-        "my": int(ram[ADDR_MAP_Y]),
-        "sx": int(ram[ADDR_SAMUS_X]),
-        "sy": int(ram[ADDR_SAMUS_Y]),
-        "scx": int(ram[ADDR_SCROLL_X]),
-        "scy": int(ram[ADDR_SCROLL_Y]),
-        "wx": world_x(ram),
-        "wy": world_y(ram),
-        "st": int(ram[ADDR_SAMUS_STATUS]),
-        "dir": int(ram[ADDR_SAMUS_DIR]),
-        "door": int(ram[ADDR_IN_DOOR]),
-        "hp": read_health(ram),
-        "msel": int(ram[ADDR_MISSILES_ENABLED]),
+        "engine": int(ram[ADDR_ENGINE_MODE]), "mode": int(ram[ADDR_GAME_MODE]),
+        "title": int(ram[ADDR_TITLE_MODE]), "paused": int(ram[ADDR_PAUSED]),
+        "area": int(ram[ADDR_AREA]), "mx": int(ram[ADDR_MAP_X]), "my": int(ram[ADDR_MAP_Y]),
+        "sx": int(ram[ADDR_SAMUS_X]), "sy": int(ram[ADDR_SAMUS_Y]),
+        "scx": int(ram[ADDR_SCROLL_X]), "scy": int(ram[ADDR_SCROLL_Y]),
+        "wx": world_x(ram), "wy": world_y(ram), "st": int(ram[ADDR_SAMUS_STATUS]),
+        "dir": int(ram[ADDR_SAMUS_DIR]), "door": int(ram[ADDR_IN_DOOR]),
+        "hp": read_health(ram), "msel": int(ram[ADDR_MISSILES_ENABLED]),
         "tanks": int(ram[OFF_ENERGY_TANKS]) if has_wram else 0,
         "equip": int(ram[OFF_EQUIPMENT]) if has_wram else 0,
         "missiles": int(ram[OFF_MISSILES]) if has_wram else 0,
@@ -363,13 +187,12 @@ def snap_ram(ram: bytes | np.ndarray) -> dict[str, int]:
 
 def is_alive_playable(ram: bytes | np.ndarray) -> bool:
     """True when Samus is alive in active gameplay (mode 3, unpaused)."""
-    if int(ram[ADDR_ENGINE_MODE]) != 0:
-        return False
-    if int(ram[ADDR_GAME_MODE]) != 3:
-        return False
-    if int(ram[ADDR_PAUSED]) != 0:
-        return False
-    return read_health(ram) > 0
+    return (
+        int(ram[ADDR_ENGINE_MODE]) == 0
+        and int(ram[ADDR_GAME_MODE]) == 3
+        and int(ram[ADDR_PAUSED]) == 0
+        and read_health(ram) > 0
+    )
 
 
 def build_boot_tape() -> tuple[np.ndarray, bytes, dict[str, int]]:
@@ -483,29 +306,15 @@ def eval_nav(ram: bytes, frame: int, ctx: dict[str, Any]) -> tuple[float, Any, b
     if hp < min_hp or int(ram[ADDR_SAMUS_STATUS]) == 7:
         return -1e9, None, False, True
 
-    mx = int(ram[ADDR_MAP_X])
-    my = int(ram[ADDR_MAP_Y])
-    sx = int(ram[ADDR_SAMUS_X])
-    sy = int(ram[ADDR_SAMUS_Y])
-    st = int(ram[ADDR_SAMUS_STATUS])
-    door = int(ram[ADDR_IN_DOOR])
-    area = int(ram[ADDR_AREA])
-    equip = int(ram[OFF_EQUIPMENT])
-    mcap = int(ram[OFF_MISSILE_CAP])
-    missiles = int(ram[OFF_MISSILES])
-    tanks = int(ram[OFF_ENERGY_TANKS])
-    kraid = int(ram[OFF_KRAID_STATUE])
-    ridley = int(ram[OFF_RIDLEY_STATUE])
+    mx, my = int(ram[ADDR_MAP_X]), int(ram[ADDR_MAP_Y])
+    sx, sy = int(ram[ADDR_SAMUS_X]), int(ram[ADDR_SAMUS_Y])
+    st, door, area = int(ram[ADDR_SAMUS_STATUS]), int(ram[ADDR_IN_DOOR]), int(ram[ADDR_AREA])
+    equip, mcap, missiles = int(ram[OFF_EQUIPMENT]), int(ram[OFF_MISSILE_CAP]), int(ram[OFF_MISSILES])
+    tanks, kraid, ridley = int(ram[OFF_ENERGY_TANKS]), int(ram[OFF_KRAID_STATUE]), int(ram[OFF_RIDLEY_STATUE])
 
     # Optional forbidden cells or bounds
-    forbid = ctx.get("forbid_cells")
-    if forbid and (mx, my) in forbid:
-        return -1e9, None, False, True
-    x_bounds = ctx.get("x_bounds")
-    if x_bounds and not (x_bounds[0] <= mx <= x_bounds[1]):
-        return -1e9, None, False, True
-    y_bounds = ctx.get("y_bounds")
-    if y_bounds and not (y_bounds[0] <= my <= y_bounds[1]):
+    forbid, x_bounds, y_bounds = ctx.get("forbid_cells"), ctx.get("x_bounds"), ctx.get("y_bounds")
+    if (forbid and (mx, my) in forbid) or (x_bounds and not (x_bounds[0] <= mx <= x_bounds[1])) or (y_bounds and not (y_bounds[0] <= my <= y_bounds[1])):
         return -1e9, None, False, True
     if ctx.get("max_sy_prune") is not None and sy > int(ctx["max_sy_prune"]):
         return -1e9, None, False, True
@@ -523,82 +332,43 @@ def eval_nav(ram: bytes, frame: int, ctx: dict[str, Any]) -> tuple[float, Any, b
     elif ctx.get("target_ridley_dead") and (ridley & 0x02):
         done = True
     elif ctx.get("target_area") is not None and (
-        area == int(ctx["target_area"])
-        or (int(ctx["target_area"]) == AREA_BRINSTAR and area == 0x00)
+        area == int(ctx["target_area"]) or (int(ctx["target_area"]) == AREA_BRINSTAR and area == 0x00)
     ):
-        if not ctx.get("require_controllable", False) or (mode == 3 and door == 0 and st not in (5, 9, 0xFF)):
-            done = True
+        done = not ctx.get("require_controllable", False) or (mode == 3 and door == 0 and st not in (5, 9, 0xFF))
     elif ctx.get("target_cell") is not None or ctx.get("target_cells") is not None:
-        in_target = (
-            (mx, my) == ctx["target_cell"]
-            if ctx.get("target_cell") is not None
-            else (mx, my) in ctx["target_cells"]
-        )
+        in_target = (mx, my) == ctx["target_cell"] if ctx.get("target_cell") is not None else (mx, my) in ctx["target_cells"]
         if in_target:
-            ok = True
-            if ctx.get("require_no_door", True) and door != 0:
-                ok = False
-            if ctx.get("min_sx") is not None and sx < int(ctx["min_sx"]):
-                ok = False
-            if ctx.get("max_sx") is not None and sx > int(ctx["max_sx"]):
-                ok = False
-            if ctx.get("min_sy") is not None and sy < int(ctx["min_sy"]):
-                ok = False
-            if ctx.get("max_sy") is not None and sy > int(ctx["max_sy"]):
-                ok = False
-            if ctx.get("min_wx") is not None and world_x(ram) < int(ctx["min_wx"]):
-                ok = False
-            if ctx.get("max_wx") is not None and world_x(ram) > int(ctx["max_wx"]):
-                ok = False
-            if ctx.get("min_wy") is not None and world_y(ram) < int(ctx["min_wy"]):
-                ok = False
-            if ctx.get("max_wy") is not None and world_y(ram) > int(ctx["max_wy"]):
-                ok = False
-            if ctx.get("require_status") is not None and st != int(ctx["require_status"]):
-                ok = False
-            if ctx.get("require_grounded") and not (st == 0 and int(ram[ADDR_SAMUS_VY]) == 0):
-                ok = False
-            if ok:
-                done = True
+            wx_c, wy_c = world_x(ram), world_y(ram)
+            checks = (
+                (ctx.get("require_no_door", True) and door != 0)
+                or (ctx.get("min_sx") is not None and sx < int(ctx["min_sx"]))
+                or (ctx.get("max_sx") is not None and sx > int(ctx["max_sx"]))
+                or (ctx.get("min_sy") is not None and sy < int(ctx["min_sy"]))
+                or (ctx.get("max_sy") is not None and sy > int(ctx["max_sy"]))
+                or (ctx.get("min_wx") is not None and wx_c < int(ctx["min_wx"]))
+                or (ctx.get("max_wx") is not None and wx_c > int(ctx["max_wx"]))
+                or (ctx.get("min_wy") is not None and wy_c < int(ctx["min_wy"]))
+                or (ctx.get("max_wy") is not None and wy_c > int(ctx["max_wy"]))
+                or (ctx.get("require_status") is not None and st != int(ctx["require_status"]))
+                or (ctx.get("require_grounded") and not (st == 0 and int(ram[ADDR_SAMUS_VY]) == 0))
+            )
+            done = not checks
     elif ctx.get("target_elevator_riding"):
-        if st == 9 or (ctx.get("start_area") is not None and area != int(ctx["start_area"])):
-            done = True
+        done = st == 9 or (ctx.get("start_area") is not None and area != int(ctx["start_area"]))
     elif ctx.get("target_hp_ge") is not None:
-        if hp >= int(ctx["target_hp_ge"]) and door == 0:
-            done = True
+        done = hp >= int(ctx["target_hp_ge"]) and door == 0
     elif ctx.get("target_missiles_ge") is not None:
-        if missiles >= int(ctx["target_missiles_ge"]) and door == 0:
-            done = True
+        done = missiles >= int(ctx["target_missiles_ge"]) and door == 0
 
     if done:
-        hp_w = float(ctx.get("done_hp_weight", 20.0))
-        return 1e6 + hp * hp_w + missiles * 5.0 - frame * 0.5, ("DONE",), True, False
+        return 1e6 + hp * float(ctx.get("done_hp_weight", 20.0)) + missiles * 5.0 - frame * 0.5, ("DONE",), True, False
 
     # --- Shaping score ---
-    wx = world_x(ram)
-    wy = world_y(ram)
-
-    if "target_wx" in ctx:
-        twx = int(ctx["target_wx"])
-    elif ctx.get("target_cell") is not None:
-        twx = ctx["target_cell"][0] * 256 + int(ctx.get("target_sx", 128))
-    else:
-        twx = wx
-
-    if "target_wy" in ctx:
-        twy = int(ctx["target_wy"])
-    elif ctx.get("target_cell") is not None:
-        twy = ctx["target_cell"][1] * 240 + int(ctx.get("target_sy", 120))
-    else:
-        twy = wy
-
-    wx_w = float(ctx.get("weight_x", 10.0))
-    wy_w = float(ctx.get("weight_y", 10.0))
-    dist = abs(wx - twx) * wx_w + abs(wy - twy) * wy_w
-
-    hp_w = float(ctx.get("hp_weight", 8.0))
-    missile_w = float(ctx.get("missile_weight", 4.0))
-    score = -dist + hp * hp_w + missiles * missile_w - frame * float(ctx.get("frame_penalty", 0.3))
+    wx, wy = world_x(ram), world_y(ram)
+    twx = int(ctx["target_wx"]) if "target_wx" in ctx else (ctx["target_cell"][0] * 256 + int(ctx.get("target_sx", 128)) if ctx.get("target_cell") is not None else wx)
+    twy = int(ctx["target_wy"]) if "target_wy" in ctx else (ctx["target_cell"][1] * 240 + int(ctx.get("target_sy", 120)) if ctx.get("target_cell") is not None else wy)
+    dist = abs(wx - twx) * float(ctx.get("weight_x", 10.0)) + abs(wy - twy) * float(ctx.get("weight_y", 10.0))
+    score = -dist + hp * float(ctx.get("hp_weight", 8.0)) + missiles * float(ctx.get("missile_weight", 4.0)) - frame * float(ctx.get("frame_penalty", 0.3))
 
     # Bonus for firing missiles at a red/yellow door (and permanent bonus once past the door horizontally!)
     crossed_red = False
@@ -1160,34 +930,26 @@ def idle_ending_frames(
 
 
 def save_checkpoint(
-    seg_dir: Path,
-    name: str,
-    actions: np.ndarray,
-    state_bytes: bytes,
-    info: dict[str, Any],
+    seg_dir: Path, name: str, actions: np.ndarray, state_bytes: bytes, info: dict[str, Any]
 ) -> None:
     """Persist a verified segment action tape, end state, and RAM summary."""
     seg_dir.mkdir(parents=True, exist_ok=True)
     np.savez_compressed(seg_dir / f"{name}.npz", actions=actions.astype(np.int8))
     (seg_dir / f"{name}.state").write_bytes(state_bytes)
-    (seg_dir / f"{name}.json").write_text(
-        json.dumps(info, indent=2) + "\n", encoding="utf-8"
-    )
+    (seg_dir / f"{name}.json").write_text(json.dumps(info, indent=2) + "\n", encoding="utf-8")
 
 
 def load_checkpoint(seg_dir: Path, name: str) -> tuple[np.ndarray, bytes, dict[str, Any]]:
     """Load a previously saved segment checkpoint."""
-    actions = np.load(seg_dir / f"{name}.npz")["actions"].astype(np.int8)
-    state_bytes = (seg_dir / f"{name}.state").read_bytes()
-    info = json.loads((seg_dir / f"{name}.json").read_text(encoding="utf-8"))
-    return actions, state_bytes, info
+    return (
+        np.load(seg_dir / f"{name}.npz")["actions"].astype(np.int8),
+        (seg_dir / f"{name}.state").read_bytes(),
+        json.loads((seg_dir / f"{name}.json").read_text(encoding="utf-8")),
+    )
 
 
 def replay_from_power_on(
-    actions: np.ndarray,
-    *,
-    capture_frames: Sequence[int] = (),
-    render: bool = False,
+    actions: np.ndarray, *, capture_frames: Sequence[int] = (), render: bool = False
 ) -> tuple[dict[str, int], str, dict[int, np.ndarray]]:
     """Replay a full action tape from cold power-on on make_nes_env with 0 state loads."""
     need_render = render or bool(capture_frames)

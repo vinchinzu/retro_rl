@@ -199,7 +199,12 @@ def advance_idle(
                 break
         elif stop_stage is None and stop_when_playable and hp > 0 and px > 0:
             break
-        act = start if (press_start_every > 0 and (f % press_start_every) in (10, 11, 12)) else idle
+        # Only pulse START during non-playable cutscene/transition frames (never pause live play!)
+        act = (
+            start
+            if (press_start_every > 0 and hp == 0 and (f % press_start_every) in (6, 7))
+            else idle
+        )
         env.step(act)
         rows.append(act)
     ram = env.get_ram()
@@ -232,7 +237,7 @@ def eval_stage(
     if goal_type == "stage_advance":
         want_stage = ctx.get("want_stage", start_stage + 1)
         if stage >= want_stage and lives < 200:
-            bon = 300000.0 + hp * 200.0 + lives * 25000.0 + pts * 10.0 - frame * 0.2
+            bon = 300000.0 + hp * 200.0 + lives * 25000.0 + pts * 10.0 - frame * 2.5
             return bon, None, True, False
         # Door-entry / stage-clear fade-out clears px, py, hp to 0 without losing a life!
         if (
@@ -244,7 +249,7 @@ def eval_stage(
             and lives < 200
             and (scx >= 256 or pts >= 10)
         ):
-            bon = 285000.0 + lives * 25000.0 + pts * 10.0 - frame * 0.2
+            bon = 285000.0 + lives * 25000.0 + pts * 10.0 - frame * 2.5
             return bon, None, True, False
 
     # Game over / death check (do NOT prune solely on hp==0 because stage-clear
@@ -292,7 +297,7 @@ def eval_stage(
         + lives * 20000.0
         - deaths * 40000.0
         + hit_pen
-        - frame * 0.4
+        - frame * 0.6
     )
     bucket = (stage, scx // 24, lock, px // 32, py // 32, pts // 2)
     return val, bucket, False, False
@@ -334,11 +339,11 @@ def eval_boss(
 
     # Victory check FIRST (stage advance or boss HP == 0)
     if stage > start_stage and lives < 200:
-        bon = 500000.0 + hp * 250.0 + lives * 30000.0 - frame * 0.1
+        bon = 500000.0 + hp * 250.0 + lives * 30000.0 - frame * 3.0
         return bon, None, True, False
     if stop_on_boss_zero and not require_next_stage and not boss_alive and hp > 0 and stage == start_stage:
         # For Krang -> Shredder (or Shredder -> Ending): boss slot HP hit 0!
-        bon = 450000.0 + hp * 250.0 + lives * 30000.0 - frame * 0.1
+        bon = 450000.0 + hp * 250.0 + lives * 30000.0 - frame * 3.0
         return bon, None, True, False
 
     # Death / game-over checks (do NOT prune solely on hp==0 during boss-clear fade-out!).

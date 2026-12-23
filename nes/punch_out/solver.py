@@ -54,6 +54,26 @@ ADDR_OPP_KD_TOTAL = 0x03D1
 ADDR_OPP_KD_FLAG = 0x03D2
 ADDR_OPP_STATE = 0x0090
 
+# Layer-dedup RAM addresses for beam_search speed & diversity
+PUNCHOUT_DEDUP_ADDRS: tuple[int, ...] = (
+    ADDR_OPP_ID,
+    ADDR_FIGHT_FLAG,
+    ADDR_ROUND,
+    ADDR_HEALTH,
+    ADDR_OPP_HEALTH,
+    ADDR_MAC_ACTION,
+    ADDR_OPP_ACTION,
+    ADDR_OPP_STATE,
+    ADDR_STARS_RAW,
+    ADDR_HEARTS_TENS,
+    ADDR_HEARTS_ONES,
+    ADDR_OPP_KD_TOTAL,
+    ADDR_MAC_KD_ROUND,
+    0x0053,  # Mac action timer
+    0x0091,  # Opp timer / substate
+    0x0092,
+)
+
 OPPONENTS: tuple[tuple[int, str, str, str], ...] = (
     (0, "glass_joe", "Glass Joe", "minor"),
     (1, "von_kaiser", "Von Kaiser", "minor"),
@@ -194,7 +214,7 @@ def eval_kd_stage(ram: bytes, frame: int, ctx: dict[str, Any]) -> tuple[float, A
             + mac_hp * 5.0
             + s * star_weight
             - max(0, start_mac_hp - mac_hp) * dmg_taken_weight
-            - frame * 0.1
+            - frame * 0.5
         )
         return score, ("kd", opp_kd, mac_hp // 16), True, False
 
@@ -238,20 +258,17 @@ def eval_kd_stage(ram: bytes, frame: int, ctx: dict[str, Any]) -> tuple[float, A
     if opp_state not in (0, 1, 24):
         score += 1.5
 
-    # Extra reward when Bald Bull 2 needs stars/uppercuts; don't penalize
-    # spending a star while the star punch animation (group 7) is in flight!
+    # Preserve star-punch animations in flight so spending a star is never penalized,
+    # and give extra reward on Bald Bull 2 where stars/counters are mandatory.
     grp = _mac_action_group(mac_act)
-    if require_star_or_kd:
-        if grp == 7:
-            score += star_weight + 40.0
-        elif s > 0:
-            score += 20.0 * s
+    if grp == 7:
+        score += star_weight + (40.0 if require_star_or_kd else 12.0)
+    elif require_star_or_kd and s > 0:
+        score += 20.0 * s
 
-    # Exact 11-posture bucket per (opp_hp_bin, opp_state):
-    #   idle(1) + dodge_L fresh/mid(2) + dodge_R fresh/mid(2) + block/duck(2)
-    #   + face_L(1) + face_R(1) + body(1) + star/other(1) = 11 slots max per opp_state!
-    # With max_per_bucket=1 and width>=16, NO posture can EVER starve another,
-    # and fresh dodges never get evicted by expiring early dodges!
+    # Posture-diverse bucketing per (opp_hp_bin, stars, opp_state):
+    # finer 6-HP bins + star presence prevent chip-damage branches from evicting
+    # star-earning or fast-combo branches.
     if grp in (1, 2):  # dodge L / R: keep fresh (<=14) and mid/late (>14)
         sub = 0 if ram[0x0053] <= 14 else 1
     elif grp == 3:  # block (7/8) vs duck (14)
@@ -259,7 +276,8 @@ def eval_kd_stage(ram: bytes, frame: int, ctx: dict[str, Any]) -> tuple[float, A
     else:
         sub = 0
     bucket = (
-        opp_hp // 10,
+        opp_hp // 6,
+        min(s, 3),
         opp_state,
         grp,
         sub,
@@ -279,28 +297,26 @@ def record_cold_boot_to_bout0(env: Any) -> tuple[np.ndarray, dict[str, Any]]:
     """Cold power-on (State.NONE) -> Bout 0 (Glass Joe) clock live."""
     obs, _ = env.reset()
     actions: list[np.ndarray] = []
-
-    # Phase 1: title & minor circuit intro until level1_ready
-    boot_frames = 0
-    for fa in boot_to_level1_script():
-        act = np.asarray(fa.action, dtype=np.int8)
-        obs, _, _, _, _ = env.step(act)
-        actions.append(act)
-        boot_frames += 1
-        ram = env.get_ram()
-        if boot_frames >= 200 and is_level1_ready(ram) and float(obs.mean()) > 40.0:
-            break
-
-    # Phase 2: wait for clock live
     idle = chord("-", system="nes")
+    act_start = chord("ST", system="nes")
+
+    # Pulse START quickly through title, circuit card, and Glass Joe pre-fight dialogue;
+    # hold idle once Mac is standing in-ring waiting for the bell.
+    boot_frames = 0
     wait_frames = 0
-    while wait_frames < 2000:
+    for f in range(2500):
         ram = env.get_ram()
         if is_match_live(ram):
             break
-        obs, _, _, _, _ = env.step(idle)
-        actions.append(idle)
-        wait_frames += 1
+        in_ring = int(ram[ADDR_FIGHT_FLAG]) == FIGHT_IN_RING and int(ram[ADDR_HEALTH]) > 0
+        if in_ring:
+            act = idle
+            wait_frames += 1
+        else:
+            act = act_start if (f % 4) < 2 else idle
+            boot_frames += 1
+        obs, _, _, _, _ = env.step(act)
+        actions.append(act)
 
     ram = env.get_ram()
     info = {
@@ -408,9 +424,9 @@ def advance_non_combat(
             between_t += 1
             if 10 <= between_t <= 50 and (between_t % 4 < 2):
                 btn = act_select
-            elif (between_t % 20) in (0, 1, 2):
+            elif (between_t % 10) in (0, 1):
                 btn = act_start
-            elif (between_t % 20) in (10, 11, 12):
+            elif (between_t % 10) in (5, 6):
                 btn = act_a
             else:
                 btn = idle
@@ -419,10 +435,10 @@ def advance_non_combat(
         elif opp_hp == 0:
             # Opponent knocked down, watching count
             opp_down_t += 1
-            # Wait quietly during count; if count finished (>480f), pulse START/A
-            if opp_down_t > 480 and (opp_down_t % 24) < 3:
+            # Wait quietly during count; if count finished (>240f), pulse START/A promptly
+            if opp_down_t > 240 and (opp_down_t % 10) < 2:
                 btn = act_start
-            elif opp_down_t > 480 and (opp_down_t % 24) in (12, 13, 14):
+            elif opp_down_t > 240 and (opp_down_t % 10) in (5, 6):
                 btn = act_a
             else:
                 btn = idle
@@ -463,10 +479,10 @@ def advance_to_next_bout(
         if ram[ADDR_OPP_ID] == next_opp_id and ram[ADDR_FIGHT_FLAG] == FIGHT_IN_RING and ram[ADDR_HEALTH] > 0:
             btn = idle
         else:
-            m = f % 24
-            if m in (0, 1, 2):
+            m = f % 8
+            if m in (0, 1):
                 btn = act_start
-            elif m in (12, 13, 14):
+            elif m in (4, 5):
                 btn = act_a
             else:
                 btn = idle
@@ -479,13 +495,13 @@ def advance_to_next_bout(
 @dataclass
 class BoutConfig:
     chunk: int = 4
-    width: int = 16
-    max_steps_per_stage: int = 350
+    width: int = 28
+    max_steps_per_stage: int = 400
     max_per_bucket: int = 1
     chords: tuple[str, ...] = CHORDS_4F
-    star_weight: float = 25.0
+    star_weight: float = 45.0
     dmg_taken_weight: float = 14.0
-    dmg_dealt_weight: float = 22.0
+    dmg_dealt_weight: float = 34.0
     allow_mac_kd: bool = False
     require_star_or_kd: bool = False
 
@@ -495,27 +511,31 @@ def default_bout_config(opp_id: int) -> BoutConfig:
     if opp_id == 9:  # Bald Bull 2: needs Star Punch or Bull Charge counter to KD
         return BoutConfig(
             chunk=4,
-            width=18,
+            width=32,
             max_steps_per_stage=450,
-            star_weight=35.0,
+            star_weight=60.0,
+            dmg_dealt_weight=34.0,
             require_star_or_kd=True,
         )
     if opp_id in (11, 12):  # Mr. Sandman, Super Macho Man
         return BoutConfig(
             chunk=4,
-            width=18,
-            max_steps_per_stage=400,
+            width=32,
+            max_steps_per_stage=450,
             chords=CHORDS_4F,
             dmg_taken_weight=18.0,
+            dmg_dealt_weight=38.0,
+            star_weight=50.0,
         )
     if opp_id == 13:  # Mike Tyson
         return BoutConfig(
             chunk=4,
-            width=20,
+            width=32,
             max_steps_per_stage=450,
             chords=CHORDS_4F,
-            dmg_taken_weight=22.0,
-            star_weight=35.0,
+            dmg_taken_weight=20.0,
+            dmg_dealt_weight=38.0,
+            star_weight=55.0,
         )
     return BoutConfig()
 
@@ -611,9 +631,11 @@ def solve_bout(
                 max_steps=att_steps,
                 jobs=jobs,
                 user_ctx=user_ctx,
-                early_check_every=0,
+                early_check_every=1,
                 stop_on_first=True,
                 max_per_bucket=cfg.max_per_bucket,
+                dedup_addrs=PUNCHOUT_DEDUP_ADDRS,
+                dedup_scope="layer",
                 log_every=50 if verbose else 0,
             )
             if res.found or (res.frames > 0 and res.best_score > -1000.0):
