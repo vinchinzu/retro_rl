@@ -1,0 +1,6 @@
+refs/
+roms/
+recordings/
+custom_integrations/*/rom.sfc
+custom_integrations/*/rom.smc
+custom_integrations/*/*.provenance.json

@@ -1,0 +1,1 @@
+"""EarthBound (SNES) automation package."""

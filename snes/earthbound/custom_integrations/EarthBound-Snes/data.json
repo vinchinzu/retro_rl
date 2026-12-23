@@ -1,0 +1,7 @@
+{
+  "info": {
+    "leader_x": {"address": 8296567, "type": "<u2"},
+    "leader_y": {"address": 8296571, "type": "<u2"},
+    "ness_hp": {"address": 8296979, "type": "<u2"}
+  }
+}
