@@ -5,21 +5,27 @@ genre_tracks:
   - top_down_navigation
   - metroidvania_navigation
 capability_phase: 4
-project_state: active
-maturity: M5
+project_state: verified_capture
+maturity: M8
 runtime_class: bronze
 intervention_class: clean
 popularity: very_high
 engineering_effort: very_high
 transfer_value: very_high
 ending_definition: credits after Ganon / published dungeon ladder
-start_contract: power_on_or_published_state
+start_contract: power_on
 completion_contract: full_credits
-best_manifest: snes/alttp/recordings/mainline/v13_c12_turtle_rock_crystal7_clean.json
+best_manifest: snes/alttp/recordings/mainline/v15_m8_ganon_credits_fast_clean.json
 best_video: null
 assist_contract: snes/alttp/docs/ASSIST_CONTRACT.md
 status_doc: snes/alttp/docs/STATUS.md
 plan_doc: snes/alttp/docs/plan.md
-last_verified: 2026-12-14
-blocker: Finish tr_to_gt.py bridge (Smithy prompt + Legs 2-3), run natural GT through Credits, and splice v14_m8_ganon_credits_clean for M8
-notes: C1-C12 Clean power-on through all 7/7 Crystals (Turtle Rock, 484948f, 0L/0W/0D); all 14 Ganon's Tower + Agahnim 2 + Ganon + Triforce + Credits legs verified standalone (62249f, 0L/0W/0D, mode 0x1A).
+last_verified: 2026-12-20
+blocker: none for Clean NMG credits; post-M8 live skill hardening and video render remain
+notes: >-
+  M8: Full-game Clean USA vanilla NMG power-on from State.NONE + blank SRAM
+  through all 3 Pendants, Master Sword, Agahnim 1, all 7/7 Crystals, Gold Sword
+  + Silver Arrows, Ganon's Tower (Big Key + Red Mail), Agahnim 2, Ganon,
+  Triforce (0x19), and Staff Credits (0x1A). Audited PASS by standalone
+  audit_master_tape.py (v15_m8_ganon_credits_fast_clean, 547,681f / 2:32:08.02,
+  -11:53.72 vs v14, 0L/0W/0D, min_hp=4, 17/17 NMG splits).

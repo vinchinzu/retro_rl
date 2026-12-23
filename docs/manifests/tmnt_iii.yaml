@@ -19,14 +19,14 @@ best_video: null
 assist_contract: null
 status_doc: nes/tmnt_iii/docs/STATUS.md
 plan_doc: nes/tmnt_iii/docs/plan.md
-last_verified: 2026-12-19
+last_verified: 2026-12-20
 blocker: "encode M8 audiovisual capture"
 notes: >-
   M7: Continuous Clean cold power-on 0-death clear (1P Donatello, 0 RAM writes,
-  0 mid-run loads, 0 Option Menu cheat codes, 204,571 frames / 3,409.52 s,
-  9 lives & 3 continues remaining at Super Shredder defeat) through all 8
-  stages / 15 internal scenes and all 12 bosses (Rocksteady, Groundchuck,
-  Slash, Bebop, Dirtbag, Mother Mouser, Leatherhead, Rahzar, Shredder, Tokka,
-  Mother Mouser 2, Krang, Super Shredder) to Ending Cutscene, Cast Roll, and
-  Konami Staff Credits. Bit-exact on stable-retro fceumm and
-  fceumm_fast_libretro.
+  0 mid-run loads, 0 Option Menu cheat codes, 198,274 frames / 3,304.57 s,
+  -6,297f vs initial clear, 9 lives & 3 continues remaining at Super Shredder
+  defeat) through all 8 stages / 15 internal scenes and all 12 bosses
+  (Rocksteady, Groundchuck, Slash, Bebop, Dirtbag, Mother Mouser, Leatherhead,
+  Rahzar, Shredder, Tokka, Mother Mouser 2, Krang, Super Shredder) to Ending
+  Cutscene, Cast Roll, and Konami Staff Credits. Bit-exact on stable-retro
+  fceumm and fceumm_fast_libretro.

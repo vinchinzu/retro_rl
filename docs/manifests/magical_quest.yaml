@@ -4,8 +4,8 @@ directory: snes/magical_quest
 genre_tracks:
   - platforming
 capability_phase: 3
-project_state: instrumented
-maturity: M2
+project_state: completed
+maturity: M8
 runtime_class: bronze
 intervention_class: clean
 popularity: medium
@@ -14,16 +14,16 @@ transfer_value: high
 ending_definition: credits after final stage
 start_contract: power_on
 completion_contract: full_credits
-best_manifest: null
-best_video: null
+best_manifest: snes/magical_quest/recordings/magical_quest_clean_m8.json
+best_video: snes/magical_quest/recordings/magical_quest_clean_m8.mp4
 assist_contract: null
 status_doc: snes/magical_quest/docs/STATUS.md
 plan_doc: snes/magical_quest/docs/plan.md
-last_verified: 2026-07-22
-blocker: clear first room/checkpoint from Stage 1
-notes: Controllable Stage 1 checkpoint; X/progress RAM mapped.
+last_verified: 2026-12-20
+blocker: null
+notes: "Clean M8 complete: cold power-on (EASY via OPTIONS) -> all 6 stages -> Emperor Pete defeated (f=85195) -> Pluto rescue -> full credits -> THE END (95195f, 108 segments); bit-exact fastcore/stable-retro 131072/131072 WRAM parity & 2-pass determinism (wram_sha256=1e84ae22f8e5594c...)."
 setup:
   rom_zip: "Magical Quest starring Mickey Mouse, The.zip"
   integration: MagicalQuest-Snes
   ladder_rank: 7
-  ladder_status: BOOT_WORKS
+  ladder_status: FULL_RUN_M8

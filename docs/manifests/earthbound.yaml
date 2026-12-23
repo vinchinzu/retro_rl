@@ -1,0 +1,24 @@
+game: earthbound
+title: "EarthBound"
+directory: snes/earthbound
+genre_tracks:
+  - structured_campaign_rpg
+capability_phase: 5
+project_state: segmenting
+maturity: M1
+runtime_class: bronze
+intervention_class: clean
+popularity: high
+engineering_effort: high
+transfer_value: high
+ending_definition: Giygas defeated (FLG_WIN_GIEGU / GIYGAS_PHASE 0xFFFF) and sustained PLAY_CREDITS scroll reached
+start_contract: power_on_new_game
+completion_contract: giygas_clear_credits
+best_manifest: null
+best_video: null
+assist_contract: null
+status_doc: snes/earthbound/docs/STATUS.md
+plan_doc: snes/earthbound/docs/plan.md
+last_verified: 2026-12-21
+blocker: "Onett Main (Frank/Frankystein Mark II, Giant Step Titanic Ant, Captain Strong -> FLG_ONET_GATEOPEN) -> Giygas; live endgame credits RAM verification for M2"
+notes: "Continuous power-on verified 36/36 steps (42,806 frames, 74.61s wall, 0 state loads, 0 RAM writes) from cold boot (Fast text, canonical names) through the entire Onett Prologue: meteorite Pokey (0x1D8), Pokey knock (0x127), change clothes (pajama=0), Cracked Bat equipped (0x11), King + Pokey + Dad phone ($30 bank), night climb (4 battles won: Coil Snake 159, Runaway Dog 121, Spiteful Crow 55, Starman Jr. 214), Picky rescue (0x064), Buzz Buzz (0x012) + Sound Stone (0xC4), and Onett Daybreak (FLG_ONET_DAYBREAK 0x1A6, Ness Lv3). Live BATTLERS_TABLE & battle WRAM verified; static ROM collision decoder 1089/1089 exact vs $7EE000. Reference stable-retro core required (fastcore diverges)."

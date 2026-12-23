@@ -19,12 +19,12 @@ best_video: null
 assist_contract: null
 status_doc: nes/tmnt_ii/docs/STATUS.md
 plan_doc: nes/tmnt_ii/docs/plan.md
-last_verified: 2026-12-19
+last_verified: 2026-12-20
 blocker: "encode M8 audiovisual capture"
 notes: >-
   M7: Continuous Clean cold power-on clear (0 RAM writes, 0 mid-run loads, 0
-  title codes, 152,851 frames / 2,547.52 s, 3 lives & 3 continues remaining)
-  through all 12 stages and 10 bosses (Rocksteady, Bebop, Baxter Human/Fly,
-  Tora, Granitor, Shogun, General Traag, Krang, Shredder) to Ending Epilogue
-  and NYC Staff Credits. Bit-exact on stable-retro fceumm and
-  fceumm_fast_libretro.
+  title codes, 139,538 frames / 2,325.63 s, -13,313f vs initial clear, 3 lives
+  & 3 continues remaining) through all 12 stages and 10 bosses (Rocksteady,
+  Bebop, Baxter Human/Fly, Tora, Granitor, Shogun, General Traag, Krang,
+  Shredder) to Ending Epilogue and NYC Staff Credits. Bit-exact on stable-retro
+  fceumm and fceumm_fast_libretro.

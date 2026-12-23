@@ -13,7 +13,7 @@ independent. See [ROADMAP.md](ROADMAP.md),
 [DEVELOPMENT_LADDER.md](DEVELOPMENT_LADDER.md), and
 [BENCHMARK_SPEC.md](BENCHMARK_SPEC.md).
 
-Manifest count: **42**.
+Manifest count: **43**.
 
 ## Active and scaffolded workspaces
 
@@ -32,16 +32,16 @@ Manifest count: **42**.
 | `snes/super_street_fighter_ii` / Super Street Fighter II | fighting_game_policies | P1 | verified_capture | M8 | bronze | clean | yes | — |
 | `nes/tmnt_i` / Teenage Mutant Ninja Turtles | linear_combat | P1 | complete | M7 | bronze | clean | yes | — |
 | `snes/tmnt_iv` / Teenage Mutant Ninja Turtles IV: Turtles in Time | linear_combat | P1 | verified_capture | M8 | bronze | clean | yes | — |
-| `snes/battle_clash` / Battle Clash | cursor_and_peripheral | P2 | blocked | M1 | bronze | clean | no | infrastructure — Super Scope / light-gun injection unsupported |
+| `snes/battle_clash` / Battle Clash | cursor_and_peripheral | P2 | complete | M8 | bronze | clean | yes | — |
 | `snes/f_zero` / F-Zero | continuous_vehicle_control | P2 | verified_capture | M8 | bronze | clean | yes | — |
 | `snes/pilotwings` / Pilotwings | continuous_vehicle_control | P2 | verified_capture | M8 | bronze | clean | yes | — |
 | `snes/star_fox` / Star Fox | continuous_vehicle_control | P2 | verified_capture | M8 | bronze | clean | yes | — |
 | `nes/castlevania` / Castlevania | platforming | P3 | verified_capture | M8 | bronze | clean | yes | — |
 | `snes/donkey_kong_country` / Donkey Kong Country | platforming | P3 | completed | M8 | bronze | clean | yes | — |
 | `nes/ducktales` / DuckTales | platforming | P3 | continuous_dry_run | M7 | bronze | clean | yes | encode M8 audiovisual capture |
-| `snes/joe_and_mac` / Joe & Mac | platforming | P3 | instrumented | M2 | bronze | clean | no | first traversable Stage 1 segment |
+| `snes/joe_and_mac` / Joe & Mac | platforming | P3 | complete | M8 | bronze | clean | yes | — |
 | `nes/kirby_adventure` / Kirby's Adventure | platforming | P3 | continuous_dry_run | M7 | bronze | clean | yes | encode M8 audiovisual capture |
-| `snes/magical_quest` / The Magical Quest Starring Mickey Mouse | platforming | P3 | instrumented | M2 | bronze | clean | no | clear first room/checkpoint from Stage 1 |
+| `snes/magical_quest` / The Magical Quest Starring Mickey Mouse | platforming | P3 | completed | M8 | bronze | clean | yes | — |
 | `nes/mega_man_2` / Mega Man 2 | platforming | P3 | continuous_dry_run | M7 | bronze | clean | yes | encode M8 audiovisual capture |
 | `nes/smb` / Super Mario Bros. | platforming | P3 | verified_capture | M8 | bronze | clean | yes | — |
 | `nes/smb2` / Super Mario Bros. 2 | platforming | P3 | continuous_dry_run | M7 | bronze | clean | yes | encode M8 audiovisual capture |
@@ -50,14 +50,15 @@ Manifest count: **42**.
 | `nes/tmnt_ii` / Teenage Mutant Ninja Turtles II: The Arcade Game | linear_combat | P3 | continuous_dry_run | M7 | bronze | clean | yes | encode M8 audiovisual capture |
 | `nes/tmnt_iii` / Teenage Mutant Ninja Turtles III: The Manhattan Project | linear_combat | P3 | continuous_dry_run | M7 | bronze | clean | yes | encode M8 audiovisual capture |
 | `snes/toys` / Toys: Let the Toy Wars Begin! | action_adventure | P3 | verified_capture | M8 | bronze | clean | yes | — |
-| `snes/alttp` / The Legend of Zelda: A Link to the Past | top_down_navigation, metroidvania_navigation | P4 | active | M5 | bronze | clean | no | Finish tr_to_gt.py bridge (Smithy prompt + Legs 2-3), run natural GT through Credits, and splice v14_m8_ganon_credits_clean for M8 |
+| `snes/alttp` / The Legend of Zelda: A Link to the Past | top_down_navigation, metroidvania_navigation | P4 | verified_capture | M8 | bronze | clean | yes | none for Clean NMG credits; post-M8 live skill hardening and video render remain |
 | `nes/metroid` / Metroid | metroidvania_navigation, graph_navigation | P4 | continuous_dry_run | M7 | bronze | clean | yes | encode M8 audiovisual capture |
 | `snes/smz3` / SMZ3 (Super Metroid + ALttP Combined Randomizer) | metroidvania_navigation, top_down_navigation | P4 | scaffolded | M2 | bronze | clean | no | map portal → settled Z3 Link; longer one-bot segment + video; dual-bot race later |
 | `snes/super_metroid` / Super Metroid | metroidvania_navigation | P4 | route-building | M5 | bronze | resource_assisted | no | Clean master proves 35 room transitions; finish row 39 natural ammo farm and Spore rollout kill |
 | `nes/zelda_i` / The Legend of Zelda | graph_navigation | P4 | verified_capture | M8 | bronze | clean | yes | none for credits; live policy's Level 9 lookahead stages run below real time (rr-yzb4) |
-| `snes/chrono_trigger` / Chrono Trigger | structured_campaign_rpg | P5 | segmenting | M1 | bronze | clean | no | Lab 32, Proto Dome and Factory; full-game completion detector pending |
+| `snes/chrono_trigger` / Chrono Trigger | structured_campaign_rpg | P5 | verified_capture | M8 | bronze | clean | yes | — |
+| `snes/earthbound` / EarthBound | structured_campaign_rpg | P5 | segmenting | M1 | bronze | clean | no | Onett Main (Frank/Frankystein Mark II, Giant Step Titanic Ant, Captain Strong -> FLG_ONET_GATEOPEN) -> Giygas; live endgame credits RAM verification for M2 |
 | `snes/harvest` / Harvest Moon | simulation_and_scheduling, tactical_planning | P6 | instrumented | M3 | bronze | clean | no | Perfect is the ending contract (ADR 0007); the 999 run is not verified, so maturity stays M3. Power-on farm economy is weak ($5,730 at the ending, rr-bu62.25); Gate B (rr-5in) not re-scored.  |
-| `snes/uwnh` / Uncharted Waters: New Horizons | simulation_and_scheduling, structured_campaign_rpg | P6 | segments | M5 | bronze | clean | no | Naval/duel combat RAM & policies, adventure_fame >= 2000 Chapter 2 Prince Alberto rescue, and full Chapter 2-5 storyline route graph (M6-M8) |
+| `snes/uwnh` / Uncharted Waters: New Horizons | simulation_and_scheduling, structured_campaign_rpg | P6 | continuous_dry_run | M7 | bronze | clean | yes | encode M8 audiovisual capture |
 | `snes/alttp_rando` / A Link to the Past Randomizer | top_down_navigation, metroidvania_navigation | P7 | scaffolded | M1 | bronze | clean | no | M1 FirstPlay (Link's House) on JP 1.0; ./play records; ALTTPR patch + multi-seed next |
 | `snes/sm_rando` / Super Metroid Randomizer | metroidvania_navigation | P7 | playable_boot | M1 | bronze | clean | no | M1 real-ROM SolverSession vertical slice, held-out Landing BC candidate, and multi-seed early tip S/T dry-run (fixture seeds, vanilla substrate) done; real shuffled seed ROM / generator still open for live multi-seed claims |
 | `nes/zelda_ii` / Zelda II: The Adventure of Link | graph_navigation | P7 | full_game_verified | M7 | bronze | clean | yes | — |

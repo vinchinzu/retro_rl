@@ -1,6 +1,6 @@
 # Program Status
 
-Last updated: 2026-12-19 for the NES rows. The SNES and solver rows are from
+Last updated: 2026-12-20 for the NES rows. The SNES and solver rows are from
 2026-09-01 and were not re-checked; trust each game's `docs/STATUS.md` over them.
 
 Live facts only. Stable rules live in [BENCHMARK_SPEC.md](BENCHMARK_SPEC.md).
@@ -27,7 +27,7 @@ cleaner runtime classes.
 | Super Mario Bros. 3 | Power-on → credits (double whistle), **62,224f** | Bronze / Clean · M8 | [STATUS](../nes/smb3/docs/STATUS.md) |
 | Castlevania | Power-on → credits, **69,258f**, no deaths | Bronze / Clean · M8 | [STATUS](../nes/castlevania/docs/STATUS.md) |
 | Contra | Power-on → credits (30-life title code), **58,386f** | Bronze / Clean · M8 | [STATUS](../nes/contra/docs/STATUS.md) |
-| Punch-Out!! | Power-on → credits, 14–0, **143,402f** | Bronze / Clean · M8 | [STATUS](../nes/punch_out/docs/STATUS.md) |
+| Punch-Out!! | Power-on → credits, 14–0, **100,105f** | Bronze / Clean · M8 | [STATUS](../nes/punch_out/docs/STATUS.md) |
 | Metroid (NES) | Continuous power-on → Mother Brain + escape + ending credits, **143,944f** | Bronze / Clean · M7 | [STATUS](../nes/metroid/docs/STATUS.md), [manifest](../nes/metroid/recordings/metroid_full_clean_power_on.json) |
 | SMZ3 | Portal settle → Link's House chest (seed 1337); seed-abstract multi-seed clear **not yet claimed** | Bronze / missile assist on red door · M2→M3 | [STATUS](../snes/smz3/docs/STATUS.md), [plan](../snes/smz3/docs/plan.md) |
 
@@ -91,8 +91,8 @@ At verified **Clean M7** (9 — cold power-on, 0 RAM writes, 0 mid-run loads, du
 | [TMNT](../nes/tmnt_i/docs/STATUS.md) | M7 | Power-on → Shredder + ending, **89,715f**, 0 deaths, all 4 turtles alive (Clean, dual-core verified) | Encode M8 audiovisual capture |
 | [Metroid](../nes/metroid/docs/STATUS.md) | M7 | Power-on → Mother Brain + escape + ending, **143,944f** (Clean, dual-core verified) | Encode M8 audiovisual capture |
 | [Mega Man 2](../nes/mega_man_2/docs/STATUS.md) | M7 | Power-on → Wily + ending credits, **147,577f** (Clean, dual-core verified) | Encode M8 audiovisual capture |
-| [TMNT II](../nes/tmnt_ii/docs/STATUS.md) | M7 | Power-on → Shredder + ending, **152,851f** (Clean, dual-core verified) | Encode M8 audiovisual capture |
-| [TMNT III](../nes/tmnt_iii/docs/STATUS.md) | M7 | Power-on → Super Shredder + ending, **204,571f**, 0 deaths (Clean, dual-core verified) | Encode M8 audiovisual capture |
+| [TMNT II](../nes/tmnt_ii/docs/STATUS.md) | M7 | Power-on → Shredder + ending, **139,538f** (Clean, dual-core verified) | Encode M8 audiovisual capture |
+| [TMNT III](../nes/tmnt_iii/docs/STATUS.md) | M7 | Power-on → Super Shredder + ending, **198,274f**, 0 deaths (Clean, dual-core verified) | Encode M8 audiovisual capture |
 | [Kirby's Adventure](../nes/kirby_adventure/docs/STATUS.md) | M7 | Power-on → Nightmare + ending credits, **388,200f** (Clean, dual-core verified) | Encode M8 audiovisual capture |
 | [Zelda II](../nes/zelda_ii/docs/STATUS.md) | M7 | Power-on → all 6 palaces + Great Palace + Thunderbird + Dark Link + ending, **416,228f** (Clean, dual-core verified) | Encode M8 audiovisual capture |
 
@@ -106,7 +106,7 @@ Setup and search speed: [FULL_RUN_PROCESS.md §0](FULL_RUN_PROCESS.md#0-set-up-t
 | **Single-game rando** | SM-rando M1 vertical slice + held-out BC candidate; ALTTP-rando M1 | Seed ROM integration and S/T early tips |
 | Linear combat | Final Fight M3→M4 | Natural-entry and Stage 3 continuity |
 | Platforming | Magical Quest / Joe & Mac M2→M3 | First room/segment clears |
-| Graph navigation | Super Metroid M5→M6; ALTTP M1; Metroid M5 | SM: Gravity on Phantoon; ALTTP: beyond opening; Metroid: first missiles |
+| Graph navigation | Super Metroid M5→M6; ALTTP M1 | SM: Gravity on Phantoon; ALTTP: beyond opening |
 | Randomizer proof | SMZ3 M2→M3 | Prefer single-game S/T first; then multi-seed SMZ3 |
 | Continuous control | F-Zero / Pilotwings M2→M3 | First lap / lesson objective |
 | NES library | 6 at M8, 9 at Clean M7 (15 / 15 full-game verified) | M8 audiovisual captures for the 9 M7 games |
@@ -117,10 +117,10 @@ Setup and search speed: [FULL_RUN_PROCESS.md §0](FULL_RUN_PROCESS.md#0-set-up-t
 | Phase | Status |
 |-------|--------|
 | 0 Harness validation | Great Waldo verified; fighters supply match fixtures; NES harness parity (fceumm) |
-| 1 Linear full-game clears | TMNT IV done; Final Fight / SDD / Rival Turf in flight; NES Contra and Punch-Out done (M8), TMNT II at M3, TMNT I and III at M1 |
+| 1 Linear full-game clears | TMNT IV done; Final Fight / SDD / Rival Turf in flight; NES Contra and Punch-Out!! done (M8), TMNT I / II / III at Clean M7 |
 | 2 Continuous control | Boot/instrumentation only; Battle Clash blocked |
-| 3 Platforming | Magical Quest / Joe & Mac / SMW / DKC instrumented; NES SMB / SMB3 / Castlevania at M8, Kirby and DuckTales at M4, MM2 at M3, SMB2 at M1 |
-| 4 Graph exploration | Super Metroid leading (M5); Zelda I done (M8); `snes/alttp/` active (M1); NES Metroid at M5; Zelda II at M3 |
+| 3 Platforming | Magical Quest / Joe & Mac / SMW / DKC instrumented; NES SMB / SMB3 / Castlevania at M8, DuckTales / SMB2 / Mega Man 2 / Kirby's Adventure at Clean M7 |
+| 4 Graph exploration | Super Metroid leading (M5); Zelda I done (M8); `snes/alttp/` active (M1); NES Metroid and Zelda II at Clean M7 |
 | 5–6 Campaigns / planning | Harvest is the Phase 6 pioneer trunk (M3 calendar done; crop income + skill composition next) |
 | 7 Adaptive / randomizer | **Elevated:** sm_rando + alttp_rando M0 scaffolds; SMZ3 remains combined proof |
 
@@ -128,8 +128,8 @@ Setup and search speed: [FULL_RUN_PROCESS.md §0](FULL_RUN_PROCESS.md#0-set-up-t
 
 | Metric | Current |
 |--------|---------|
-| Continuous verified clears (M8) | 3 (TMNT IV, Great Waldo Search, SMB) |
-| Games at M5+ | Super Metroid (M5), Metroid NES (M5), Zelda I (M5), SMB (M8), plus TMNT IV / Waldo M8 |
+| Continuous verified clears (M8) | 8 (SNES: TMNT IV, Great Waldo Search; NES: SMB, SMB3, Zelda I, Castlevania, Contra, Punch-Out!!) |
+| Games at M7+ | 17 (8 at M8 + 9 Clean M7 NES titles with dual-core parity confirmed); Super Metroid at M5 |
 | Seed-robust S/T claims | **0** live shuffled-seed (sm_rando fixture dry-run exists) |
 | Shared packages with ≥2 consumers | `retro_harness` core + `platformer` / `fighters` / `adventure` subdomains |
 | Preferred publication class | Clean; assists only with contracts |

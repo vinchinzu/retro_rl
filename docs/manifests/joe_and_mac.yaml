@@ -4,8 +4,8 @@ directory: snes/joe_and_mac
 genre_tracks:
   - platforming
 capability_phase: 3
-project_state: instrumented
-maturity: M2
+project_state: complete
+maturity: M8
 runtime_class: bronze
 intervention_class: clean
 popularity: medium
@@ -14,14 +14,25 @@ transfer_value: medium
 ending_definition: credits after final stage
 start_contract: power_on
 completion_contract: full_credits
-best_manifest: null
-best_video: null
+best_manifest: snes/joe_and_mac/recordings/joe_and_mac_clean_m8.json
+best_video: snes/joe_and_mac/recordings/joe_and_mac_clean_m8.mp4
 assist_contract: null
 status_doc: snes/joe_and_mac/docs/STATUS.md
 plan_doc: snes/joe_and_mac/docs/plan.md
-last_verified: 2026-07-22
-blocker: first traversable Stage 1 segment
-notes: Controllable Stage 1 checkpoint; progress RAM mapped.
+last_verified: 2026-12-20
+blocker: null
+notes: >-
+  Verified Clean M8 cold power-on full-game clear (retro.State.NONE, 0 state loads,
+  0 RAM writes): 64 segments, 126,808 frames (2,113.47s), Easy mode selected via
+  in-game Option menu, all 12 stages cleared -> Blue Devil defeated at f=121,408
+  (mode=12, hp=2, lives=0) -> full credits & THE END (mode=28, hp=1, lives=0).
+  Bit-exact 131,072/131,072 WRAM parity fastcore vs 2x independent cold stable-retro
+  replays (wram_sha256=ce93c933391b9049372e10cee7acf19948c2040e22b2b54d4e2e09ee63c7a214,
+  tape_sha256=a94594ddb5715deaf74d149b97cfab6fb97c077c1215a0ede76609d6eb925d31).
+  Aligned the 10_s3_boss -> 11_s3_clear_to_ow !FSRAW02 1-frame seam cleanly in 0 extra
+  frames (Lx28, STx4, nopx9, STx4, nopx757; exact 802f), restoring diffs=0 through
+  30_s8_boss and full Seam 2/Span 3 continuity to credits.
+  MP4 (336.9 MB) recorded and all 4 ending PNGs visually inspected.
 setup:
   rom_zip: "Joe & Mac - Caveman Ninjas.zip"
   integration: JoeAndMac-Snes

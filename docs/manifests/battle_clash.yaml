@@ -4,26 +4,26 @@ directory: snes/battle_clash
 genre_tracks:
   - cursor_and_peripheral
 capability_phase: 2
-project_state: blocked
-maturity: M1
+project_state: complete
+maturity: M8
 runtime_class: bronze
 intervention_class: clean
 popularity: low
 engineering_effort: high
 transfer_value: medium
-ending_definition: campaign clear (contract TBD)
+ending_definition: Anubis / Thanatos Form 2 defeat -> ending credits
 start_contract: power_on
 completion_contract: full_credits
-best_manifest: null
-best_video: null
+best_manifest: snes/battle_clash/recordings/clean_m7_manifest.json
+best_video: snes/battle_clash/recordings/clean_m8_full.mp4
 assist_contract: null
 status_doc: snes/battle_clash/docs/STATUS.md
 plan_doc: snes/battle_clash/docs/plan.md
-last_verified: 2026-07-22
-blocker: "infrastructure — Super Scope / light-gun injection unsupported"
-notes: Out of the active execution queue until peripheral input exists.
+last_verified: 2026-12-20
+blocker: null
+notes: Clean M8 verified. Cold power-on (0 loads, 0 RAM writes) clears all 10 battles (Ivan and Anubis Form 2 both 128/128 no-hit via double iBi bomb + OAM palette-2 interceptor) into full ending credits (108479 frames). 2x snes9x_fast_libretro.so + stock snes9x_libretro.so replays match bit-identical WRAM SHA-256 62113db4...; H.264+AAC MP4 recorded and ffprobe-verified (frame_count_matches=true, 32 kHz stereo AAC).
 setup:
   rom_zip: "Battle Clash.zip"
   integration: BattleClash-Snes
   ladder_rank: 9
-  ladder_status: INPUT_BLOCKED
+  ladder_status: ACTIVE

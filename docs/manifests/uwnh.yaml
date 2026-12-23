@@ -5,8 +5,8 @@ genre_tracks:
   - simulation_and_scheduling
   - structured_campaign_rpg
 capability_phase: 6
-project_state: segments
-maturity: M5
+project_state: continuous_dry_run
+maturity: M7
 runtime_class: bronze
 intervention_class: clean
 popularity: medium
@@ -15,15 +15,22 @@ transfer_value: high
 ending_definition: João Franco storyline cleared through credits from Clean power-on (verbatim ending dialog detector implemented)
 start_contract: power_on_new_game
 completion_contract: joao_story_credits
-best_manifest: null
+best_manifest: snes/uwnh/recordings/joao_m7_clean_manifest.json
 best_video: null
 assist_contract: null
 status_doc: snes/uwnh/docs/STATUS.md
 plan_doc: snes/uwnh/docs/plan.md
-last_verified: 2026-12-14
-blocker: Naval/duel combat RAM & policies, adventure_fame >= 2000 Chapter 2 Prince Alberto rescue, and full Chapter 2-5 storyline route graph (M6-M8)
-notes: Clean power-on (NONE) -> Ch0 (Equip Rapier + 10 PM Tiara + Sell + Hermes II remodel) -> Ch1 Stonehenge village discovery -> Bordeaux Mordes auto-contract payout verified (17/17 beats in 48,447 frames), plus Bordeaux -> Amsterdam Mercator (Cartography + Contract + Map Report), Timbuktu village discovery, Athens<->Istanbul trade loop (+4,002g), live 98-entry discovery & equipped-item WRAM readers.
+last_verified: 2026-12-23
+blocker: "encode M8 audiovisual capture"
+notes: >-
+  M7: Continuous Clean Bronze power-on clear of João Franco's campaign
+  (2,679,212 frames / 2,511.43s wall, 12/12 segments, 1,035 beats, 0 RAM writes,
+  0 mid-run state loads, adventure_fame=40,045, gold=88,058, 1528-10-27) through
+  Oak 99/99 Venetian Galeass, Catalina ambush evasion, both Turkish fleets
+  evaded, 40,000 fame Lisbon letter, Errol's Plate + Magic Muramasa, Martinez
+  victory, and verbatim Prime Minister ending line. Route is data in
+  characters/joao.py, run by campaign.py.
 setup:
   rom_zip: "Uncharted Waters - New Horizons.zip"
   integration: UnchartedWatersNewHorizons-Snes
-  ladder_status: SEGMENTS
+  ladder_status: FULL_GAME

@@ -28,6 +28,7 @@ ACTIVE_GAME_DIRS = (
     "nes/castlevania",
     "nes/contra",
     "nes/ducktales",
+    "snes/earthbound",
     "snes/f_zero",
     "snes/final_fight",
     "snes/great_waldo_search",
@@ -151,7 +152,7 @@ def test_backticked_workspace_directories_exist() -> None:
         "super_mario_bros",
         "snes_oneshot",  # folded into retro_harness/
     }
-    allowed_future = {"earthbound"}
+    allowed_future: set[str] = set()
     # Common game-local or generic folder names, not repo root workspaces.
     non_workspace = {
         "scripts",

@@ -4,21 +4,21 @@ directory: snes/chrono_trigger
 genre_tracks:
   - structured_campaign_rpg
 capability_phase: 5
-project_state: segmenting
-maturity: M1
+project_state: verified_capture
+maturity: M8
 runtime_class: bronze
 intervention_class: clean
 popularity: high
 engineering_effort: high
 transfer_value: high
-ending_definition: Lavos defeated and credits reached (detector pending)
+ending_definition: Lavos Core defeated and Ending #2 ("Beyond Time") credits reached
 start_contract: power_on_new_game
 completion_contract: lavos_clear_credits
-best_manifest: null
-best_video: null
+best_manifest: snes/chrono_trigger/recordings/m7_rework_poweron/report.json
+best_video: snes/chrono_trigger/recordings/m7_rework_poweron/chrono_trigger_sub10h.mp4
 assist_contract: null
 status_doc: snes/chrono_trigger/docs/STATUS.md
 plan_doc: snes/chrono_trigger/docs/plan.md
-last_verified: 2026-11-16
-blocker: Lab 32, Proto Dome and Factory; full-game completion detector pending
-notes: Continuous power-on through Yakra, Dragon Tank and Guardian to the Arris Dome Bike Key; 190 rows, 326577 frames, zero state loads or RAM writes; exact replay verified; M2 completion instrumentation incomplete.
+last_verified: 2026-12-22
+blocker: null
+notes: "M8 verified Clean full-game clear and sub-10hr 1080p60 MP4! Continuous power-on (m7_rework_poweron, 2408.32s wall) and bit-for-bit input-tape replay (m7_rework_replay, 1868.06s wall, 123,585 RLE rows): 1,287/1,287 rows passed, 0 state loads, 0 RAM writes, 2,144,088 frames (~9h55m35s emulated — saved 450,070 frames / 2.08h over prior m7_poweron via ConfigFast Battle Speed 1/Wait, B dash, faster dialogue/battle cadence, and stall fixes). Completion latched via CompletionTracker: lavos_core_won_frame=2,123,695, credits_start_frame=2,143,950, game_complete_frame=2,144,069, ending_variant=2 ('Beyond Time'), credits_kind=field, final.location=0x056. Exact replay parity across frames, completion frames, ending_variant, final snapshot, 23,621 battle events, and final.png SHA-256 (5f2b6bb1499564f4...). Verified M8 MP4 (chrono_trigger_sub10h.mp4, 5.5 GiB, SHA-256 46450b73...): 1920x1080 H.264 @ 60fps, 1,659,238 frames (07:40:54, sub_10h=true), continuous pitch-preserved AAC stereo audio (32000 Hz), 2x boring/grind fights + 1.25x transitions + 1x cutscenes/bosses/ending while preserving true emulated frame count (F2144088) and final timer (09:55:34). test_completion.py 3/3, test_video_speedup.py 6/6, rom_smoke 3/3 passed."
