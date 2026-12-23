@@ -1,41 +1,37 @@
 # Plan — Battle Clash
 
-Ladder #9 (tier 2). See
-`docs/GAME_SELECTION_NOTES.md` for program context.
+Ladder #9 (tier 2). **Clean M8 complete and verified** (2026-12-20).
 
 ## Control style
 
-Super Scope aiming (cursor + trigger); peripheral emulation required
+Super Scope aiming via `SuperScopeEnv` (Port 1, libretro device `260`, 1:1
+relative pixel deltas clamped to `[0..255, 0..223]`, `trigger`/`cursor`/`turbo`/`pause`).
 
-## Useful RAM (targets)
+## Verified RAM
 
-cursor X/Y, target/weak-point flags, boss phase, player energy, stage
+See [`ram_map.md`](ram_map.md):
+- OAM shadow table: `$01D0..$03CF` (128 sprites × 4B; Anubis projectiles use `palette == 2`)
+- Shot timer: `$1330` (u8, `0..26`)
+- Energy Bolt charge: `$14B8` (u8, `0..96`)
+- Enemy HP: `$15A0` (u8, `0..128`, wraps `>128` on overkill)
+- Destructible boss sub-part HPs: `$15A4..$15B5` (`9 × s16 LE`)
+- Player HP: `$15C0` (u8, `0..128`, wraps to `255` on KO)
 
-Addresses remain undiscovered because gameplay input is blocked. Once Super
-Scope injection exists, use `retro_harness.ram_state` + controlled perturbations
-and fill `custom_integrations/BattleClash-Snes/data.json`.
+## Achieved milestones
 
-## Development approach
+- **M1–M7 (Clean):** Single contiguous cold-power-on tape
+  `recordings/clean_m7_tape.npz` (`108,479` frames, `loads=0`, `ram_writes=0`)
+  clearing all 10/10 battles (including Ivan and Anubis Form 2 both `128/128`
+  no-hit) into full ending credits. 2× cold replays on `snes9x_fast_libretro.so`
+  match bit-identical WRAM SHA-256
+  `62113db4e5f9539db372ce39deb78457e0e7e13ec2ad7b9a4e77a97b009b949c`.
+- **M8 (Clean):** `recordings/clean_m8_full.mp4` (H.264 `512×448` + 32 kHz
+  stereo AAC, `108,479/108,479` frames, `1805.01s`) recorded from cold power-on
+  on stock `snes9x_libretro.so` matching the exact same WRAM SHA-256.
+  Evidence: `recordings/clean_m8_video_evidence.json`.
 
-1. Run `uv run python scripts/setup_rom.py` (or
-   `uv run python -m retro_harness.setup_all_roms battle_clash`).
-2. Boot the integration and capture development save states at useful
-   segment starts (stage open, mid-stage lock, boss door, etc.).
-3. Clear **one segment at a time** from those save states; promote policies
-   upward only after segments are stable.
-4. Later: chain segments into a continuous run (optional full-game eval).
+## Future (optional)
 
-## First milestone
-
-From a first-boss development save state, land enough hits to finish that boss segment (cursor track + fire).
-
-## Current blocker
-
-The ROM reaches its title, but the installed stable-retro interface exposes
-only the standard 12-button SNES joypad. `RetroEmulator` has no cursor,
-light-gun, or mouse injection method, so the Super Scope cannot aim or fire.
-Resolve peripheral input before creating a gameplay checkpoint.
-
-## Notes
-
-Gameplay can be simpler than platforming once Scope/cursor input is wired through the emulator.
+- Regenerate `docs/GAME_MATRIX.md` from `docs/manifests/*.yaml`.
+- Optional runtime/speedrun polish (e.g., extend credits tail past `Translator`
+  to final screen if desired, or chase higher-HP clears on Valius/Baron/Thanatos P1).

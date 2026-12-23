@@ -1,27 +1,26 @@
 # Agent Instructions — battle_clash
 
-Scripted SNES completion agent for **Battle Clash** (cursor/peripheral track; blocked infrastructure; maturity M1).
+Scripted SNES completion agent for **Battle Clash** (cursor/peripheral track; Super Scope unblocked via direct libretro driver; maturity M5).
 
 ## Identity
 
 | Field | Value |
 |-------|-------|
-| Status | input blocked |
+| Status | active — unblocked (final cold chain to Anubis remaining) |
 | Integration | `BattleClash-Snes` |
 | Shared ROM zip | `roms/Super Nintendo/Battle Clash.zip` |
 | Local ROM | `battle_clash/roms/` (via `scripts/setup_rom.py`) |
 
-## Purpose
+## Key commands
 
-Build a reliable segment/policy stack for Battle Clash: discover useful RAM,
-script controllers from development save states, then later stitch segments into
-longer continuous runs. Full title-to-credits continuous evaluation is a later
-goal, not the first milestone.
+- `uv run python -m snes.battle_clash.solve_campaign both`
+- `uv run python -m snes.battle_clash.chain_m7`
+- `QT_QPA_PLATFORM=offscreen uv run pytest snes/battle_clash/tests/ -q`
 
 ## Next milestone
 
-Add Super Scope cursor/trigger injection to the emulator bridge, then reach the
-first boss.
+Close the Stage 10 (Anubis Form 2) cold-chain handoff from `chain_s10_exact.state`
+and run 2x cold power-on replay verification to promote `M5 -> M7`.
 
 ## Norms
 

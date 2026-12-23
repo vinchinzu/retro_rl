@@ -101,9 +101,10 @@ class Field:
         # (x, y, button) steps the game refused although this model allowed them.
         self.refused = refused or set()
         self.mask = (ram[0x1D1E], ram[0x1D1F])
-        self.width, self.height = ram[0xBCB] * 16, ram[0xBCD] * 16
         start, end = word(rom, 0x250000 + self.location * 2), word(rom, 0x250002 + self.location * 2)
         self.exits = [rom[0x250000 + o:0x250007 + o] for o in range(start, end, 7)]
+        self.width = ram[0xBCB] * 16
+        self.height = max(ram[0xBCD], max((e[1] + 2 for e in self.exits), default=0)) * 16
         party = {word(ram, 0x197 + i) for i in (0, 2, 4)}
         self.solids = [
             (word(ram, 0x1800 + s), word(ram, 0x1880 + s), s // 2)
@@ -268,7 +269,7 @@ class World:
         col, row = x >> 3, y >> 3
         return bool(self.prop(col - 1, row - 1) & self.prop(col, row - 1) & 4)
 
-    def path(self, x: int, y: int, done):
+    def path(self, x: int, y: int, done, *, fly: bool = False):
         start = (x, y)
         parent = {start: None}
         queue = deque([start])
@@ -286,7 +287,7 @@ class World:
                 return legs, parent
             for name, (dx, dy) in DIRS.items():
                 nxt = ((node[0] + dx * 8) % 1536, (node[1] + dy * 8) % 1024)
-                if nxt not in parent and self.free(*nxt):
+                if nxt not in parent and (fly or self.free(*nxt)):
                     parent[nxt] = (node, name)
                     queue.append(nxt)
         return None, parent

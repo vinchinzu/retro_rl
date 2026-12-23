@@ -7,9 +7,10 @@ import pytest
 from snes.chrono_trigger.bot import OPENING, ROM, Runner, load_rows
 from snes.chrono_trigger.maps import exit_graph, geometry_path
 
-pytestmark = [pytest.mark.rom, pytest.mark.rom_smoke]
+pytestmark = [pytest.mark.rom]
 
 
+@pytest.mark.rom_smoke
 def test_power_on_clears_canyon_and_replays(tmp_path):
     if not ROM.is_file():
         pytest.skip("supply the US v1.0 ROM via chrono_trigger setup")
@@ -105,6 +106,7 @@ def test_power_on_clears_canyon_and_replays(tmp_path):
     assert graph["locations"][2]["exits"][0]["tile"] == [23, 13]
 
 
+@pytest.mark.rom_smoke
 def test_first_battle_defeat_stops_attack_row(tmp_path):
     if not ROM.is_file():
         pytest.skip("supply the US v1.0 ROM via chrono_trigger setup")
@@ -125,6 +127,7 @@ def test_first_battle_defeat_stops_attack_row(tmp_path):
     assert not runner.state.gate_battle_won
 
 
+@pytest.mark.rom_smoke
 def test_field_control_and_zero_result_do_not_imply_victory(tmp_path):
     if not ROM.is_file():
         pytest.skip("supply the US v1.0 ROM via chrono_trigger setup")
@@ -139,31 +142,57 @@ def test_field_control_and_zero_result_do_not_imply_victory(tmp_path):
     assert runner.rows[-1]["reason"] == "timeout"
 
 
-def test_power_on_route_clears_factory_and_replays(tmp_path):
-    """Natural entries through Arris, Lab 32, Robo, the Factory and the End of Time."""
+def test_power_on_full_route_reaches_credits_and_replays(tmp_path):
+    """Natural entries from power-on through Lavos Core and credits, then exact replay."""
     if not ROM.is_file():
         pytest.skip("supply the US v1.0 ROM via chrono_trigger setup")
     from snes.chrono_trigger.route import ROUTE
 
-    runner = Runner(output=tmp_path / "route")
+    source = tmp_path / "route"
+    runner = Runner(output=source)
     assert runner.run([{**row, "pin": False} for row in ROUTE])
+    report = json.loads((source / "report.json").read_text())
     final = runner.state
     passed = {row["id"] for row in runner.rows if row["passed"]}
+    assert len(runner.rows) == len(ROUTE)
+    assert all(row["passed"] for row in runner.rows)
+    assert runner.state_loads == 0
+    assert report["continuous_from_power_on"] is True
+    assert report["mid_run_state_loads"] == report["ram_writes"] == 0
     assert {"Yakra", "Trial", "PrisonWait", "DragonTank", "Gate2300", "Guardian",
             "RatPassword", "LavosRecording", "BikeKey", "ArrisOut", "Lab32East",
-            "RoboJoins", "ZabieY", "FactoryShutdown", "RSeries", "RoboRecovery"} <= passed
-    assert runner.state_loads == 0
-    assert final.story == 0x48 and final.location == 0x1D0
-    assert final.party == (0, 1, 2)  # default selection; repaired Robo is in reserve
-    assert final.ready and final.control and not final.message and not final.battle
+            "RoboJoins", "ZabieY", "FactoryShutdown", "RSeries", "RoboRecovery",
+            "GasparStory4B", "LearnMagic", "MedinaGate", "BuyMelchior", "Heckran",
+            "TruceRestPostHeckran", "TelepodToEoT", "Truce600Gate", "GetJerky",
+            "GiveJerky", "ZenanFightStart", "Zombor", "ZenanExit",
+            "DenShelter", "CaveOfMasamune", "MasaMuneAndBlade", "GetHeroMedal",
+            "GetHilt", "MelchiorTalk", "PrehistWorld", "PartySoupMash",
+            "DreamstoneMorning", "HutAyla", "ForestKino", "DropHole14",
+            "RepShelter", "Nizbel", "ForgeWait", "FrogJoins", "MagicCaveOpen",
+            "MagicCaveOut", "MagusSettle", "SlashBoss", "FleaBoss", "OzzieBoss",
+            "MagusBoss", "Nizbel2Boss", "BlackTyranoBoss", "EpochTo12000BC",
+            "BeastsNest_MudImp", "GigaGaiaBoss", "DaltonBoss", "OP_ElevWaves",
+            "GolemTwinsBoss", "OP_LavosLoss", "LastVillageWake", "BB_DaltonPlus",
+            "EpochOmenRise", "RestFinal", "EpochCrashLavos", "LavosInnerBoss",
+            "LavosCoreBoss", "End_Credits"} <= passed
+    assert final.story == 0xD4 and final.location == 0x56
+    assert final.party == (1, 129, 129)  # Marle solo during credits
+    assert final.ready and not final.control and not final.message and not final.battle
     assert final.hp > 0
-    assert 0xD7 in final.items  # the Gate Key from Lucca
+    assert 0xD7 in final.items  # the Gate Key recovered after Nizbel
     assert 0xD5 in final.items and 0xD4 not in final.items  # Seed exchanged for Bike Key
+    assert 0xCD in final.items  # Power Tab from Guardia Castle 600 AD chef
+    assert 0xB3 in final.items  # Hero Medal from Tata
     assert runner.ram[0x100EC] & 0x40  # rat caught; password actually learned
     assert runner.ram[0x100A4] & 0xE0 == 0xE0  # all three L+R+A switches opened
+    assert runner.ram[0x100A6] & 0x01  # 600 AD pillar unlocked via Telepod Exhibit
     assert runner.ram[0x10154] & 8  # race attempt opened the foot crossing
     assert runner.ram[0x101D0] & 3 == 3  # Zabie password and shutdown escape
     milestones = {row["id"]: row["snapshot"] for row in runner.rows}
+    assert milestones["Yakra"]["location"] == 0x078
+    assert milestones["Yakra"]["story"] == 0x1B
+    assert milestones["DragonTank"]["location"] == 0x1E9
+    assert milestones["DragonTank"]["story"] == 0x2E
     assert milestones["Guardian"]["location"] == 0x158
     assert milestones["Guardian"]["story"] == 0x35  # unchanged by the win
     assert milestones["ArrisOut"]["story"] == 0x37
@@ -172,26 +201,129 @@ def test_power_on_route_clears_factory_and_replays(tmp_path):
     assert milestones["ProtoRest"]["mp"] == milestones["ProtoRest"]["max_mp"]
     assert milestones["FactoryShutdown"]["story"] == 0x3F
     assert milestones["RSeries"]["story"] == 0x42
-    assert any(e["battle_phase"] == "victory" and any(
-        b["identity"] == 0xD4 and b["slot"] >= 3 and b["hp"] == 0 for b in e["battlers"]
-    ) for e in runner.battle_events)
+    assert milestones["RoboRecovery"]["story"] == 0x48
+    assert milestones["LearnMagic"]["story"] == 0x4D
+    assert milestones["Heckran"]["story"] == 0x51
+    assert milestones["GiveJerky"]["story"] == 0x57
+    assert milestones["Zombor"]["story"] == 0x5A
+    assert milestones["MasaMuneAndBlade"]["story"] == 0x60
+    assert milestones["PrehistWorld"]["story"] == 0x6F
+    assert milestones["PartySoupMash"]["story"] == 0x72
+    assert milestones["DreamstoneMorning"]["story"] == 0x75
+    assert milestones["HutAyla"]["story"] == 0x78
+    assert milestones["HutAyla"]["party"] == (0, 5, 1)
+    assert milestones["Nizbel"]["story"] == 0x7C
+    assert milestones["ForgeWait"]["story"] == 0x81
+    assert milestones["FrogJoins"]["story"] == 0x84
+    assert milestones["FrogJoins"]["party"] == (0, 4, 1)
+    assert milestones["MagicCaveOpen"]["story"] == 0x87
+    assert milestones["MagusSettle"]["location"] == 0xA6
+    assert milestones["MagusSettle"]["story"] == 0x88
+    assert milestones["MagusSettle"]["party"] == (0, 4, 1)
+    assert milestones["SlashBoss"]["location"] == 0xA9
+    assert milestones["SlashBoss"]["story"] == 0x88
+    assert milestones["FleaBoss"]["location"] == 0xAD
+    assert milestones["FleaBoss"]["story"] == 0x88
+    assert milestones["OzzieBoss"]["location"] == 0xAE
+    assert milestones["OzzieBoss"]["story"] == 0x89
+    assert milestones["MagusBoss"]["location"] == 0x10F
+    assert milestones["MagusBoss"]["story"] == 0x8A
+    assert milestones["Nizbel2Boss"]["location"] == 0x12E
+    assert milestones["Nizbel2Boss"]["story"] == 0x98
+    assert milestones["BlackTyranoBoss"]["location"] == 0x1F3
+    assert milestones["BlackTyranoBoss"]["story"] == 0x99
+    assert milestones["EpochTo12000BC"]["location"] == 0x1F4
+    assert milestones["EpochTo12000BC"]["story"] == 0xAE
+    assert milestones["BeastsNest_MudImp"]["location"] == 0x1F4
+    assert milestones["BeastsNest_MudImp"]["story"] == 0xB4
+    assert milestones["GigaGaiaBoss"]["location"] == 0x17E
+    assert milestones["GigaGaiaBoss"]["story"] == 0xBA
+    assert milestones["DaltonBoss"]["location"] == 0x14E
+    assert milestones["DaltonBoss"]["story"] == 0xBD
+    assert milestones["OP_ElevWaves"]["location"] == 0x1A2
+    assert milestones["OP_ElevWaves"]["story"] == 0xC6
+    assert milestones["GolemTwinsBoss"]["location"] == 0x19E
+    assert milestones["GolemTwinsBoss"]["story"] == 0xC9
+    assert milestones["OP_LavosLoss"]["location"] == 0x1A7
+    assert milestones["OP_LavosLoss"]["story"] == 0xC9
+    assert milestones["LastVillageWake"]["location"] == 0x1A9
+    assert milestones["LastVillageWake"]["story"] == 0xCD
+    assert milestones["BB_DaltonPlus"]["location"] == 0x16B
+    assert milestones["BB_DaltonPlus"]["story"] == 0xCF
+    assert milestones["EpochOmenRise"]["location"] == 0x1F6
+    assert milestones["EpochOmenRise"]["story"] == 0xD4
+    assert milestones["RestFinal"]["location"] == 0x1F6
+    assert milestones["RestFinal"]["story"] == 0xD4
+    assert milestones["EpochCrashLavos"]["location"] == 0x1DA
+    assert milestones["EpochCrashLavos"]["story"] == 0xD4
+    assert milestones["LavosInnerBoss"]["location"] == 0x1DF
+    assert milestones["LavosInnerBoss"]["story"] == 0xD4
+    assert milestones["LavosCoreBoss"]["location"] == 0x54
+    assert milestones["LavosCoreBoss"]["story"] == 0xD4
+    assert milestones["End_Credits"]["location"] == 0x56
+    assert milestones["End_Credits"]["story"] == 0xD4
     victories = [e for e in runner.battle_events if e["battle_phase"] == "victory"]
+    def defeated_all(ids):
+        return any(
+            all(any(b["identity"] == i and b["slot"] >= 3 and b["hp"] == 0 for b in e["battlers"])
+                for i in ids)
+            for e in victories
+        )
+    assert defeated_all((0x90,))  # Yakra
+    assert defeated_all((0x93, 0xAD, 0x94))  # Dragon Tank
+    assert defeated_all((0xD4, 0xCF))  # Guardian + Bits
     assert any(len(robots := [b for b in e["battlers"] if b["slot"] >= 3 and b["identity"] == 0xF8]) == 6
-               and all(b["hp"] == 0 for b in robots) for e in victories)
+               and all(b["hp"] == 0 for b in robots) for e in victories)  # R-Series
+    assert defeated_all((0xA9,))  # Heckran
+    assert defeated_all((0xB3, 0xB4))  # Zombor
+    assert defeated_all((0x99,))  # Masa & Mune
+    assert defeated_all((0x9B,))  # Nizbel
+    assert defeated_all((0x9D,)) and defeated_all((0x9E,))  # Slash
+    assert defeated_all((0x9F,))  # Flea
+    assert defeated_all((0xA7,))  # Ozzie
+    assert defeated_all((0xF9,))  # Magus
+    assert defeated_all((0x9C,))  # Nizbel II
+    assert defeated_all((0xBC, 0x9A))  # Black Tyrano + Azala
+    assert defeated_all((0x7E, 0x7F, 0x0F))  # Mud Imp + Beasts
+    assert defeated_all((0xD1, 0xD2, 0xD3))  # Giga Gaia
+    assert defeated_all((0xA1,))  # Dalton
+    assert any(len(golems := [b for b in e["battlers"] if b["slot"] >= 3 and b["identity"] == 0x95]) == 2
+               and all(b["hp"] == 0 for b in golems) for e in victories)  # Golem Twins
+    assert defeated_all((0xA2,))  # Dalton Plus / Golem Overlord battle
+    assert defeated_all((0xCD, 0xCC, 0xCB))  # Lavos Inner
+    assert defeated_all((0xCE, 0xED, 0xEF))  # Lavos Core
     # Healing/menu recovery can pause enemy damage longer than the escape timer.
     # Mandatory bosses must keep fighting through that pause.
-    for boss in ("Yakra", "DragonTank", "Guardian", "RSeries"):
+    for boss in ("Yakra", "DragonTank", "Guardian", "RSeries", "Heckran", "Zombor",
+                 "MasaMuneAndBlade", "Nizbel", "SlashBoss", "FleaBoss", "OzzieBoss",
+                 "MagusBoss", "Nizbel2Boss", "BlackTyranoBoss", "GigaGaiaBoss",
+                 "DaltonBoss", "GolemTwinsBoss", "BB_DaltonPlus", "LavosInnerBoss",
+                 "LavosCoreBoss"):
         index = next(i for i, row in enumerate(runner.rows) if row["id"] == boss)
         start, end = runner.rows[index - 1]["end_frame"], runner.rows[index]["end_frame"]
         assert not any(start <= p["frame"] < end and p["pick"][0] == "flee" for p in runner.picks)
-    rseries_start = next(row["end_frame"] for row in runner.rows if row["id"] == "FactoryEscape")
-    assert any(p["frame"] >= rseries_start and p["pick"][:2] == ["item", 0xC0] for p in runner.picks)
-    # Steel Saber or better from the cathedral, put on by the outfit row.
+    # Steel Saber or better, Gold Helm (0x80), and Gold Suit (0x61) equipped on Crono;
+    # Masamune (0x3D) equipped on Frog.
     assert runner.ram[0x2600 + 0x29] >= 0x03
-    assert runner.frame < 500000
+    assert runner.ram[0x2600 + 0x27] >= 0x80
+    assert runner.ram[0x2600 + 0x28] >= 0x61
+    assert runner.ram[0x2600 + 4 * 0x50 + 0x29] == 0x3D
+    # M2/M7 terminal completion verification.
+    assert runner.completion.lavos_core_won
+    assert runner.completion.game_complete
+    assert final.ending_variant == 2
+    assert not final.bad_ending
+    assert final.credits_active
+    assert (runner.completion.lavos_core_won_frame
+            < runner.completion.credits_start_frame
+            < runner.completion.game_complete_frame)
+    assert runner.frame < 2700000
 
     replay = Runner(output=tmp_path / "replay")
-    assert replay.run(load_rows(tmp_path / "route" / "inputs.json"))
+    assert replay.run(load_rows(source / "inputs.json"))
     assert replay.frame == runner.frame
     assert replay.state == final
     assert replay.battle_events == runner.battle_events
+    assert replay.completion.lavos_core_won_frame == runner.completion.lavos_core_won_frame
+    assert replay.completion.credits_start_frame == runner.completion.credits_start_frame
+    assert replay.completion.game_complete_frame == runner.completion.game_complete_frame

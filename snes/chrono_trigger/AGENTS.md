@@ -8,7 +8,16 @@ Route work starts with [docs/plan.md](docs/plan.md); verified progress is
 
 - `run` without `--state` is the continuous power-on route. `--state` is
   practice only. `--from ROW` loads its predecessor's pin; `--until ROW`
-  includes that row. Replay the full controller tape from power-on after edits.
+  includes that row; `--no-pins` skips saving pins. Replay the full
+  controller tape from power-on after edits.
+- Video speedup / M8 capture scripts live in `snes/chrono_trigger/scripts/`:
+  `video_speedup.py` (build `speed_plan.json`), `render_video.py` (power-on
+  tape -> 1080p60 H.264+AAC MP4 at `1x` or sub-10hr `speedup`, preserving
+  true emulated frame count & final timer), `speedup_video.py` (post-process
+  an existing 1x MP4).
+- Settings WRAM: `$2990` bits 0..2 = Battle Speed (`0..7` for `1..8`),
+  bit 6 (`0x40`) = Active (`0` = Wait); `$2991` bits 3..5 = Battle Msg Speed.
+  `config_fast` sets these cleanly via the vanilla `X` Settings menu.
 - Authoring: `uv run python -m snes.chrono_trigger.dev --help` lists
   scout/explore/script/keys. Use `scout PIN '[rows]' --save NAME`
   for bounded experiments; `explore` loads search states and is practice only.

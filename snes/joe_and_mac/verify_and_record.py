@@ -37,7 +37,6 @@ ROUTE_SEGMENTS: tuple[str, ...] = (
     "04_ow_to_s2",
     "05_s2_run",
     "06_s2_boss",
-    "06_s2_boss_p2",
     "07_s2_clear_to_ow",
     "08_ow_to_s3",
     "09_s3_climb",
@@ -98,7 +97,7 @@ ROUTE_SEGMENTS: tuple[str, ...] = (
 
 
 def stitch_segments() -> tuple[np.ndarray, list[dict[str, Any]], int]:
-    """Load and concatenate all 65 Clean route segments; return (actions, seg_records, boss_defeat_frame)."""
+    """Load and concatenate all 64 Clean route segments; return (actions, seg_records, boss_defeat_frame)."""
     parts: list[np.ndarray] = []
     seg_records: list[dict[str, Any]] = []
     cursor = 0
@@ -129,12 +128,17 @@ def verify_fastcore(full_actions: np.ndarray, boss_defeat_frame: int) -> tuple[s
     t0 = time.monotonic()
     cold_state = (BUILD_DIR / "cold_poweron.state").read_bytes()
     env = make_jm_fast_env(cold_state)
+    # Capture reference WRAM before replaying from cold_state: fastcore shares one global C core per process.
     _, st_boss_ref, _ = load_segment("46_blue_devil")
-    ref_boss = make_jm_fast_env(st_boss_ref)
+    if not env.em.set_state(st_boss_ref):
+        raise RuntimeError("verify_fastcore: failed to load 46_blue_devil reference state")
+    ref_boss_wram = bytes(env.wram)
+    if not env.em.set_state(cold_state):
+        raise RuntimeError("verify_fastcore: failed to load cold_poweron.state")
     for i in range(len(full_actions)):
         env.step(full_actions[i])
         if i + 1 == boss_defeat_frame:
-            if bytes(env.wram) != bytes(ref_boss.wram):
+            if bytes(env.wram) != ref_boss_wram:
                 raise RuntimeError(f"fastcore WRAM mismatch at boss_defeat_frame={boss_defeat_frame}!")
             print(
                 f"[fastcore] Exact WRAM match at Blue Devil defeat (f={boss_defeat_frame})! "
@@ -159,6 +163,7 @@ def make_cold_retro_env() -> Any:
         GAME_ID,
         state=retro.State.NONE,
         inttype=retro.data.Integrations.CUSTOM_ONLY,
+        use_restricted_actions=retro.Actions.ALL,
         render_mode=None,
     )
 

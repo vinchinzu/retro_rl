@@ -17,7 +17,6 @@ from collections import deque
 import contextlib
 import io
 import json
-from pathlib import Path
 import sys
 
 from .bot import GAME_DIR, Runner
