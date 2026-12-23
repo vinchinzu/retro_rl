@@ -21,7 +21,7 @@ for path in (ROOT_DIR, PROJECT_DIR):
 
 from retro_harness.env import make_env
 from retro_harness.controls import SNES_RIGHT, SNES_X
-from uwnh.uwnh_bot import DEFAULT_STATE, GAME_ID, REQUIRED_STATES, integration_ready
+from uwnh.rom_manager import DEFAULT_STATE, GAME_ID, REQUIRED_STATES, integration_ready
 
 
 class TestBootstrapLayout(unittest.TestCase):

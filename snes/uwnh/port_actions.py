@@ -1,261 +1,23 @@
-"""Port-agnostic Task-protocol facility automation and ROM item catalog.
+"""Port-agnostic counter automation: Inn, Item Shop, Shipyard, Guild, Bar.
 
-Owns all reusable, Clean (zero RAM writes, zero state loads) port facility tasks
-built on top of live 32x32 WRAM tilemap navigation (``TilemapWalkTask``), indoor
-clerk lookup (``EnterAndTalkToClerkTask``), live 2D cursor feedback
-(``0xE233..0xE237``), and the live ASCII input buffer (``0x0056``):
-
-- ``HarborDepartTask``: walk to Harbor, auto-supply, cast off to open sea.
-- ``InnRestTask``: default 8:00 AM or custom 24-hour wake-up rest.
-- ``MarketTradeTask``: 2D cursor sell-all + commodity buy with cargo/gold checks.
-- ``ItemShopTask``: buy item by slot or sell item by slot/item_id (e.g. Tiara).
-- ``ShipyardTask``: buy used/new ship, repair, sell, remodel capacity, invest.
-- ``GuildTask``: Adventurer's Guild jobs, Round Earth Society donations, and
-  Collector Mansion discovery reports (e.g. Professor Mordes in Bordeaux).
-- ``BarTask``: recruit/dismiss sailors and treat crew / trigger bar rumors.
+Every task walks from town to the building, works its menus from live cursor
+(``0xE233..0xE237``) and prompt (``0x0056``) feedback, and returns to town.
+The Harbor lives in ``harbor_entry``, the Market in ``trade_corridor``.
 """
 
 from __future__ import annotations
 
-from retro_harness.controls import (
-    SNES_DOWN,
-    SNES_LEFT,
-    SNES_RIGHT,
-    SNES_START,
-    SNES_UP,
-)
-from retro_harness.protocol import ActionResult, TaskResult, TaskStatus, WorldState
+from retro_harness.protocol import TaskResult, WorldState
 
-from .harbor_entry import HarborDepartTask  # noqa: F401 — re-exported
-from .port_menu import EquipItemTask  # noqa: F401 — re-exported
-from .nav_primitives import (
-    IDLE,
-    PRESS_A,
-    PRESS_B,
-    make_action,
-)
-from .town_tasks import (
-    EnterAndTalkToClerkTask,
-    ExitBuildingWalkTask,
-    TilemapWalkTask,
-)
-from .trade_corridor import MarketTradeTask, resolve_market_buy_slot  # noqa: F401 — re-exported
+from .items import item_name
+from .nav_primitives import IDLE, PRESS_A, PRESS_B, PRESS_LEFT, PRESS_RIGHT, PRESS_UP
+from .task_base import PromptInputDriver, format_inn_checkout_prompt
+from .town_tasks import FacilityTask
 from .uwnh_screens import Screen, detect_screen, is_controllable_town
-from .uwnh_state import UwnhState, read_prompt_text, read_state
-
-PRESS_START = make_action(SNES_START)
-PRESS_DOWN = make_action(SNES_DOWN)
-PRESS_UP = make_action(SNES_UP)
-PRESS_LEFT = make_action(SNES_LEFT)
-PRESS_RIGHT = make_action(SNES_RIGHT)
-
-# Legacy per-port door coordinates retained for mission_planner / town_tasks compat.
-BUILDING_COORDS: dict[int, dict[str, tuple[int, int]]] = {
-    0: {
-        "inn": (8, 9),
-        "market": (14, 9),
-        "harbor": (7, 8),
-        "guild": (11, 7),
-        "bank": (10, 9),
-        "shipyard": (7, 9),
-    },
-    64: {
-        "inn": (5, 4),
-        "item_shop": (9, 4),
-    },
-}
+from .uwnh_state import UwnhState, read_discoveries, read_flagship_crew, read_prompt_text, read_state
 
 
-# ---------------------------------------------------------------------------
-# Shared Prompt & Pulse Primitives
-# ---------------------------------------------------------------------------
-
-
-def _format_inn_checkout_prompt(target_hour: int) -> str:
-    """Format a 24-hour wake-up hour (0..23) as the 3-char Inn prompt string (e.g. '02A', '12P')."""
-    hour = target_hour % 24
-    hh12 = 12 if (hour % 12) == 0 else (hour % 12)
-    ampm = "A" if hour < 12 else "P"
-    return f"{hh12:02d}{ampm}"
-
-
-class _PromptInputDriver:
-    """Drive UWNH's live ASCII digit/AM-PM prompt (``0x0056``) to a target string and confirm.
-
-    Works identically for Market quantities, Inn checkout times, Bar crew counts,
-    Shipyard remodel bunks/guns, Shipyard investments, and Church donations.
-    """
-
-    def __init__(self, target_text: str) -> None:
-        self.target_text = target_text
-        self._col = 0
-        self._cooldown = 0
-        self._pending_btn = None
-        self._hold_left = 0
-        self.confirmed = False
-
-    def step(self, current_text: str) -> tuple[object, str]:
-        if self._hold_left > 0 and self._pending_btn is not None:
-            self._hold_left -= 1
-            return self._pending_btn, f"prompt: hold ({current_text}->{self.target_text})"
-        if self._cooldown > 0:
-            self._cooldown -= 1
-            return IDLE, f"prompt: settle ({current_text}->{self.target_text})"
-
-        if current_text == self.target_text:
-            self.confirmed = True
-            self._pending_btn = PRESS_A
-            self._hold_left = 4
-            self._cooldown = 24
-            return PRESS_A, f"prompt: confirm {self.target_text}"
-
-        if len(current_text) != len(self.target_text) or self._col >= len(self.target_text):
-            return IDLE, f"prompt: wait buffer {current_text!r}"
-
-        if current_text[self._col] == self.target_text[self._col]:
-            self._col += 1
-            if self._col < len(self.target_text):
-                self._pending_btn = PRESS_RIGHT
-                self._hold_left = 3
-                self._cooldown = 16
-                return PRESS_RIGHT, f"prompt: next col {self._col}"
-            self.confirmed = True
-            self._pending_btn = PRESS_A
-            self._hold_left = 4
-            self._cooldown = 24
-            return PRESS_A, f"prompt: confirm {self.target_text}"
-
-        cur_ch = current_text[self._col]
-        want_ch = self.target_text[self._col]
-        if cur_ch.isdigit() and want_ch.isdigit():
-            diff = (int(want_ch) - int(cur_ch)) % 10
-            btn = PRESS_UP if diff <= 5 else PRESS_DOWN
-        else:
-            btn = PRESS_UP
-        self._pending_btn = btn
-        self._hold_left = 3
-        self._cooldown = 16
-        return btn, f"prompt: col {self._col} {cur_ch}->{want_ch}"
-
-
-class _FacilityTaskBase:
-    """Shared rising-edge pulse/cooldown + walk/enter/exit helpers for port tasks."""
-
-    name: str = "facility_task"
-
-    def __init__(self, *, exit_after: bool = True, max_frames: int = 5000) -> None:
-        self.exit_after = exit_after
-        self.max_frames = max_frames
-        self._frames = 0
-        self._phase = "init"
-        self._phase_frames = 0
-        self._cooldown = 0
-        self._hold_btn = None
-        self._hold_left = 0
-        self._walk: TilemapWalkTask | None = None
-        self._enter: EnterAndTalkToClerkTask | None = None
-        self._exit: ExitBuildingWalkTask | None = None
-        self._error: str | None = None
-
-    def can_start(self, world: WorldState) -> bool:
-        del world
-        return True
-
-    def _reset_common(self) -> None:
-        self._frames = 0
-        self._phase_frames = 0
-        self._cooldown = 0
-        self._hold_btn = None
-        self._hold_left = 0
-        self._walk = None
-        self._enter = None
-        self._exit = None
-        self._error = None
-
-    def _enter_phase(self, phase: str) -> None:
-        self._phase = phase
-        self._phase_frames = 0
-        self._cooldown = 0
-        self._hold_btn = None
-        self._hold_left = 0
-
-    def _run(self, action, reason: str) -> TaskResult:
-        return TaskResult(status=TaskStatus.RUNNING, action=ActionResult(action=action, reason=f"{self.name}: {reason}"))
-
-    def _ok(self, reason: str) -> TaskResult:
-        return TaskResult(status=TaskStatus.SUCCESS, action=ActionResult(action=IDLE, reason=f"{self.name}: {reason}"))
-
-    def _fail(self, reason: str) -> TaskResult:
-        return TaskResult(status=TaskStatus.FAILURE, reason=f"{self.name}: {reason}")
-
-    def _pulse(self, btn, reason: str, *, hold: int = 5, settle: int = 18) -> TaskResult:
-        self._hold_btn = btn
-        self._hold_left = max(0, hold - 1)
-        self._cooldown = settle
-        return self._run(btn, reason)
-
-    def _tick_hold_or_cooldown(self) -> TaskResult | None:
-        if self._hold_left > 0 and self._hold_btn is not None:
-            self._hold_left -= 1
-            return self._run(self._hold_btn, "hold")
-        if self._cooldown > 0:
-            self._cooldown -= 1
-            return self._run(IDLE, "settle")
-        return None
-
-    def _begin_walk(self, world: WorldState, building: str) -> None:
-        self._walk = TilemapWalkTask(building=building, name=f"walk_{building}")
-        self._walk.reset(world)
-        self._enter_phase("walk")
-
-    def _step_walk_or_enter(
-        self,
-        world: WorldState,
-        *,
-        target_screen: Screen | None,
-        next_phase: str,
-        enter_max_frames: int = 2400,
-    ) -> TaskResult | None:
-        if self._phase == "walk":
-            assert self._walk is not None
-            res = self._walk.step(world)
-            if res.status == TaskStatus.SUCCESS:
-                self._enter = EnterAndTalkToClerkTask(target_screen=target_screen, max_frames=enter_max_frames, name=f"enter_{self.name}")
-                self._enter.reset(world)
-                self._enter_phase("enter")
-                return self._run(IDLE, "enter")
-            return res
-        if self._phase == "enter":
-            assert self._enter is not None
-            res = self._enter.step(world)
-            if res.status == TaskStatus.SUCCESS:
-                self._enter_phase(next_phase)
-                return self._run(IDLE, "menu open")
-            return res
-        return None
-
-    def _begin_exit(self, world: WorldState, reason: str = "done") -> TaskResult:
-        if not self.exit_after:
-            return self._ok(reason)
-        self._exit = ExitBuildingWalkTask(max_frames=1200)
-        self._exit.reset(world)
-        self._enter_phase("exit")
-        return self._run(IDLE, "exit")
-
-    def _step_vertical_menu(self, cur_pos: int, target_pos: int, label: str, *, settle_confirm: int = 30) -> tuple[bool, TaskResult]:
-        """Move vertical cursor to ``target_pos`` and press A once aligned."""
-        if cur_pos != target_pos:
-            btn = PRESS_DOWN if cur_pos < target_pos else PRESS_UP
-            return False, self._pulse(btn, f"{label} cursor {cur_pos}->{target_pos}", settle=14)
-        return True, self._pulse(PRESS_A, f"select {label}", settle=settle_confirm)
-
-
-# ---------------------------------------------------------------------------
-# Inn Rest (default 8:00 AM or custom wake-up hour)
-# ---------------------------------------------------------------------------
-
-
-class InnRestTask(_FacilityTaskBase):
+class InnRestTask(FacilityTask):
     """Port-agnostic: walk to the Inn, rest until ``target_hour``, and return to town."""
 
     def __init__(
@@ -272,14 +34,9 @@ class InnRestTask(_FacilityTaskBase):
         self.only_if_closed = only_if_closed
         self.open_hour_range = open_hour_range
         self.name = name or f"inn_rest({self.target_hour:02d}:00)"
-        self._start_day_hour: tuple[int | None, int | None] = (None, None)
-        self._time_changed = False
-        self._town_stable = 0
-        self._prompt_driver: _PromptInputDriver | None = None
-        self._selected_thumbs_down = False
 
     def reset(self, world: WorldState) -> None:
-        self._reset_common()
+        self._reset_facility()
         state = read_state(world.ram)
         self._start_day_hour = (state.day, state.time_hour)
         self._time_changed = False
@@ -300,16 +57,12 @@ class InnRestTask(_FacilityTaskBase):
     def step(self, world: WorldState) -> TaskResult:
         state = read_state(world.ram)
         screen = detect_screen(state)
-        self._frames += 1
-        self._phase_frames += 1
+        early = self._tick(state)
+        if early is not None:
+            return early
 
         if self._phase == "done":
-            return TaskResult(status=TaskStatus.SUCCESS, action=ActionResult(action=IDLE, reason=f"{self.name}: already open"))
-        if self._frames > self.max_frames:
-            return TaskResult(
-                status=TaskStatus.FAILURE,
-                reason=f"{self.name}: timeout in phase={self._phase} screen={screen} hr={state.time_hour}",
-            )
+            return self._ok("already open")
 
         walk_res = self._step_walk_or_enter(world, target_screen=Screen.INN_MENU, next_phase="inn_menu")
         if walk_res is not None:
@@ -317,41 +70,38 @@ class InnRestTask(_FacilityTaskBase):
 
         if self._phase == "inn_menu":
             if state.game_mode == 0x00 and state.menu_indicator == 0x50 and state.port_id == 0x02:
-                act = PRESS_A if (self._phase_frames % 24) < 5 else IDLE
-                return TaskResult(status=TaskStatus.RUNNING, action=ActionResult(action=act, reason=f"{self.name}: Check In"))
+                return self._beat(PRESS_A, "Check In", period=24, on=5)
             if state.game_mode == 0x00 and state.menu_indicator == 0x0F and state.port_id == 0x2F:
                 if self.target_hour == 8:
                     self._enter_phase("wait_wake")
-                    return TaskResult(status=TaskStatus.RUNNING, action=ActionResult(action=PRESS_A, reason=f"{self.name}: accept 8:00 AM"))
+                    return self._run(PRESS_A, "accept 8:00 AM")
                 if not self._selected_thumbs_down:
                     self._selected_thumbs_down = True
                     self._enter_phase("choose_custom")
-                    return TaskResult(status=TaskStatus.RUNNING, action=ActionResult(action=PRESS_RIGHT, reason=f"{self.name}: select thumbs down"))
-            act = PRESS_A if (self._phase_frames % 20) < 4 else IDLE
-            return TaskResult(status=TaskStatus.RUNNING, action=ActionResult(action=act, reason=f"{self.name}: advance inn ({screen})"))
+                    return self._run(PRESS_RIGHT, "select thumbs down")
+            return self._beat(PRESS_A, f"advance inn ({screen})", period=20)
 
         if self._phase == "choose_custom":
             if screen == Screen.QUANTITY_PROMPT:
-                self._prompt_driver = _PromptInputDriver(_format_inn_checkout_prompt(self.target_hour))
+                self._prompt_driver = PromptInputDriver(format_inn_checkout_prompt(self.target_hour))
                 self._enter_phase("custom_hour")
-                return TaskResult(status=TaskStatus.RUNNING, action=ActionResult(action=IDLE, reason=f"{self.name}: custom time prompt"))
+                return self._run(IDLE, "custom time prompt")
             if self._phase_frames <= 6:
-                return TaskResult(status=TaskStatus.RUNNING, action=ActionResult(action=PRESS_RIGHT, reason=f"{self.name}: hold RIGHT"))
+                return self._run(PRESS_RIGHT, "hold RIGHT")
             if self._phase_frames <= 24:
-                return TaskResult(status=TaskStatus.RUNNING, action=ActionResult(action=IDLE, reason=f"{self.name}: settle RIGHT"))
+                return self._run(IDLE, "settle RIGHT")
             act = PRESS_A if ((self._phase_frames - 25) % 24) < 5 else IDLE
-            return TaskResult(status=TaskStatus.RUNNING, action=ActionResult(action=act, reason=f"{self.name}: confirm thumbs down"))
+            return self._run(act, "confirm thumbs down")
 
         if self._phase == "custom_hour":
             assert self._prompt_driver is not None
             if screen != Screen.QUANTITY_PROMPT and self._prompt_driver.confirmed:
                 self._enter_phase("wait_wake")
-                return TaskResult(status=TaskStatus.RUNNING, action=ActionResult(action=IDLE, reason=f"{self.name}: nap start"))
+                return self._run(IDLE, "nap start")
             if screen == Screen.QUANTITY_PROMPT:
                 act, reason = self._prompt_driver.step(read_prompt_text(world.ram))
-                return TaskResult(status=TaskStatus.RUNNING, action=ActionResult(action=act, reason=f"{self.name}: {reason}"))
-            act = PRESS_A if (self._phase_frames % 20) < 4 else IDLE
-            return TaskResult(status=TaskStatus.RUNNING, action=ActionResult(action=act, reason=f"{self.name}: clear prompt dialog"))
+                return self._run(act, reason)
+            return self._beat(PRESS_A, "clear prompt dialog", period=20)
 
         if self._phase == "wait_wake":
             if (state.day, state.time_hour) != self._start_day_hour or state.port_id == 0x31:
@@ -360,18 +110,14 @@ class InnRestTask(_FacilityTaskBase):
                 if is_controllable_town(state):
                     self._town_stable += 1
                     if self._town_stable >= 6:
-                        return TaskResult(
-                            status=TaskStatus.SUCCESS,
-                            action=ActionResult(action=IDLE, reason=f"{self.name}: woke at {state.time_hour:02d}:00"),
-                        )
-                    return TaskResult(status=TaskStatus.RUNNING, action=ActionResult(action=IDLE, reason=f"{self.name}: settle wake"))
+                        return self._ok(f"woke at {state.time_hour:02d}:00")
+                    return self._run(IDLE, "settle wake")
                 if screen == Screen.INDOOR_WALK and self._phase_frames > 120:
                     return self._begin_exit(world)
             self._town_stable = 0
             if self._phase_frames <= 5:
-                return TaskResult(status=TaskStatus.RUNNING, action=ActionResult(action=PRESS_A, reason=f"{self.name}: confirm wake"))
-            act = PRESS_A if (self._phase_frames % 30) < 4 else IDLE
-            return TaskResult(status=TaskStatus.RUNNING, action=ActionResult(action=act, reason=f"{self.name}: wait nap"))
+                return self._run(PRESS_A, "confirm wake")
+            return self._beat(PRESS_A, "wait nap", period=30)
 
         assert self._exit is not None
         return self._exit.step(world)
@@ -382,7 +128,7 @@ class InnRestTask(_FacilityTaskBase):
 # ---------------------------------------------------------------------------
 
 
-class ItemShopTask(_FacilityTaskBase):
+class ItemShopTask(FacilityTask):
     """Port-agnostic Item Shop automation: buy by shop slot or sell by slot / item ID.
 
     Verified menu signatures:
@@ -397,6 +143,7 @@ class ItemShopTask(_FacilityTaskBase):
         action: str = "buy",  # "buy" | "sell"
         slot: int | None = None,
         item_id: int | None = None,
+        up_to: int | None = None,
         exit_after: bool = True,
         max_frames: int = 5000,
         name: str | None = None,
@@ -407,11 +154,16 @@ class ItemShopTask(_FacilityTaskBase):
         self.action = action
         self.slot = slot
         self.item_id = item_id
+        self.up_to = up_to
         self.name = name or f"item_shop({action}:{item_name(item_id) if item_id is not None else slot})"
-        self._target_slot: int = 0
-        self._pre_gold: int = 0
-        self._pre_items: tuple[int, ...] = ()
-        self._done_action = False
+
+    @staticmethod
+    def _read_shop_items(ram) -> tuple[int, ...]:
+        """Offered item IDs (u16_le) at ``0xE060`` when the Item Shop Buy list is open (up to 5 items)."""
+        base = 0xE060
+        if len(ram) < base + 10:
+            return ()
+        return tuple(int(ram[base + 2 * k]) | (int(ram[base + 2 * k + 1]) << 8) for k in range(5))
 
     @staticmethod
     def _is_top_menu(state: UwnhState) -> bool:
@@ -419,18 +171,19 @@ class ItemShopTask(_FacilityTaskBase):
 
     @staticmethod
     def _is_item_list(state: UwnhState) -> bool:
-        return state.game_mode == 0x00 and state.menu_indicator == 0x50 and state.menu_depth == 0x20 and state.port_id == 0x05
+        return state.game_mode == 0x00 and state.menu_indicator == 0x50 and state.menu_depth == 0x20
 
     @staticmethod
     def _is_confirm(state: UwnhState) -> bool:
         return state.game_mode == 0x00 and state.menu_indicator == 0x0F and state.port_id in (0x24, 0x26)
 
     def reset(self, world: WorldState) -> None:
-        self._reset_common()
+        self._reset_facility()
         state = read_state(world.ram)
         self._pre_gold = state.gold or 0
         self._pre_items = state.items
         self._done_action = False
+        self._resolved_buy_slot = False
 
         if self.action == "sell" and self.item_id is not None:
             if self.item_id not in state.items:
@@ -439,6 +192,12 @@ class ItemShopTask(_FacilityTaskBase):
                 self._phase = "done"
                 return
             self._target_slot = state.items.index(self.item_id)
+        elif self.action == "buy" and self.item_id is not None and self.up_to is not None:
+            if state.items.count(self.item_id) >= self.up_to or len(state.items) >= 20:
+                self._done_action = True
+                self._phase = "done"
+                return
+            self._target_slot = self.slot or 0
         else:
             self._target_slot = self.slot or 0
 
@@ -452,20 +211,12 @@ class ItemShopTask(_FacilityTaskBase):
     def step(self, world: WorldState) -> TaskResult:
         state = read_state(world.ram)
         screen = detect_screen(state)
-        self._frames += 1
-        self._phase_frames += 1
+        early = self._begin_step(state)
+        if early is not None:
+            return early
 
         if self._phase == "done":
-            return TaskResult(status=TaskStatus.SUCCESS, action=ActionResult(action=IDLE, reason=f"{self.name}: nothing to sell"))
-        if self._frames > self.max_frames:
-            return TaskResult(
-                status=TaskStatus.FAILURE,
-                reason=f"{self.name}: timeout phase={self._phase} scr={screen} gm={state.game_mode:#04x} pid={state.port_id:#04x}",
-            )
-
-        held = self._tick_hold_or_cooldown()
-        if held is not None:
-            return held
+            return self._ok("nothing to sell")
 
         walk_res = self._step_walk_or_enter(world, target_screen=Screen.ITEM_SHOP_MENU, next_phase="top_menu")
         if walk_res is not None:
@@ -476,7 +227,7 @@ class ItemShopTask(_FacilityTaskBase):
                 if self._done_action:
                     return self._begin_exit(world, "item shop complete")
                 if self._phase_frames < 12:
-                    return TaskResult(status=TaskStatus.RUNNING, action=ActionResult(action=IDLE, reason=f"{self.name}: settle top"))
+                    return self._run(IDLE, "settle top")
                 want_opt = 0 if self.action == "buy" else 1
                 ok, res = self._step_vertical_menu(state.menu_cursor_pos or 0, want_opt, self.action, settle_confirm=34)
                 if ok:
@@ -484,18 +235,18 @@ class ItemShopTask(_FacilityTaskBase):
                 return res
             if self._is_item_list(state):
                 self._enter_phase("item_list")
-                return TaskResult(status=TaskStatus.RUNNING, action=ActionResult(action=IDLE, reason=f"{self.name}: item list"))
+                return self._run(IDLE, "item list")
             return self._pulse(PRESS_A, "advance shop dialog", settle=20)
 
         if self._phase == "open_list":
             if self._is_item_list(state):
                 self._enter_phase("item_list")
-                return TaskResult(status=TaskStatus.RUNNING, action=ActionResult(action=IDLE, reason=f"{self.name}: item list open"))
+                return self._run(IDLE, "item list open")
             if self._is_top_menu(state) and self._phase_frames > 80:
                 # Empty sell inventory or unable to open -> finish cleanly
                 self._done_action = True
                 self._enter_phase("top_menu")
-                return TaskResult(status=TaskStatus.RUNNING, action=ActionResult(action=IDLE, reason=f"{self.name}: list empty"))
+                return self._run(IDLE, "list empty")
             return self._pulse(PRESS_A, "clear greeting", settle=24)
 
         if self._phase == "item_list":
@@ -504,8 +255,23 @@ class ItemShopTask(_FacilityTaskBase):
                     self._enter_phase("back_to_top")
                     return self._pulse(PRESS_B, "close list", settle=24)
                 if self._phase_frames < 10:
-                    return TaskResult(status=TaskStatus.RUNNING, action=ActionResult(action=IDLE, reason=f"{self.name}: settle list"))
-                ok, res = self._step_vertical_menu(state.menu_cursor_pos or 0, self._target_slot, f"slot#{self._target_slot}", settle_confirm=34)
+                    return self._run(IDLE, "settle list")
+                if self.action == "buy" and self.item_id is not None and not self._resolved_buy_slot:
+                    offered = self._read_shop_items(world.ram)
+                    if self.item_id not in offered:
+                        return self._fail(f"item {item_name(self.item_id)} not sold here ({offered[:6]})")
+                    self._target_slot = offered.index(self.item_id)
+                    self._resolved_buy_slot = True
+                if self._target_slot >= 5:
+                    cur_slot = state.menu_cursor_slot or 0
+                    cur_page, cur_row = divmod(cur_slot, 5)
+                    tgt_page, tgt_row = divmod(self._target_slot, 5)
+                    if cur_page != tgt_page:
+                        btn = PRESS_RIGHT if cur_page < tgt_page else PRESS_LEFT
+                        return self._pulse(btn, f"shop page {cur_page}->{tgt_page}", settle=22)
+                    ok, res = self._step_vertical_menu(cur_row, tgt_row, f"slot#{self._target_slot}", settle_confirm=34)
+                else:
+                    ok, res = self._step_vertical_menu(state.menu_cursor_pos or 0, self._target_slot, f"slot#{self._target_slot}", settle_confirm=34)
                 if ok:
                     self._pre_gold = state.gold or 0
                     self._pre_items = state.items
@@ -513,11 +279,21 @@ class ItemShopTask(_FacilityTaskBase):
                 return res
             if self._is_top_menu(state):
                 self._enter_phase("top_menu")
-                return TaskResult(status=TaskStatus.RUNNING, action=ActionResult(action=IDLE, reason=f"{self.name}: returned top"))
+                return self._run(IDLE, "returned top")
             return self._pulse(PRESS_A, "wait item list", settle=20)
 
         if self._phase == "confirm_tx":
             if (state.gold or 0) != self._pre_gold or state.items != self._pre_items:
+                want_more = (
+                    self.action == "buy"
+                    and self.item_id is not None
+                    and self.up_to is not None
+                    and state.items.count(self.item_id) < self.up_to
+                    and len(state.items) < 20
+                )
+                if want_more:
+                    self._enter_phase("item_list")
+                    return self._pulse(PRESS_A, "tx confirmed, buy next", settle=30)
                 self._done_action = True
                 self._enter_phase("back_to_top")
                 return self._pulse(PRESS_A, "tx confirmed", settle=30)
@@ -535,6 +311,8 @@ class ItemShopTask(_FacilityTaskBase):
                 return self._begin_exit(world, "item shop complete")
             if screen == Screen.INDOOR_WALK:
                 return self._begin_exit(world, "item shop complete")
+            if self._is_item_list(state):
+                return self._pulse(PRESS_B, "close item list", settle=24)
             if screen == Screen.DIALOGUE:
                 return self._pulse(PRESS_A, "clear post-tx dialog", settle=22)
             return self._pulse(PRESS_B, "back to top", settle=24)
@@ -548,7 +326,7 @@ class ItemShopTask(_FacilityTaskBase):
 # ---------------------------------------------------------------------------
 
 
-class ShipyardTask(_FacilityTaskBase):
+class ShipyardTask(FacilityTask):
     """Port-agnostic Shipyard automation verified against the 10-slot WRAM fleet roster.
 
     Supported actions:
@@ -576,6 +354,7 @@ class ShipyardTask(_FacilityTaskBase):
         ship_slot: int = 0,
         crew_bunks: int | None = None,
         gun_ports: int | None = 0,
+        hull_material: int = 0,
         amount: int = 10,
         exit_after: bool = True,
         max_frames: int = 6000,
@@ -588,15 +367,9 @@ class ShipyardTask(_FacilityTaskBase):
         self.ship_slot = ship_slot
         self.crew_bunks = crew_bunks
         self.gun_ports = gun_ports
+        self.hull_material = hull_material
         self.amount = amount
         self.name = name or f"shipyard({action}#{ship_slot})"
-
-        self._pre_gold = 0
-        self._pre_fleet = ()
-        self._done_action = False
-        self._prompt_stage = 0
-        self._prompt_driver: _PromptInputDriver | None = None
-        self._name_step = 0
 
     @staticmethod
     def _is_top_menu(state: UwnhState) -> bool:
@@ -616,10 +389,10 @@ class ShipyardTask(_FacilityTaskBase):
 
     @staticmethod
     def _is_name_ship(state: UwnhState) -> bool:
-        return state.menu_indicator == 0x26 and state.port_id == 0xA2
+        return state.menu_indicator == 0x26 and state.port_id in (0x9F, 0xA2)
 
     def reset(self, world: WorldState) -> None:
-        self._reset_common()
+        self._reset_facility()
         state = read_state(world.ram)
         self._pre_gold = state.gold or 0
         self._pre_fleet = state.fleet
@@ -641,18 +414,9 @@ class ShipyardTask(_FacilityTaskBase):
     def step(self, world: WorldState) -> TaskResult:
         state = read_state(world.ram)
         screen = detect_screen(state)
-        self._frames += 1
-        self._phase_frames += 1
-
-        if self._frames > self.max_frames:
-            return TaskResult(
-                status=TaskStatus.FAILURE,
-                reason=f"{self.name}: timeout phase={self._phase} scr={screen} gm={state.game_mode:#04x} md={state.menu_depth:#04x} pid={state.port_id:#04x}",
-            )
-
-        held = self._tick_hold_or_cooldown()
-        if held is not None:
-            return held
+        early = self._begin_step(state)
+        if early is not None:
+            return early
 
         walk_res = self._step_walk_or_enter(world, target_screen=Screen.SHIPYARD_MENU, next_phase="top_menu")
         if walk_res is not None:
@@ -663,7 +427,7 @@ class ShipyardTask(_FacilityTaskBase):
                 if self._done_action:
                     return self._begin_exit(world, "shipyard complete")
                 if self._phase_frames < 12:
-                    return TaskResult(status=TaskStatus.RUNNING, action=ActionResult(action=IDLE, reason=f"{self.name}: settle top"))
+                    return self._run(IDLE, "settle top")
                 opt = self._TOP_OPTION[self.action]
                 ok, res = self._step_vertical_menu(state.menu_cursor_pos or 0, opt, self.action, settle_confirm=34)
                 if ok:
@@ -681,7 +445,7 @@ class ShipyardTask(_FacilityTaskBase):
         if self._phase == "remodel_menu":
             if self._is_remodel_menu(state):
                 if self._phase_frames < 10:
-                    return TaskResult(status=TaskStatus.RUNNING, action=ActionResult(action=IDLE, reason=f"{self.name}: settle remodel"))
+                    return self._run(IDLE, "settle remodel")
                 ok, res = self._step_vertical_menu(state.menu_cursor_pos or 0, 2, "Load Capacity", settle_confirm=34)
                 if ok:
                     self._enter_phase("open_picker")
@@ -691,29 +455,43 @@ class ShipyardTask(_FacilityTaskBase):
         if self._phase == "open_picker":
             if self._is_ship_picker(state):
                 self._enter_phase("pick_ship")
-                return TaskResult(status=TaskStatus.RUNNING, action=ActionResult(action=IDLE, reason=f"{self.name}: ship list"))
+                return self._run(IDLE, "ship list")
             if self._is_top_menu(state) and self._phase_frames > 90:
                 self._done_action = True
                 self._enter_phase("top_menu")
-                return TaskResult(status=TaskStatus.RUNNING, action=ActionResult(action=IDLE, reason=f"{self.name}: none available"))
+                return self._run(IDLE, "none available")
             return self._pulse(PRESS_A, "advance to ship list", settle=24)
 
         if self._phase == "pick_ship":
             if self._is_ship_picker(state):
                 if self._phase_frames < 10:
-                    return TaskResult(status=TaskStatus.RUNNING, action=ActionResult(action=IDLE, reason=f"{self.name}: settle picker"))
-                ok, res = self._step_vertical_menu(state.menu_cursor_pos or 0, self.ship_slot, f"ship#{self.ship_slot}", settle_confirm=36)
+                    return self._run(IDLE, "settle picker")
+                if self.ship_slot >= 5:
+                    cur_slot = state.menu_cursor_slot or 0
+                    cur_page, cur_row = divmod(cur_slot, 5)
+                    tgt_page, tgt_row = divmod(self.ship_slot, 5)
+                    if cur_page != tgt_page:
+                        btn = PRESS_RIGHT if cur_page < tgt_page else PRESS_LEFT
+                        return self._pulse(btn, f"ship page {cur_page}->{tgt_page}", settle=22)
+                    ok, res = self._step_vertical_menu(cur_row, tgt_row, f"ship#{self.ship_slot}", settle_confirm=36)
+                else:
+                    ok, res = self._step_vertical_menu(state.menu_cursor_pos or 0, self.ship_slot, f"ship#{self.ship_slot}", settle_confirm=36)
                 if ok:
                     self._enter_phase("execute")
                 return res
             self._enter_phase("execute")
-            return TaskResult(status=TaskStatus.RUNNING, action=ActionResult(action=IDLE, reason=f"{self.name}: execute"))
+            return self._run(IDLE, "execute")
 
         if self._phase == "execute":
             if self._is_top_menu(state):
                 self._done_action = True
                 self._enter_phase("top_menu")
-                return TaskResult(status=TaskStatus.RUNNING, action=ActionResult(action=IDLE, reason=f"{self.name}: back to shipyard"))
+                return self._run(IDLE, "back to shipyard")
+            if self.action == "repair" and self._phase_frames > 60 and self._is_ship_picker(state):
+                # Repaired, or "already in tiptop shape": either way the ship list returns.
+                self._done_action = True
+                self._enter_phase("back_to_top")
+                return self._pulse(PRESS_B, "leave ship list", settle=24)
             if self._is_remodel_menu(state):
                 self._done_action = True
                 self._enter_phase("back_to_top")
@@ -730,49 +508,63 @@ class ShipyardTask(_FacilityTaskBase):
             if self._is_name_ship(state):
                 self._name_wait += 1
                 if self._name_wait < 20:
-                    return TaskResult(status=TaskStatus.RUNNING, action=ActionResult(action=IDLE, reason=f"{self.name}: settle name keyboard"))
+                    return self._run(IDLE, "settle name keyboard")
                 # Name keyboard: A (type 'A') -> UP (bottom row) -> LEFT ('Done') -> A (confirm)
                 seq = (PRESS_A, PRESS_UP, PRESS_LEFT, PRESS_A)
                 btn = seq[min(self._name_step, len(seq) - 1)]
                 self._name_step += 1
                 return self._pulse(btn, f"name ship step {self._name_step}", settle=24)
             if state.port_id == 0xA2:
-                return TaskResult(status=TaskStatus.RUNNING, action=ActionResult(action=IDLE, reason=f"{self.name}: wait name keyboard"))
+                return self._run(IDLE, "wait name keyboard")
             if screen == Screen.QUANTITY_PROMPT:
                 txt = read_prompt_text(world.ram)
                 if self._prompt_driver is None:
+                    max_val = (10 ** len(txt) - 1) if txt else 0
                     if self._prompt_stage == 0:
-                        target = txt if self.crew_bunks is None else f"{self.crew_bunks:0{len(txt)}d}"
+                        target = txt if self.crew_bunks is None else f"{min(self.crew_bunks, max_val):0{len(txt)}d}"
                     else:
                         guns = 0 if self.gun_ports is None else self.gun_ports
-                        target = f"{guns:0{len(txt)}d}"
-                    self._prompt_driver = _PromptInputDriver(target)
+                        target = f"{min(guns, max_val):0{len(txt)}d}"
+                    self._prompt_driver = PromptInputDriver(target)
                 act, reason = self._prompt_driver.step(txt)
-                return TaskResult(status=TaskStatus.RUNNING, action=ActionResult(action=act, reason=f"{self.name}: {reason}"))
+                return self._run(act, reason)
             if self._prompt_driver is not None:
                 if not self._prompt_driver.confirmed:
-                    return TaskResult(status=TaskStatus.RUNNING, action=ActionResult(action=IDLE, reason=f"{self.name}: wait prompt redraw"))
+                    return self._run(IDLE, "wait prompt redraw")
                 self._prompt_driver = None
                 self._prompt_stage += 1
             if self._is_thumbs_confirm(state):
                 return self._pulse(PRESS_A, "confirm shipyard thumbs up", settle=34)
+            if (
+                self.action == "buy_new"
+                and self.hull_material > 0
+                and state.game_mode == 0x96
+                and state.menu_indicator == 0x0F
+                and state.menu_depth == 0x01
+                and state.port_id == 0xB4
+            ):
+                cur_col = state.menu_cursor_col or 0
+                if cur_col != self.hull_material:
+                    btn = PRESS_RIGHT if cur_col < self.hull_material else PRESS_LEFT
+                    return self._pulse(btn, f"hull material {cur_col}->{self.hull_material}", settle=20)
+                return self._pulse(PRESS_A, f"select hull#{self.hull_material}", settle=32)
             return self._pulse(PRESS_A, "advance shipyard flow", settle=26)
 
         if self._phase == "invest_prompt":
             if self._is_top_menu(state) and (self._done_action or self._phase_frames > 120):
                 self._done_action = True
                 self._enter_phase("top_menu")
-                return TaskResult(status=TaskStatus.RUNNING, action=ActionResult(action=IDLE, reason=f"{self.name}: invest done"))
+                return self._run(IDLE, "invest done")
             if screen == Screen.QUANTITY_PROMPT:
                 txt = read_prompt_text(world.ram)
                 if self._prompt_driver is None:
-                    self._prompt_driver = _PromptInputDriver(f"{self.amount:0{len(txt)}d}")
+                    self._prompt_driver = PromptInputDriver(f"{self.amount:0{len(txt)}d}")
                 act, reason = self._prompt_driver.step(txt)
                 if self._prompt_driver.confirmed:
                     self._done_action = True
-                return TaskResult(status=TaskStatus.RUNNING, action=ActionResult(action=act, reason=f"{self.name}: {reason}"))
+                return self._run(act, reason)
             if self._prompt_driver is not None and not self._prompt_driver.confirmed:
-                return TaskResult(status=TaskStatus.RUNNING, action=ActionResult(action=IDLE, reason=f"{self.name}: wait invest redraw"))
+                return self._run(IDLE, "wait invest redraw")
             return self._pulse(PRESS_A, "advance invest dialog", settle=24)
 
         if self._phase == "back_to_top":
@@ -791,7 +583,7 @@ class ShipyardTask(_FacilityTaskBase):
 # ---------------------------------------------------------------------------
 
 
-class GuildTask(_FacilityTaskBase):
+class GuildTask(FacilityTask):
     """Port-agnostic Guild, Round Earth Society / Church, and Collector Mansion task.
 
     Modes:
@@ -812,7 +604,7 @@ class GuildTask(_FacilityTaskBase):
         slot: int = 0,
         amount: int | None = None,
         exit_after: bool = True,
-        max_frames: int = 5000,
+        max_frames: int = 12000,
         name: str | None = None,
     ) -> None:
         super().__init__(exit_after=exit_after, max_frames=max_frames)
@@ -821,12 +613,6 @@ class GuildTask(_FacilityTaskBase):
         self.slot = slot
         self.amount = amount
         self.name = name or f"guild_task({building}:{action})"
-        self._done_action = False
-        self._prompt_driver: _PromptInputDriver | None = None
-        self._pre_gold = 0
-        self._pre_fame = 0
-        self._contract_fallback = False
-        self._down_stall_count = 0
 
     def _is_facility_top(self, state: UwnhState) -> bool:
         if state.game_mode != 0x00 or state.menu_indicator != 0x50:
@@ -849,12 +635,13 @@ class GuildTask(_FacilityTaskBase):
         return {"job": 0, "country_info": 1, "port_location": 2}.get(self.action, 0)
 
     def reset(self, world: WorldState) -> None:
-        self._reset_common()
+        self._reset_facility()
         state = read_state(world.ram)
         self._done_action = False
         self._prompt_driver = None
         self._pre_gold = state.gold or 0
         self._pre_fame = state.adventure_fame or 0
+        self._pre_unreported = sum(1 for d in read_discoveries(world.ram) if d.unreported)
         self._contract_fallback = False
         self._down_stall_count = 0
 
@@ -866,18 +653,9 @@ class GuildTask(_FacilityTaskBase):
     def step(self, world: WorldState) -> TaskResult:
         state = read_state(world.ram)
         screen = detect_screen(state)
-        self._frames += 1
-        self._phase_frames += 1
-
-        if self._frames > self.max_frames:
-            return TaskResult(
-                status=TaskStatus.FAILURE,
-                reason=f"{self.name}: timeout phase={self._phase} scr={screen} gm={state.game_mode:#04x} md={state.menu_depth:#04x}",
-            )
-
-        held = self._tick_hold_or_cooldown()
-        if held is not None:
-            return held
+        early = self._begin_step(state)
+        if early is not None:
+            return early
 
         target_scr = (
             Screen.CHURCH_MENU
@@ -893,7 +671,7 @@ class GuildTask(_FacilityTaskBase):
                 if self._done_action:
                     return self._begin_exit(world, "guild action complete")
                 if self._phase_frames < 12:
-                    return TaskResult(status=TaskStatus.RUNNING, action=ActionResult(action=IDLE, reason=f"{self.name}: settle top"))
+                    return self._run(IDLE, "settle top")
                 opt = 0 if self._contract_fallback else self._top_option_index()
                 # If already inside Guild job list (md=0x68), jump straight to job selection.
                 if self.building == "guild" and state.menu_depth == 0x68:
@@ -922,27 +700,35 @@ class GuildTask(_FacilityTaskBase):
                 if self._contract_fallback:
                     self._contract_fallback = False
                     self._enter_phase("top_menu")
-                    return TaskResult(status=TaskStatus.RUNNING, action=ActionResult(action=IDLE, reason=f"{self.name}: contract signed -> continue {self.action}"))
-                # On first visit to a Collector Mansion (Mordes/Mercator), row 1 ("Discovery")
-                # is greyed out until "Comtract" (row 0) is signed, leaving us right on top_menu
-                # with pid=0x02 and zero gold/fame change -> auto-sign contract and retry!
+                    return self._run(IDLE, f"contract signed -> continue {self.action}")
                 if (
                     self.building in ("mansion", "collector")
                     and self.action == "report_discovery"
-                    and not self._done_action
-                    and (state.gold or 0) == self._pre_gold
-                    and (state.adventure_fame or 0) == self._pre_fame
-                    and self._down_stall_count == 0
                 ):
-                    self._down_stall_count = 1
-                    self._contract_fallback = True
-                    self._enter_phase("top_menu")
-                    return TaskResult(status=TaskStatus.RUNNING, action=ActionResult(action=IDLE, reason=f"{self.name}: Discovery greyed out -> auto-sign Comtract"))
+                    cur_unrep = sum(1 for d in read_discoveries(world.ram) if d.unreported)
+                    if cur_unrep > 0 and cur_unrep < self._pre_unreported:
+                        # Reported one discovery; keep reporting remaining ones in the same visit!
+                        self._pre_unreported = cur_unrep
+                        self._pre_gold = state.gold or 0
+                        self._pre_fame = state.adventure_fame or 0
+                        self._done_action = False
+                        self._enter_phase("top_menu")
+                        return self._run(IDLE, f"report next discovery ({cur_unrep} left)")
+                    if (
+                        not self._done_action
+                        and (state.gold or 0) == self._pre_gold
+                        and (state.adventure_fame or 0) == self._pre_fame
+                        and self._down_stall_count == 0
+                    ):
+                        self._down_stall_count = 1
+                        self._contract_fallback = True
+                        self._enter_phase("top_menu")
+                        return self._run(IDLE, "Discovery greyed out -> auto-sign Comtract")
                 self._done_action = True
                 self._enter_phase("top_menu")
-                return TaskResult(status=TaskStatus.RUNNING, action=ActionResult(action=IDLE, reason=f"{self.name}: returned top"))
+                return self._run(IDLE, "returned top")
             if is_controllable_town(state):
-                return TaskResult(status=TaskStatus.SUCCESS, action=ActionResult(action=IDLE, reason=f"{self.name}: back in town"))
+                return self._ok("back in town")
             if screen == Screen.QUANTITY_PROMPT:
                 txt = read_prompt_text(world.ram)
                 if self._prompt_driver is None:
@@ -950,13 +736,13 @@ class GuildTask(_FacilityTaskBase):
                         target = f"{self.amount:0{len(txt)}d}"
                     else:
                         target = txt if (txt.isdigit() and int(txt) > 0) else f"{1:0{len(txt)}d}"
-                    self._prompt_driver = _PromptInputDriver(target)
+                    self._prompt_driver = PromptInputDriver(target)
                 act, reason = self._prompt_driver.step(txt)
                 if self._prompt_driver.confirmed:
                     self._done_action = True
-                return TaskResult(status=TaskStatus.RUNNING, action=ActionResult(action=act, reason=f"{self.name}: {reason}"))
+                return self._run(act, reason)
             if self._prompt_driver is not None and not self._prompt_driver.confirmed:
-                return TaskResult(status=TaskStatus.RUNNING, action=ActionResult(action=IDLE, reason=f"{self.name}: wait prompt redraw"))
+                return self._run(IDLE, "wait prompt redraw")
             if (state.gold or 0) != self._pre_gold or (state.adventure_fame or 0) != self._pre_fame:
                 self._done_action = True
             return self._pulse(PRESS_A, "advance guild execute", settle=24)
@@ -977,8 +763,12 @@ class GuildTask(_FacilityTaskBase):
 # ---------------------------------------------------------------------------
 
 
-class BarTask(_FacilityTaskBase):
+class BarTask(FacilityTask):
     """Port-agnostic Bar automation: recruit/dismiss sailors or treat drinks.
+
+    ``up_to`` recruits to a flagship crew total instead of a fixed ``count``, and
+    is a no-op when the ship already has it. A port with fewer sailors on offer
+    gives all it has.
 
     Verified Bar menu signature: ``gm=0x00, mi=0x50, md=0x70, pid=0x03``
       - ``0 = Treat``
@@ -993,6 +783,9 @@ class BarTask(_FacilityTaskBase):
         *,
         action: str = "recruit",
         count: int = 10,
+        up_to: int | None = None,
+        transfer_from_slot: int | None = None,
+        fill_slot: int = 0,
         exit_after: bool = True,
         max_frames: int = 4500,
         name: str | None = None,
@@ -1002,28 +795,27 @@ class BarTask(_FacilityTaskBase):
             raise ValueError(f"BarTask action must be 'treat', 'recruit', or 'dismiss', got {action!r}")
         self.action = action
         self.count = max(1, count)
-        self.name = name or f"bar({action}:{self.count})"
-        self._done_action = False
-        self._prompt_driver: _PromptInputDriver | None = None
-        self._prompt_stage = 0
-        self._assign_probed_max = False
-        self._assign_confirmed = False
-        self._pre_crew = 0
-        self._pre_gold = 0
+        self.up_to = up_to
+        self.transfer_from_slot = transfer_from_slot
+        self.fill_slot = fill_slot
+        self.name = name or f"bar({action}:{self.count if up_to is None else f'up to {up_to}'})"
 
     @staticmethod
     def _is_top_menu(state: UwnhState) -> bool:
         return state.game_mode == 0x00 and state.menu_indicator == 0x50 and state.menu_depth == 0x70 and state.port_id == 0x03
 
     def reset(self, world: WorldState) -> None:
-        self._reset_common()
+        self._reset_facility()
         state = read_state(world.ram)
         self._done_action = False
         self._prompt_driver = None
         self._prompt_stage = 0
+        self._offer_probed = False
+        self._offered: int | None = None
         self._assign_probed_max = False
         self._assign_confirmed = False
-        self._pre_crew = state.crew_count or 0
+        self._transfer_step = 0
+        self._pre_crew = read_flagship_crew(world.ram) or state.crew_count or 0
         self._pre_gold = state.gold or 0
 
         if self._is_top_menu(state):
@@ -1036,18 +828,12 @@ class BarTask(_FacilityTaskBase):
     def step(self, world: WorldState) -> TaskResult:
         state = read_state(world.ram)
         screen = detect_screen(state)
-        self._frames += 1
-        self._phase_frames += 1
+        early = self._begin_step(state)
+        if early is not None:
+            return early
 
-        if self._frames > self.max_frames:
-            return TaskResult(
-                status=TaskStatus.FAILURE,
-                reason=f"{self.name}: timeout phase={self._phase} scr={screen} crew={state.crew_count}",
-            )
-
-        held = self._tick_hold_or_cooldown()
-        if held is not None:
-            return held
+        if self.up_to is not None and self._phase == "walk" and self._pre_crew >= self.up_to:
+            return self._ok(f"crew already {self._pre_crew}")
 
         walk_res = self._step_walk_or_enter(world, target_screen=Screen.BAR_MENU, next_phase="top_menu")
         if walk_res is not None:
@@ -1058,114 +844,107 @@ class BarTask(_FacilityTaskBase):
                 if self._done_action:
                     return self._begin_exit(world, "bar complete")
                 if self._phase_frames < 12:
-                    return TaskResult(status=TaskStatus.RUNNING, action=ActionResult(action=IDLE, reason=f"{self.name}: settle top"))
+                    return self._run(IDLE, "settle top")
                 opt = self._OPT_MAP[self.action]
                 ok, res = self._step_vertical_menu(state.menu_cursor_pos or 0, opt, self.action, settle_confirm=34)
                 if ok:
-                    self._pre_crew = state.crew_count or 0
+                    self._pre_crew = read_flagship_crew(world.ram) or state.crew_count or 0
                     self._pre_gold = state.gold or 0
                     self._enter_phase("prompt")
                 return res
             return self._pulse(PRESS_A, "advance bar dialog", settle=22)
 
         if self._phase == "prompt":
+            dimmed = (state.game_mode, state.menu_indicator, state.menu_depth, state.port_id) == (0x00, 0x50, 0x70, 0x02)
+            if self.action == "recruit" and self._prompt_stage == 0 and dimmed and self._phase_frames > 120:
+                return self._begin_exit(world, "nobody left to hire")
             if self._is_top_menu(state) and (self._done_action or self._phase_frames > 120):
                 self._done_action = True
                 self._enter_phase("top_menu")
-                return TaskResult(status=TaskStatus.RUNNING, action=ActionResult(action=IDLE, reason=f"{self.name}: returned top"))
+                return self._run(IDLE, "returned top")
+            # Ship assignment/dismiss list (pid=0x64 + cursor): close with B once done, or drain transfer_from_slot.
+            if (
+                self.action in ("recruit", "dismiss")
+                and (self._prompt_stage >= 1 or (self.action == "dismiss" and self._done_action))
+                and state.game_mode == 0x00
+                and state.menu_indicator in (0x0F, 0x10, 0x72)
+                and state.port_id is not None
+                and 0x64 <= state.port_id <= 0x6D
+            ):
+                if self.action == "dismiss" and self._done_action:
+                    return self._pulse(PRESS_B, "close dismiss ship list", settle=28)
+                if self.transfer_from_slot is not None and self._transfer_step == 0:
+                    ok, res = self._step_vertical_menu(state.menu_cursor_pos or 0, self.transfer_from_slot, f"drain ship {self.transfer_from_slot}", settle_confirm=28)
+                    return res
+                if self._prompt_stage >= 2:
+                    return self._pulse(PRESS_B, "close crew assign ship list", settle=28)
+                if self.transfer_from_slot is not None and self._transfer_step in (1, 2):
+                    ok, res = self._step_vertical_menu(state.menu_cursor_pos or 0, self.fill_slot, f"fill ship {self.fill_slot}", settle_confirm=28)
+                    if ok:
+                        self._transfer_step = 3
+                    return res
+            if self.transfer_from_slot is not None and self._prompt_stage == 1 and self._transfer_step == 1:
+                # Confirm Thumbs Up ("Is this OK?") after draining transfer_from_slot.
+                if state.port_id == 0xF8 and state.menu_indicator == 0x0F:
+                    self._transfer_step = 2
+                    return self._pulse(PRESS_A, "confirm drain Thumbs Up", settle=40)
+            if self.transfer_from_slot is not None and self._prompt_stage == 1 and self._transfer_step == 2:
+                # Return from the drained ship's card back to the pid=0x64 ship list!
+                return self._pulse(PRESS_B, "back to ship list after drain", settle=28)
             if screen == Screen.QUANTITY_PROMPT:
                 txt = read_prompt_text(world.ram)
                 if self._prompt_stage >= 2 and self.action == "recruit":
                     return self._pulse(PRESS_B, "finish crew assign (B)", settle=28)
                 if self._prompt_stage == 1 and self.action == "recruit":
+                    if self.transfer_from_slot is not None and self._transfer_step == 0:
+                        if self._prompt_driver is None:
+                            self._prompt_driver = PromptInputDriver("0" * len(txt))
+                        act, reason = self._prompt_driver.step(txt)
+                        return self._run(act, f"drain {reason}")
                     if not self._assign_probed_max:
                         self._assign_probed_max = True
                         return self._pulse(PRESS_LEFT, "assign max crew (LEFT)", settle=18)
                     self._assign_confirmed = True
                     return self._pulse(PRESS_A, f"confirm assign {txt}", settle=32)
+                if self.action == "recruit" and self._offered is None:
+                    # LEFT from 0 wraps to the most this port offers; asking for more is refused.
+                    if not self._offer_probed:
+                        self._offer_probed = True
+                        return self._pulse(PRESS_LEFT, "read the number on offer", settle=18)
+                    self._offered = int(txt) if txt.isdigit() else 0
                 if self._prompt_driver is None:
-                    self._prompt_driver = _PromptInputDriver(f"{self.count:0{len(txt)}d}")
+                    count = self.count if self.up_to is None else self.up_to - self._pre_crew
+                    max_val = (10 ** len(txt) - 1) if txt else 0
+                    count = min(count, max_val if self._offered is None else self._offered)
+                    self._prompt_driver = PromptInputDriver(f"{count:0{len(txt)}d}")
                 act, reason = self._prompt_driver.step(txt)
                 if self._prompt_driver.confirmed:
                     self._done_action = True
-                return TaskResult(status=TaskStatus.RUNNING, action=ActionResult(action=act, reason=f"{self.name}: {reason}"))
+                return self._run(act, reason)
             if self._prompt_driver is not None:
                 if not self._prompt_driver.confirmed:
-                    return TaskResult(status=TaskStatus.RUNNING, action=ActionResult(action=IDLE, reason=f"{self.name}: wait prompt redraw"))
+                    return self._run(IDLE, "wait prompt redraw")
                 self._prompt_driver = None
-                self._prompt_stage += 1
-                self._assign_probed_max = False
-                self._assign_confirmed = False
+                if self.transfer_from_slot is not None and self._transfer_step == 0 and self._prompt_stage == 1:
+                    # Just drained transfer_from_slot; stay on stage 1 to fill flagship slot 0!
+                    self._transfer_step = 1
+                    self._assign_probed_max = False
+                    self._assign_confirmed = False
+                else:
+                    self._prompt_stage += 1
+                    self._assign_probed_max = False
+                    self._assign_confirmed = False
             elif self._assign_confirmed:
                 self._assign_probed_max = False
                 self._assign_confirmed = False
                 self._prompt_stage += 1
             elif self._assign_probed_max:
-                return TaskResult(status=TaskStatus.RUNNING, action=ActionResult(action=IDLE, reason=f"{self.name}: wait assign redraw"))
-            if (state.crew_count or 0) != self._pre_crew or (state.gold or 0) != self._pre_gold:
+                return self._run(IDLE, "wait assign redraw")
+            if (read_flagship_crew(world.ram) or state.crew_count or 0) != self._pre_crew or (state.gold or 0) != self._pre_gold:
                 self._done_action = True
-            if self._prompt_stage >= 2 and state.game_mode == 0x00 and state.menu_indicator == 0x0F and state.port_id == 0x64:
-                return self._pulse(PRESS_B, "close crew assign ship list", settle=28)
+            if self.action == "dismiss" and not self._done_action and state.port_id == 0x00:
+                return self._run(IDLE, "wait dismiss quantity prompt")
             return self._pulse(PRESS_A, "advance bar prompt", settle=24)
 
         assert self._exit is not None
         return self._exit.step(world)
-
-
-# ---------------------------------------------------------------------------
-# Item table from ROM (verified against WRAM 0x819D inventory)
-# ---------------------------------------------------------------------------
-
-ITEM_NAMES: dict[int, str] = {
-    0: "Dagger", 1: "Short Sword", 2: "Long Sword", 3: "Rapier",
-    4: "Epee", 5: "Estock", 6: "Short Saber", 7: "Scimitar",
-    8: "Japanese Sword", 9: "Cutlass", 10: "Broad Sword",
-    11: "Blue Crescent", 12: "Flamberge", 13: "Basterd Sword",
-    14: "Claymore", 15: "Saber",
-    16: "Leather Armor", 17: "Chain Mail Armor", 18: "Half Plate",
-    19: "Plate Mail Armor",
-    20: "Quadrant", 21: "Sextant", 22: "Theodolite",
-    23: "Pocket Watch", 24: "Telescope",
-    25: "Cat", 26: "Golden Dragon", 27: "Telescope",
-    29: "Letter of Marque (P)", 30: "Letter of Marque (S)",
-    31: "Letter of Marque (O)", 32: "Letter of Marque (E)",
-    33: "Letter of Marque (I)", 34: "Letter of Marque (H)",
-    35: "Tax-Free Permit (P)", 36: "Tax-Free Permit (S)",
-    37: "Tax-Free Permit (O)", 38: "Tax-Free Permit (E)",
-    39: "Tax-Free Permit (I)", 40: "Tax-Free Permit (H)",
-    41: "Rat Poison", 42: "Balm", 43: "Lime Juice",
-    44: "Royal Crown",
-    50: "Silk Shawl", 51: "China Dress", 52: "Aquamarine Tiara",
-    53: "Platinum Comb", 54: "Ermine Coat", 55: "Circlet",
-    56: "Peacock Fan", 57: "Silk Scarf", 58: "Velvet Coat",
-    59: "Diamond Crown", 60: "Mermaid's Bracelet", 61: "Ruby Scepter",
-    62: "Brass Candleholder", 63: "Jade Jewelbox",
-    64: "Crown of Majesty", 65: "Gold Bracelet", 66: "Sapphire Ring",
-    67: "Malachite Box", 68: "Garnet Brooch", 69: "Ruby Ring",
-    73: "Magic Muramasa", 74: "Rune Blade",
-    75: "Crusader's Armor", 76: "Crusader's Sword",
-    77: "Siva's Magic Sword", 78: "Errol's Plate",
-    80: "Map of Gold Mask", 81: "Map of Jade Table",
-    82: "Map of Statue", 83: "Map of Lithograph",
-    84: "Map of Crystal", 85: "Map of Pot of Fire",
-    86: "Map of Sword", 87: "Map of Medallion",
-    88: "Map of Staff", 89: "Old Map",
-    90: "Gold Mask", 91: "Jade Table",
-    92: "Statue With Eyes", 93: "Obsidian Lithograph",
-    94: "Crystal of Darkness", 95: "Pot of Fire",
-    96: "Sword of Destiny", 97: "Gold Medallion",
-    98: "Staff of Poseidon", 99: "Treasure Chest",
-}
-
-WEAPON_IDS = range(0, 16)
-ARMOR_IDS = range(16, 20)
-NAV_TOOL_IDS = range(20, 25)
-CONSUMABLE_IDS = (41, 42, 43)
-GIFT_IDS = range(50, 70)
-MAP_IDS = range(80, 90)
-TREASURE_IDS = range(90, 100)
-
-
-def item_name(item_id: int) -> str:
-    """Look up an item name by ID, returning '???(id)' for unknown IDs."""
-    return ITEM_NAMES.get(item_id, f"???({item_id})")

@@ -5,7 +5,7 @@ from __future__ import annotations
 
 import argparse
 
-from .cli_utils import ensure_root_on_path, missing_state_message, apply_requested_cheats
+from .cli_utils import ensure_root_on_path, missing_state_message
 from .rom_manager import GAME_ID, PROJECT_DIR, _state_path
 
 
@@ -104,7 +104,7 @@ def cmd_list_cheats(_args: argparse.Namespace) -> int:
 
 def cmd_plan_route(args: argparse.Namespace) -> int:
     ensure_root_on_path()
-    from .sea_navigation import plan_route_between_ports
+    from .sea_nav_utils import plan_route_between_ports
 
     plan = plan_route_between_ports(args.from_port, args.to_port)
     print(

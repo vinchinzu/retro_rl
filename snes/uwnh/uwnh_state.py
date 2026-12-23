@@ -54,7 +54,7 @@ CONFIRMED_ADDRESSES: dict[str, tuple[int, str]] = {
     "quantity_active": (0x1878, "u8"),
     # Dialog detection - 0x57 in town, 0x09/0x0B when dialogue active
     "dialog_active": (0x0052, "u8"),
-    # João campaign story progression (WRAM 0x203C..0x204B -> env 0x603C..0x604B).
+    # Story progression (WRAM 0x203C..0x204B -> env 0x603C..0x604B).
     # Verified live across Ch0 beats (Franco/Bar/Guild/ItemShop/Shipyard/CastOff)
     # and across 12 progression states (Start -> Lisbon_Dock -> Bordeaux -> se_asia -> lisbon_meet_king).
     "story_chapter": (0x603C, "u8"),
@@ -132,6 +132,9 @@ CONFIRMED_SCHEMA = RAMSchema(CONFIRMED_ADDRESSES)
 TOWN_TILEMAP_ADDR = 0x0E6A7
 TOWN_TILEMAP_WIDTH = 32
 TOWN_TILEMAP_HEIGHT = 32
+SEA_MESSAGE_ADDR = 0x07B0
+CUTSCENE_TEXT_ADDR = 0x0750
+CUTSCENE_TEXT_LEN = 224
 DIALOG_TEXT_ADDR = 0x0DF3E
 DIALOG_TEXT_LEN = 224
 PROMPT_TEXT_ADDR = 0x0056
@@ -335,6 +338,19 @@ def read_dialog_text(ram) -> str:
     return "".join(chr(b) if 32 <= b < 127 else (" " if b == 10 else "") for b in raw).strip()
 
 
+def read_sea_message(ram) -> str:
+    """The mate's latest message at sea (WRAM ``0x07B0``); it stays until the next one."""
+    return "".join(chr(b) if 32 <= b < 127 else " " for b in bytes(ram[SEA_MESSAGE_ADDR : SEA_MESSAGE_ADDR + 96]))
+
+
+def read_cutscene_text(ram) -> str:
+    """Decode printable ASCII from the low-WRAM cutscene/ending text buffer (``0x0750..0x0830``)."""
+    end = CUTSCENE_TEXT_ADDR + CUTSCENE_TEXT_LEN
+    if len(ram) < end:
+        return ""
+    return "".join(chr(b) if 32 <= b < 127 else " " for b in bytes(ram[CUTSCENE_TEXT_ADDR:end]))
+
+
 def read_prompt_text(ram) -> str:
     """Decode the live null-terminated ASCII input buffer at 0x0056 (quantity / checkout time)."""
     end = PROMPT_TEXT_ADDR + PROMPT_TEXT_LEN
@@ -344,14 +360,27 @@ def read_prompt_text(ram) -> str:
     return "".join(chr(b) for b in raw if 32 <= b < 127).strip()
 
 
+def _active_flagship_slot(ram) -> int:
+    fleet = read_fleet_roster(ram)
+    if not fleet:
+        return 0
+    for ship in fleet:
+        addr = 0x81E6 + ship.slot * 9
+        if len(ram) > addr + 1 and (int(ram[addr]) | (int(ram[addr + 1]) << 8)) > 0:
+            return ship.slot
+    return fleet[0].slot
+
+
 def read_flagship_cargo(ram) -> tuple[tuple[int, int], ...]:
     """Read non-empty flagship cargo holds as ``(good_id, qty)`` pairs."""
-    if len(ram) < FLAGSHIP_CARGO_GOOD_ADDR + FLAGSHIP_CARGO_SLOTS:
+    ship_slot = _active_flagship_slot(ram)
+    offset = ship_slot * 0x1E
+    if len(ram) < FLAGSHIP_CARGO_GOOD_ADDR + offset + FLAGSHIP_CARGO_SLOTS:
         return ()
     holds: list[tuple[int, int]] = []
     for slot in range(FLAGSHIP_CARGO_SLOTS):
-        good_id = int(ram[FLAGSHIP_CARGO_GOOD_ADDR + slot])
-        qty_addr = FLAGSHIP_CARGO_QTY_ADDR + slot * 2
+        good_id = int(ram[FLAGSHIP_CARGO_GOOD_ADDR + offset + slot])
+        qty_addr = FLAGSHIP_CARGO_QTY_ADDR + offset + slot * 2
         qty = int(ram[qty_addr]) | (int(ram[qty_addr + 1]) << 8)
         if good_id != 0xFF and qty > 0:
             holds.append((good_id, qty))
@@ -470,19 +499,45 @@ def read_active_discoveries(ram, *, undiscovered_only: bool = False) -> tuple[Di
     )
 
 
+def read_ship_crew(ram, slot: int = 0) -> int | None:
+    """Read per-ship sailor count from the fleet supply/crew block (0xA619 + slot*0x1E + 9)."""
+    addr = 0xA619 + slot * 0x1E + 9
+    if len(ram) <= addr:
+        return None
+    return int(ram[addr])
+
+
+def read_flagship_crew(ram) -> int | None:
+    """Read active flagship sailor count (WRAM ``0x81E6 + slot*9``, u16_le)."""
+    slot = _active_flagship_slot(ram)
+    addr = 0x81E6 + slot * 9
+    if len(ram) <= addr + 1:
+        return None
+    return int(ram[addr]) | int(ram[addr + 1]) << 8
+
+
 def read_duel_state(ram) -> DuelState | None:
     """Read live personal duel HP, cursor, turn phase, and 6-card hands from WRAM."""
     if len(ram) <= DUEL_TURN_PHASE_ADDR:
         return None
-    if int(ram[DUEL_ACTIVE_ADDR]) != 1:
+    naval_duel = int(ram[0x6016]) == 255
+    if int(ram[DUEL_ACTIVE_ADDR]) != 1 and not naval_duel:
         return None
-    player_hp = int(ram[DUEL_PLAYER_HP_ADDR])
-    if not (1 <= player_hp <= 199):
+    enemy_initiated = naval_duel and int(ram[0x0120]) in (0x15, 0x92)
+    raw_hp = int(ram[DUEL_PLAYER_HP_ADDR])
+    if not (1 <= raw_hp <= 199):
         return None
+    player_hp = (200 - raw_hp) if enemy_initiated else raw_hp
     cursor = int(ram[DUEL_CARD_CURSOR_ADDR])
+    if not (0 <= cursor < DUEL_HAND_SIZE):
+        return None
     is_def = bool(int(ram[DUEL_TURN_PHASE_ADDR]) & 1)
+    if enemy_initiated:
+        is_def = not is_def
     p_types = tuple(int(ram[DUEL_PLAYER_TYPES_ADDR + 2 * k]) for k in range(DUEL_HAND_SIZE))
     e_types = tuple(int(ram[DUEL_ENEMY_TYPES_ADDR + 2 * k]) for k in range(DUEL_HAND_SIZE))
+    if any(t > 2 for t in p_types) or any(t > 2 for t in e_types):
+        return None
     p_powers = tuple(int(ram[DUEL_PLAYER_POWERS_ADDR + 2 * k]) + 1 for k in range(DUEL_HAND_SIZE))
     e_powers = tuple(int(ram[DUEL_ENEMY_POWERS_ADDR + 2 * k]) + 1 for k in range(DUEL_HAND_SIZE))
     return DuelState(
@@ -523,6 +578,22 @@ def read_state(ram) -> UwnhState:
     time_hour = (half_hr // 2) if half_hr is not None else None
     time_minute = ((half_hr % 2) * 30) if half_hr is not None else None
 
+    fleet = read_fleet_roster(ram)
+    active_slot = _active_flagship_slot(ram)
+    if active_slot > 0 and len(ram) > 0xA619 + active_slot * 0x1E + 7:
+        sb = 0xA619 + active_slot * 0x1E
+        sup_food = int(ram[sb]) | (int(ram[sb + 1]) << 8)
+        sup_water = int(ram[sb + 2]) | (int(ram[sb + 3]) << 8)
+        sup_lumber = int(ram[sb + 4]) | (int(ram[sb + 5]) << 8)
+        sup_shot = int(ram[sb + 6]) | (int(ram[sb + 7]) << 8)
+        flag_type = next((s.ship_type_id for s in fleet if s.slot == active_slot), values.get("flagship_type_id"))
+    else:
+        sup_food = values.get("supplies_food")
+        sup_water = values.get("supplies_water")
+        sup_lumber = values.get("supplies_lumber")
+        sup_shot = values.get("supplies_shot")
+        flag_type = values.get("flagship_type_id")
+
     state = UwnhState(
         game_mode=values.get("game_mode"),
         port_id=values.get("port_id"),
@@ -547,16 +618,16 @@ def read_state(ram) -> UwnhState:
         story_stage=values.get("story_stage"),
         story_event_flags=values.get("story_event_flags"),
         story_fame_gate=values.get("story_fame_gate"),
-        supplies_food=values.get("supplies_food"),
-        supplies_water=values.get("supplies_water"),
-        supplies_lumber=values.get("supplies_lumber"),
-        supplies_shot=values.get("supplies_shot"),
+        supplies_food=sup_food,
+        supplies_water=sup_water,
+        supplies_lumber=sup_lumber,
+        supplies_shot=sup_shot,
         crew_count=values.get("crew_count"),
-        flagship_type_id=values.get("flagship_type_id"),
+        flagship_type_id=flag_type,
         cargo_holds=read_flagship_cargo(ram),
         items=read_item_inventory(ram),
         equipped_items=read_equipped_items(ram),
-        fleet=read_fleet_roster(ram),
+        fleet=fleet,
         camera_x=cam_x,
         camera_y=cam_y,
         screen_x=scr_x,

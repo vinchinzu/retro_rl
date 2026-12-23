@@ -33,7 +33,7 @@ from retro_harness.controls import (
 )
 from retro_harness.env import make_env
 from retro_harness.play_session import PlaySession
-from uwnh.uwnh_bot import GAME_ID
+from uwnh.rom_manager import GAME_ID
 from uwnh.uwnh_screens import detect_screen
 from uwnh.uwnh_state import read_state
 

@@ -40,16 +40,6 @@ _HEADING_BY_VECTOR: dict[tuple[int, int], str] = {
 _VECTOR_BY_HEADING = {heading: vector for vector, heading in _HEADING_BY_VECTOR.items()}
 _HEADING_ORDER = ("N", "NE", "E", "SE", "S", "SW", "W", "NW")
 _MAX_ENVIRONMENT_BIAS = 2.0
-_DIRECTIONAL_BUTTONS: dict[str, tuple[str, ...]] = {
-    "N": ("UP",),
-    "NE": ("UP", "RIGHT"),
-    "E": ("RIGHT",),
-    "SE": ("DOWN", "RIGHT"),
-    "S": ("DOWN",),
-    "SW": ("DOWN", "LEFT"),
-    "W": ("LEFT",),
-    "NW": ("UP", "LEFT"),
-}
 
 
 def _normalize_port_ref(value: str) -> str:
@@ -144,13 +134,6 @@ def choose_heading_for_target(
     return best_heading
 
 
-def heading_from_button_names(button_names: tuple[str, ...]) -> str | None:
-    names = set(button_names)
-    dx = (-1 if "LEFT" in names else 0) + (1 if "RIGHT" in names else 0)
-    dy = (-1 if "UP" in names else 0) + (1 if "DOWN" in names else 0)
-    return _quantize_heading(dx, dy)
-
-
 def has_free_sailing_signature(state: UwnhState) -> bool:
     return (
         state.port_rom_index == 255
@@ -189,17 +172,16 @@ _NAVIGABLE_CHANNEL_OVERRIDES: tuple[tuple[int, int], ...] = (
     (117, 360),
     (117, 359),
     (117, 358),
+    (117, 357),
     (118, 358),
-    # Seville Guadalquivir river mouth leading up to Seville (142, 372)
-    (139, 374),
-    (140, 374),
-    (141, 374),
-    (142, 374),
-    # Athens harbor entrance (observed cast-off water at (323, 368) obscured by port icon)
+    # Seville Guadalquivir river mouth leading directly under Seville (142, 372) to (142, 374)
+    (139, 375), (140, 375), (141, 375), (142, 375), (142, 374),
+    # Athens harbor entrance (cast-off water at (323, 368); SE channel clears the port icon)
     (323, 368),
-    (324, 368),
-    (325, 369),
-    (326, 370),
+    (323, 369),
+    (324, 369),
+    (325, 370),
+    (326, 371),
     # Amsterdam Zuiderzee entrance east of North Holland peninsula leading to Amsterdam (216, 248)
     (217, 248),
     (218, 248),
@@ -207,6 +189,146 @@ _NAVIGABLE_CHANNEL_OVERRIDES: tuple[tuple[int, int], ...] = (
     (219, 247),
     (219, 246),
     (219, 245),
+    # Bordeaux Gironde estuary entrance (obscured by coastline/icon around (170, 314))
+    (168, 312),
+    (169, 312),
+    (169, 313),
+    # Strait of Hormuz & Hormuz harbor approach (port icon at (520, 450))
+    (518, 451), (519, 451), (518, 452), (519, 452), (520, 452),
+    (519, 453), (520, 453), (518, 454), (519, 454), (518, 455), (519, 455),
+    # Basra harbor approach (obscured by Basra port icon at (470, 426))
+    (471, 426),
+    (472, 427),
+    (473, 427),
+    (474, 427),
+    (473, 428),
+    (474, 428),
+    # Macao river mouth: up the east bank, then west into the icon at (862, 474)
+    (864, 475), (865, 476), (865, 475), (865, 474), (864, 474),
+    # Rio de Janeiro harbor approach (south coast obscured by port icon at (2034, 824))
+    (2034, 828),
+    (2034, 827),
+    (2034, 826),
+    (2034, 825),
+    # Panama Pacific harbor approach (south coast obscured by port icon at (1828, 600))
+    (1828, 604),
+    (1828, 603),
+    (1828, 602),
+    (1828, 601),
+    # Mombasa east harbor approach (obscured by port icon at (414, 670))
+    (418, 669),
+    (417, 669),
+    (416, 669),
+    (416, 670),
+    (415, 670),
+    # Istanbul Bosphorus channel (cast-off at (354, 344) obscured by port icon)
+    (354, 344),
+    (354, 345),
+    (353, 345),
+    (353, 346),
+    (352, 346),
+    (352, 347),
+    (351, 347),
+    (351, 348),
+    (351, 349),
+    # Pernambuco SE harbor channel (cast-off at (2062, 723) obscured by port icon)
+    (2062, 723),
+    (2063, 723),
+    (2064, 724),
+    (2065, 724),
+    (2066, 725),
+    (2067, 725),
+    # Copenhagen Oresund harbor channel from Kattegat (port icon at (254, 230))
+    (257, 227),
+    (257, 228),
+    (256, 228),
+    (256, 229),
+    (255, 229),
+    (255, 230),
+    # Malacca Strait harbor approach (west/south coast obscured by port icon at (786, 606))
+    (783, 605),
+    (784, 605),
+    (784, 606),
+    (785, 606),
+    (784, 607),
+    (785, 607),
+    (786, 607),
+    # Luanda north bay harbor approach (port icon at (254, 704); south side is land)
+    (251, 702),
+    (252, 702),
+    (253, 702),
+    (253, 703),
+    (254, 703),
+    # Muscat north bay harbor approach (port icon at (532, 464))
+    (531, 462),
+    (532, 462),
+    (532, 463),
+    (533, 463),
+    # Havana north harbor approach (port icon at (1816, 502) obscures open water directly north)
+    (1815, 500),
+    (1816, 500),
+    (1817, 500),
+    (1816, 501),
+    (1817, 501),
+    # Cayenne east harbor approach (port icon at (1996, 642) obscures open water directly east)
+    (1998, 640),
+    (1998, 641),
+    (1998, 642),
+    (1997, 641),
+    (1997, 642),
+    # San Jorge south harbor approach (port icon at (162, 596) obscures Gulf of Guinea directly south)
+    (162, 597),
+    (162, 598),
+    (162, 599),
+    (162, 600),
+    (163, 597),
+    (163, 598),
+    (163, 599),
+    (163, 600),
+    # Sofala east harbor approach (port icon at (388, 762) obscures open water directly east)
+    (390, 762), (391, 762), (392, 762), (391, 763), (392, 763),
+    # Diu & d23 south coastal waters (red/magenta port+village icons obscure y=460..462;
+    # leave (573..574, 460) out so d23 (572,458) anchors at (572,460), 4 tiles clear of Diu)
+    (571, 460), (572, 460), (575, 460), (576, 460),
+    (571, 461), (572, 461), (573, 461), (574, 461), (575, 461), (576, 461),
+    (571, 462), (572, 462), (573, 462), (574, 462), (575, 462), (576, 462),
+    # Bankao north harbor approach (port icon at (810, 628); SW cove is walled off)
+    (810, 625), (811, 625), (810, 626), (811, 626), (810, 627), (811, 627),
+    # Zeiton east harbor approach (port icon at (894, 454); SW candidate is tight pocket)
+    (896, 454), (897, 454), (896, 455), (897, 455), (896, 456), (897, 456),
+    # Mogadishu SE harbor approach (port icon at (454, 614))
+    (456, 615), (457, 615), (455, 616), (456, 616),
+    (457, 616), (455, 617), (456, 617), (457, 617),
+    # Massawa east harbor approach south of Dahlak island (port icon at (426, 528))
+    (428, 528), (429, 528), (428, 529), (429, 529), (429, 527), (430, 528),
+    # Mecca SW harbor approach (port icon at (416, 488); NW candidate is walled off)
+    (414, 489), (415, 489), (414, 490), (415, 490), (414, 491),
+    # Sunda north harbor approach (port icon at (820, 666))
+    (820, 663), (821, 663), (820, 664), (821, 664), (820, 665), (821, 665),
+    # Dili north harbor approach (port icon at (934, 684))
+    (934, 681), (935, 681), (934, 682), (935, 682), (934, 683), (935, 683),
+    # Calicut west harbor approach (port icon at (628, 552))
+    (625, 552), (626, 552), (627, 552), (625, 553), (626, 553), (627, 553),
+    # Goa west harbor approach (port icon at (622, 536))
+    (619, 536), (620, 536), (621, 536), (619, 537), (620, 537), (621, 537),
+    # Nagasaki west harbor approach (port icon at (956, 402))
+    (953, 403), (954, 403), (955, 403), (954, 402), (955, 402),
+    # Bissau west harbor approach (port icon at (76, 546))
+    (73, 546), (74, 546), (75, 546), (73, 547), (74, 547), (75, 547),
+    # Sakai west harbor approach in Osaka Bay (port icon at (996, 390))
+    (994, 390), (995, 390), (994, 391), (995, 391), (994, 392), (995, 392), (994, 393),
+    # Amboa north harbor approach (port icon at (934, 652))
+    (933, 650), (934, 650), (935, 650), (933, 651), (934, 651), (935, 651),
+    # Bergen west harbor approach (port icon at (210, 192))
+    (207, 192), (208, 192), (209, 192), (207, 193), (208, 193), (209, 193),
+    # Barcelona south harbor approach (port icon at (194, 342))
+    (194, 344), (195, 344), (194, 345), (195, 345), (194, 346), (195, 346),
+    # Guatemala south harbor approach (port icon at (1768, 564))
+    (1767, 566), (1768, 566), (1767, 567), (1768, 567), (1767, 568), (1768, 568),
+    # Madeira north/NW harbor approach (island port icon at (74, 402) obscures y=399..406)
+    (73, 399), (74, 399), (72, 400), (73, 400), (74, 400), (72, 401),
+    # d31 (Tokyo Bay, (1010, 386)) south inlet obscured by village marker
+    (1011, 388), (1011, 389), (1011, 390), (1011, 391),
 )
 
 
@@ -224,6 +346,18 @@ def _load_water_mask() -> bytes:
     for x, y in _NAVIGABLE_CHANNEL_OVERRIDES:
         water[y, x] = True
     return water.tobytes()
+
+
+@lru_cache(maxsize=1)
+def _load_tight_mask() -> bytes:
+    """Water tiles in no all-water 2x2 block: the ship is two tiles wide and often jams there."""
+    water = np.frombuffer(_load_water_mask(), dtype=bool).reshape(WORLD_MAP_HEIGHT, WORLD_MAP_WIDTH)
+    block = water & np.roll(water, -1, axis=1)
+    block[:-1] &= block[1:].copy()
+    block[-1] = False
+    roomy = block | np.roll(block, 1, axis=1)
+    roomy[1:] |= roomy[:-1].copy()
+    return (water & ~roomy).tobytes()
 
 
 def _pixel(x: int, y: int) -> tuple[int, int, int]:
@@ -264,6 +398,9 @@ def nearest_water_candidates(
     return tuple(deduped)
 
 
+#: Added to a step at each end that lies in a tight tile (a straight step costs 10).
+TIGHT_TILE_COST = 100
+
 _NEIGHBOR_STEPS: tuple[tuple[int, int, int], ...] = tuple(
     (dx, dy, 14 if dx and dy else 10)
     for dx, dy in (_VECTOR_BY_HEADING[h] for h in _HEADING_ORDER)
@@ -273,6 +410,7 @@ _NEIGHBOR_STEPS: tuple[tuple[int, int, int], ...] = tuple(
 def _astar_water_path_multi(
     starts: tuple[tuple[int, int], ...],
     goals: tuple[tuple[int, int], ...],
+    avoid: frozenset[tuple[int, int]] = frozenset(),
 ) -> tuple[tuple[int, int], ...] | None:
     goal_set = set(goals)
     for start in starts:
@@ -280,6 +418,7 @@ def _astar_water_path_multi(
             return (start,)
 
     water_mask = _load_water_mask()
+    tight = _load_tight_mask()
     width = WORLD_MAP_WIDTH
     height = WORLD_MAP_HEIGHT
     inf = 10**18
@@ -323,16 +462,19 @@ def _astar_water_path_multi(
             continue
 
         x, y = current
+        leave_cost = TIGHT_TILE_COST if tight[y * width + x] else 0
         for dx, dy, move_cost in _NEIGHBOR_STEPS:
             ny = y + dy
             if not (0 <= ny < height):
                 continue
             nx = (x + dx) % width
             neighbor = (nx, ny)
-            if not water_mask[ny * width + nx]:
+            if not water_mask[ny * width + nx] or (neighbor in avoid and neighbor not in goal_set):
                 continue
 
-            next_cost = current_cost + move_cost
+            next_cost = current_cost + move_cost + leave_cost
+            if tight[ny * width + nx]:
+                next_cost += TIGHT_TILE_COST
             if next_cost >= cost_own.get(neighbor, inf):
                 continue
             cost_own[neighbor] = next_cost
@@ -457,6 +599,7 @@ def plan_route_to_world_xy(
     start_name: str = "Current position",
     target_name: str = "Target",
     water_search_radius: int = 12,
+    avoid: frozenset[tuple[int, int]] = frozenset(),
 ) -> PortRoutePlan:
     """Plan an A* water route from ``start_xy`` to the nearest water tile by ``target_xy``."""
     start_candidates = nearest_water_candidates(*start_xy, max_radius=water_search_radius)
@@ -466,7 +609,7 @@ def plan_route_to_world_xy(
     if not target_candidates:
         raise ValueError(f"No navigable water found near {target_name} {target_xy}")
 
-    best_path = _astar_water_path_multi(start_candidates[:12], target_candidates[:12])
+    best_path = _astar_water_path_multi(start_candidates[:12], target_candidates[:12], avoid)
     if best_path is None:
         raise ValueError(
             f"Could not find a water route from {start_name} {start_xy} to {target_name} {target_xy}"
@@ -491,6 +634,7 @@ def plan_route_between_points(
     start_name: str = "Current position",
     start_index: int | None = None,
     water_search_radius: int = 8,
+    avoid: frozenset[tuple[int, int]] = frozenset(),
 ) -> PortRoutePlan:
     target_name, target_index, target_x, target_y = _resolve_port(target_port_ref)
 
@@ -501,7 +645,7 @@ def plan_route_between_points(
     if not target_candidates:
         raise ValueError(f"No navigable water found near target port {target_name}")
 
-    best_path = _astar_water_path_multi(start_candidates[:12], target_candidates[:12])
+    best_path = _astar_water_path_multi(start_candidates[:12], target_candidates[:12], avoid)
     if best_path is None:
         raise ValueError(
             f"Could not find a water route from {start_name} {start_xy} to {target_name}"

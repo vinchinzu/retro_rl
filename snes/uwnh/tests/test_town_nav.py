@@ -1,13 +1,4 @@
-"""Tests for town navigation and port actions.
-
-These tests verify:
-1. Town navigation primitives work deterministically from named states
-2. Sleep function changes the time_hour RAM address
-3. Item shop entry is detected correctly
-4. Building coordinate lookups work
-
-Tests that require the emulator are skipped if the ROM is not available.
-"""
+"""Tests for the item catalog, clock fields, and menu cursor."""
 
 from __future__ import annotations
 
@@ -28,8 +19,8 @@ os.environ.setdefault("SDL_AUDIODRIVER", "dummy")
 os.environ.setdefault("SDL_SOFTWARE_RENDERER", "1")
 
 
-from uwnh.uwnh_bot import GAME_ID, integration_ready
-from uwnh.uwnh_state import UwnhState, read_state
+from uwnh.rom_manager import GAME_ID, integration_ready
+from uwnh.uwnh_state import read_state
 
 
 def _has_real_retro() -> bool:
@@ -67,80 +58,23 @@ def _state_exists(name: str) -> bool:
 # ---------------------------------------------------------------------------
 
 
-class TestTownNavPrimitives(unittest.TestCase):
-    """Test direction selection and helpers without the emulator."""
-
-    def test_choose_direction_right(self) -> None:
-        from uwnh.town_nav import _choose_direction, MOVE_RIGHT
-        import numpy as np
-
-        action = _choose_direction(5, 0)
-        self.assertTrue(np.array_equal(action, MOVE_RIGHT))
-
-    def test_choose_direction_up_left(self) -> None:
-        from uwnh.town_nav import _choose_direction, MOVE_UP_LEFT
-        import numpy as np
-
-        action = _choose_direction(-5, -5)
-        self.assertTrue(np.array_equal(action, MOVE_UP_LEFT))
-
-    def test_choose_direction_idle_at_target(self) -> None:
-        from uwnh.town_nav import _choose_direction, IDLE
-        import numpy as np
-
-        action = _choose_direction(0, 0)
-        self.assertTrue(np.array_equal(action, IDLE))
-
-    def test_choose_direction_prefers_larger_axis(self) -> None:
-        from uwnh.town_nav import _choose_direction, MOVE_DOWN
-        import numpy as np
-
-        # dy > dx, so prefer vertical
-        action = _choose_direction(1, 5)
-        # Should go DOWN (and maybe right diagonal)
-        self.assertEqual(action[5], 1)  # SNES_DOWN
-
-    def test_primary_button_extraction(self) -> None:
-        from uwnh.town_nav import _primary_button, MOVE_UP_RIGHT
-        from retro_harness.controls import SNES_UP
-
-        self.assertEqual(_primary_button(MOVE_UP_RIGHT), SNES_UP)
-
-
-class TestBuildingCoords(unittest.TestCase):
-    """Test building coordinate lookups."""
-
-    def test_lisbon_has_inn(self) -> None:
-        from uwnh.port_actions import BUILDING_COORDS
-
-        self.assertIn(0, BUILDING_COORDS)
-        self.assertIn("inn", BUILDING_COORDS[0])
-
-    def test_timbuktu_has_inn_and_item_shop(self) -> None:
-        from uwnh.port_actions import BUILDING_COORDS
-
-        self.assertIn(64, BUILDING_COORDS)
-        self.assertIn("inn", BUILDING_COORDS[64])
-        self.assertIn("item_shop", BUILDING_COORDS[64])
-
-
 class TestItemTable(unittest.TestCase):
     """Test item name lookup."""
 
     def test_known_items(self) -> None:
-        from uwnh.port_actions import item_name
+        from uwnh.items import item_name
 
         self.assertEqual(item_name(0), "Dagger")
         self.assertEqual(item_name(24), "Telescope")
         self.assertEqual(item_name(99), "Treasure Chest")
 
     def test_unknown_item(self) -> None:
-        from uwnh.port_actions import item_name
+        from uwnh.items import item_name
 
         self.assertIn("???", item_name(255))
 
     def test_item_categories(self) -> None:
-        from uwnh.port_actions import WEAPON_IDS, ARMOR_IDS, NAV_TOOL_IDS
+        from uwnh.items import WEAPON_IDS, ARMOR_IDS, NAV_TOOL_IDS
 
         self.assertEqual(len(list(WEAPON_IDS)), 16)
         self.assertEqual(len(list(ARMOR_IDS)), 4)
@@ -290,86 +224,6 @@ class TestTimeFromStates(unittest.TestCase):
             env.reset()
             state = read_state(env.get_ram())
             self.assertEqual((state.year, state.month, state.day, state.time_hour), (1522, 11, 2, 2))
-        finally:
-            env.close()
-
-
-@unittest.skipUnless(HAS_EMULATOR, "stable_retro not installed or ROM not available")
-class TestWalkTo(unittest.TestCase):
-    """Test walk_to from known states."""
-
-    def test_walk_changes_position(self) -> None:
-        """Walking from Start should change local_x/local_y."""
-        if not _state_exists("Start"):
-            self.skipTest("Start state not available")
-        from uwnh.town_nav import walk_to, NavStatus
-
-        env = _make_env("Start")
-        try:
-            env.reset()
-            for _ in range(8):
-                env.step([0] * env.action_space.shape[0])
-            initial = read_state(env.get_ram())
-            start_x = initial.local_x or 0
-            start_y = initial.local_y or 0
-
-            # Walk a few tiles left
-            result = walk_to(env, start_x - 3, start_y, max_frames=200)
-            self.assertIn(result.status, (NavStatus.ARRIVED, NavStatus.MOVING, NavStatus.TIMEOUT))
-            # Position should have changed (or we hit an obstacle)
-            final = read_state(env.get_ram())
-            moved = (final.local_x != start_x) or (final.local_y != start_y)
-            # We expect movement unless we start at a wall
-            self.assertTrue(
-                moved or result.status == NavStatus.STALLED,
-                f"Expected movement from ({start_x},{start_y}), got ({final.local_x},{final.local_y})",
-            )
-        finally:
-            env.close()
-
-
-@unittest.skipUnless(HAS_EMULATOR, "stable_retro not installed or ROM not available")
-class TestTimbuktuNavigation(unittest.TestCase):
-    """Test navigation starting from the timbuktu state."""
-
-    def test_timbuktu_is_port_overview(self) -> None:
-        if not _state_exists("timbuktu"):
-            self.skipTest("timbuktu state not available")
-        from uwnh.uwnh_screens import Screen, detect_screen
-
-        env = _make_env("timbuktu")
-        try:
-            env.reset()
-            for _ in range(8):
-                env.step([0] * env.action_space.shape[0])
-            state = read_state(env.get_ram())
-            screen = detect_screen(state)
-            self.assertEqual(screen, Screen.PORT_OVERVIEW)
-            self.assertEqual(state.port_rom_index, 64)  # Timbuktu
-        finally:
-            env.close()
-
-    def test_timbuktu_walk_to_nearby(self) -> None:
-        """Walk a short distance in Timbuktu and verify position changes."""
-        if not _state_exists("timbuktu"):
-            self.skipTest("timbuktu state not available")
-        from uwnh.town_nav import walk_to
-
-        env = _make_env("timbuktu")
-        try:
-            env.reset()
-            for _ in range(8):
-                env.step([0] * env.action_space.shape[0])
-            initial = read_state(env.get_ram())
-
-            # Walk to a nearby coordinate
-            target_x = (initial.local_x or 0) - 2
-            target_y = initial.local_y or 0
-            result = walk_to(env, target_x, target_y, max_frames=300)
-
-            final = read_state(env.get_ram())
-            # At minimum, we should have used some frames
-            self.assertGreater(result.frames_used, 0)
         finally:
             env.close()
 

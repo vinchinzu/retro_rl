@@ -1,11 +1,12 @@
-"""Tests covering all core João Franco automation layers (RAM, screens, tilemap, M1 boot)."""
+"""Live RAM, screen, tilemap, facility and discovery layers, shared by every protagonist."""
 
 from __future__ import annotations
 
-import gzip
 import os
 import sys
 import unittest
+
+import pytest
 from pathlib import Path
 
 PROJECT_DIR = Path(__file__).resolve().parent.parent
@@ -24,7 +25,6 @@ from uwnh.save_state_tools import SaveStateArchive
 from uwnh.town_nav import find_building_doors, find_town_path, resolve_building_door
 from uwnh.uwnh_screens import Screen, detect_screen, is_controllable_town
 from uwnh.uwnh_state import (
-    TOWN_TILEMAP_ADDR,
     UwnhState,
     read_flagship_cargo,
     read_npcs,
@@ -182,105 +182,6 @@ class TestUniversalTilemapAndScreens(unittest.TestCase):
                     self.assertIsNotNone(path, f"No path in {state_name} from {start} to {bld} {goal}")
 
 
-class TestColdBootM1Integration(unittest.TestCase):
-    """Verify M1 Clean cold boot from retro.State.NONE to controllable Lisbon."""
-
-    def test_m1_cold_boot_reaches_controllable_lisbon(self) -> None:
-        if not integration_ready():
-            self.skipTest("ROM bootstrap is not ready")
-        from retro_harness.env import make_env
-        from retro_harness.protocol import TaskStatus, WorldState
-        from uwnh.joao_campaign import BootJoaoNewGameTask
-
-        env = make_env(game=GAME_ID, state="NONE", game_dir=PROJECT_DIR, render_mode="rgb_array")
-        try:
-            obs, info = env.reset()
-            task = BootJoaoNewGameTask()
-            world = WorldState(frame=0, ram=env.get_ram(), info=info, obs=obs, meta={})
-            task.reset(world)
-            status = TaskStatus.RUNNING
-            for frame in range(1, 8000):
-                world = WorldState(frame=frame, ram=env.get_ram(), info=info, obs=obs, meta={})
-                res = task.step(world)
-                status = res.status
-                if status != TaskStatus.RUNNING:
-                    break
-                act = res.action.action if res.action is not None else [0] * 12
-                obs, _rew, term, trunc, info = env.step(act)
-                if term or trunc:
-                    break
-            self.assertEqual(status, TaskStatus.SUCCESS)
-            st = read_state(env.get_ram())
-            self.assertEqual(st.port_rom_index, 0)
-            self.assertEqual((st.town_x, st.town_y), (27, 19))
-            self.assertEqual((st.year, st.month, st.day), (1522, 5, 17))
-            self.assertTrue(is_controllable_town(st))
-        finally:
-            env.close()
-
-
-class TestJoaoOpeningRoundTripM5Integration(unittest.TestCase):
-    """Verify Clean M5 chained campaign: NONE -> Ch0 Lisbon -> Seville -> Lisbon."""
-
-    def test_m5_clean_power_on_round_trip_lisbon_seville_lisbon(self) -> None:
-        if not integration_ready():
-            self.skipTest("ROM bootstrap is not ready")
-        from retro_harness.env import make_env
-        from retro_harness.protocol import TaskStatus, WorldState
-        from uwnh.joao_campaign import build_joao_opening_beats
-
-        env = make_env(game=GAME_ID, state="NONE", game_dir=PROJECT_DIR, render_mode="rgb_array")
-        try:
-            obs, info = env.reset()
-            beats = build_joao_opening_beats(
-                include_boot=True,
-                target_port="seville",
-                return_port="lisbon",
-                require_port_entry=True,
-            )
-            frame = 0
-            checkpoints: dict[str, UwnhState] = {}
-            for beat in beats:
-                world = WorldState(frame=frame, ram=env.get_ram(), info=info, obs=obs, meta={})
-                beat.task.reset(world)
-                status = TaskStatus.RUNNING
-                reason = None
-                for _ in range(20000):
-                    world = WorldState(frame=frame, ram=env.get_ram(), info=info, obs=obs, meta={})
-                    res = beat.task.step(world)
-                    status = res.status
-                    reason = res.reason
-                    if status != TaskStatus.RUNNING:
-                        break
-                    act = res.action.action if res.action is not None else [0] * 12
-                    obs, _rew, term, trunc, info = env.step(act)
-                    frame += 1
-                    if term or trunc:
-                        break
-                self.assertEqual(status, TaskStatus.SUCCESS, f"Beat {beat.id} failed: {reason}")
-                checkpoints[beat.id] = read_state(env.get_ram())
-
-            # Chapter 0 milestones
-            self.assertEqual(checkpoints["ch0_bar_goodbye"].gold, 1000)
-            self.assertEqual(checkpoints["ch0_shipyard_hermes"].flagship_type_id, 0x05)
-            self.assertGreaterEqual(checkpoints["ch0_shipyard_hermes"].supplies_food or 0, 100)
-
-            # Outbound voyage to Seville (natural entry, controllable town)
-            seville = checkpoints["voyage_1_sail_seville"]
-            self.assertEqual(seville.port_rom_index, 1)
-            self.assertTrue(is_controllable_town(seville))
-
-            # Return voyage to Lisbon (natural entry, controllable town, resupplied)
-            lisbon = checkpoints["voyage_2_sail_lisbon"]
-            self.assertEqual(lisbon.port_rom_index, 0)
-            self.assertTrue(is_controllable_town(lisbon))
-            self.assertGreaterEqual(lisbon.supplies_food or 0, 250)
-            self.assertGreaterEqual(lisbon.supplies_water or 0, 250)
-            self.assertGreater(lisbon.day or 0, 17)
-        finally:
-            env.close()
-
-
 class TestStoryFlagsAndTradePrimitives(unittest.TestCase):
     """Verify story progression WRAM fields, ending detector, market slot resolution, and Timbuktu doors."""
 
@@ -308,33 +209,22 @@ class TestStoryFlagsAndTradePrimitives(unittest.TestCase):
                 self.assertEqual(st.story_fame_gate, exp_gate)
 
     def test_market_slot_resolution_and_inn_prompt_formatting(self) -> None:
-        from uwnh.joao_campaign import (
-            _format_inn_checkout_prompt,
-            build_trade_loop_beats,
-            is_joao_ending_dialog,
-            resolve_market_buy_slot,
-        )
-        from uwnh.uwnh_state import DIALOG_TEXT_ADDR, PROMPT_TEXT_ADDR, read_prompt_text
+        from uwnh.task_base import format_inn_checkout_prompt
+        from uwnh.trade_corridor import resolve_market_buy_slot
+        from uwnh.uwnh_state import PROMPT_TEXT_ADDR, read_prompt_text
 
         self.assertEqual(resolve_market_buy_slot(0, "Rock Salt")[:2], (9, 16))
         self.assertEqual(resolve_market_buy_slot(16, "Art")[:2], (8, 36))
         self.assertEqual(resolve_market_buy_slot(2, "Carpet")[:2], (8, 37))
 
-        self.assertEqual(_format_inn_checkout_prompt(0), "12A")
-        self.assertEqual(_format_inn_checkout_prompt(2), "02A")
-        self.assertEqual(_format_inn_checkout_prompt(12), "12P")
-        self.assertEqual(_format_inn_checkout_prompt(14), "02P")
+        self.assertEqual(format_inn_checkout_prompt(0), "12A")
+        self.assertEqual(format_inn_checkout_prompt(2), "02A")
+        self.assertEqual(format_inn_checkout_prompt(12), "12P")
+        self.assertEqual(format_inn_checkout_prompt(14), "02P")
 
-        buf = bytearray(DIALOG_TEXT_ADDR + 256)
+        buf = bytearray(PROMPT_TEXT_ADDR + 8)
         buf[PROMPT_TEXT_ADDR:PROMPT_TEXT_ADDR + 4] = b"02A\x00"
         self.assertEqual(read_prompt_text(buf), "02A")
-        self.assertFalse(is_joao_ending_dialog(buf))
-        msg = b"I have decided to recommend that you replace me as Prime Minister of Portugal.\x00"
-        buf[DIALOG_TEXT_ADDR:DIALOG_TEXT_ADDR + len(msg)] = msg
-        self.assertTrue(is_joao_ending_dialog(buf))
-
-        beats = build_trade_loop_beats("athens", "Art", "istanbul", "Carpet", cycles=1, buy_quantity=50)
-        self.assertEqual(len(beats), 10)
 
     def test_west_african_door_tiles_and_nighttime_controllable_town(self) -> None:
         ram = _wram_to_env_ram("timbuktu")
@@ -346,7 +236,8 @@ class TestStoryFlagsAndTradePrimitives(unittest.TestCase):
             self.assertTrue(is_controllable_town(read_state(night_seville)))
 
 
-class TestInnAndTradeLoopIntegration(unittest.TestCase):
+@pytest.mark.rom
+class TestInnRest(unittest.TestCase):
     """Verify Clean cursor-driven InnRestTask and profitable Athens <-> Istanbul trade loop."""
 
     def test_inn_rest_custom_2am_checkout_in_lisbon(self) -> None:
@@ -354,7 +245,7 @@ class TestInnAndTradeLoopIntegration(unittest.TestCase):
             self.skipTest("ROM or Lisbon_Dock_0600 state not ready")
         from retro_harness.env import make_env
         from retro_harness.protocol import TaskStatus, WorldState
-        from uwnh.joao_campaign import InnRestTask
+        from uwnh.port_actions import InnRestTask
 
         env = make_env(game=GAME_ID, state="Lisbon_Dock_0600", game_dir=PROJECT_DIR, render_mode="rgb_array")
         try:
@@ -374,41 +265,6 @@ class TestInnAndTradeLoopIntegration(unittest.TestCase):
             st = read_state(env.get_ram())
             self.assertEqual((st.day, st.time_hour), (23, 2))
             self.assertTrue(is_controllable_town(st))
-        finally:
-            env.close()
-
-    def test_clean_profitable_athens_istanbul_trade_loop(self) -> None:
-        if not integration_ready() or not _state_path("sail_to_athens").exists():
-            self.skipTest("ROM or sail_to_athens state not ready")
-        from retro_harness.env import make_env
-        from retro_harness.protocol import TaskStatus, WorldState
-        from uwnh.joao_campaign import build_trade_loop_beats
-
-        env = make_env(game=GAME_ID, state="sail_to_athens", game_dir=PROJECT_DIR, render_mode="rgb_array")
-        try:
-            obs, info = env.reset()
-            start_gold = read_state(env.get_ram()).gold or 0
-            beats = build_trade_loop_beats("athens", "Art", "istanbul", "Carpet", cycles=1, buy_quantity=50)
-            frame = 0
-            for beat in beats:
-                beat.task.reset(WorldState(frame=frame, ram=env.get_ram(), info=info, obs=obs, meta={}))
-                status = TaskStatus.RUNNING
-                reason = None
-                for _ in range(20000):
-                    res = beat.task.step(WorldState(frame=frame, ram=env.get_ram(), info=info, obs=obs, meta={}))
-                    status, reason = res.status, res.reason
-                    if status != TaskStatus.RUNNING:
-                        break
-                    obs, _rew, term, trunc, info = env.step(res.action.action if res.action else [0] * 12)
-                    frame += 1
-                    if term or trunc:
-                        break
-                self.assertEqual(status, TaskStatus.SUCCESS, f"Beat {beat.id} failed: {reason}")
-            end = read_state(env.get_ram())
-            self.assertEqual(end.port_rom_index, 16)
-            self.assertEqual(end.cargo_holds, ())
-            self.assertTrue(is_controllable_town(end))
-            self.assertGreater((end.gold or 0) - start_gold, 3000)
         finally:
             env.close()
 
@@ -483,7 +339,8 @@ class TestInventoryFleetAndFacilityScreens(unittest.TestCase):
         )
 
 
-class TestPortFacilitiesAndTiaraRemodelIntegration(unittest.TestCase):
+@pytest.mark.rom
+class TestPortFacilities(unittest.TestCase):
     """Live emulator verification of ItemShopTask, ShipyardTask, GuildTask, BarTask, and Tiara+Remodel."""
 
     @staticmethod
@@ -562,61 +419,12 @@ class TestPortFacilitiesAndTiaraRemodelIntegration(unittest.TestCase):
         finally:
             env.close()
 
-    def test_clean_power_on_ch0_tiara_remodel_round_trip(self) -> None:
-        if not integration_ready():
-            self.skipTest("ROM bootstrap is not ready")
-        from retro_harness.env import make_env
-        from retro_harness.protocol import TaskStatus, WorldState
-        from uwnh.joao_campaign import build_joao_opening_beats
-
-        env = make_env(game=GAME_ID, state="NONE", game_dir=PROJECT_DIR, render_mode="rgb_array")
-        try:
-            obs, info = env.reset()
-            beats = build_joao_opening_beats(
-                include_boot=True,
-                target_port="seville",
-                return_port="lisbon",
-                require_port_entry=True,
-                collect_tiara_and_remodel=True,
-            )
-            frame = 0
-            checkpoints: dict[str, UwnhState] = {}
-            for beat in beats:
-                beat.task.reset(WorldState(frame=frame, ram=env.get_ram(), info=info, obs=obs, meta={}))
-                status = TaskStatus.RUNNING
-                reason = None
-                for _ in range(20000):
-                    res = beat.task.step(WorldState(frame=frame, ram=env.get_ram(), info=info, obs=obs, meta={}))
-                    status, reason = res.status, res.reason
-                    if status != TaskStatus.RUNNING:
-                        break
-                    obs, _rew, term, trunc, info = env.step(res.action.action if res.action else [0] * 12)
-                    frame += 1
-                    if term or trunc:
-                        break
-                self.assertEqual(status, TaskStatus.SUCCESS, f"Beat {beat.id} failed: {reason}")
-                checkpoints[beat.id] = read_state(env.get_ram())
-
-            # Christiana's Aquamarine Tiara collected at 10 PM, sold for +2,500g, Hermes II remodeled to 100 cargo
-            self.assertIn(52, checkpoints["ch0_christiana_tiara"].items)
-            self.assertEqual(checkpoints["ch0_sell_tiara"].gold, 3500)
-            self.assertEqual(
-                (checkpoints["ch0_remodel_hermes"].fleet[0].crew_capacity, checkpoints["ch0_remodel_hermes"].fleet[0].cargo_capacity),
-                (20, 100),
-            )
-            self.assertEqual(checkpoints["voyage_1_sail_seville"].port_rom_index, 1)
-            self.assertEqual(checkpoints["voyage_2_sail_lisbon"].port_rom_index, 0)
-            self.assertTrue(is_controllable_town(checkpoints["voyage_2_sail_lisbon"]))
-            self.assertGreaterEqual(checkpoints["voyage_2_sail_lisbon"].gold or 0, 2000)
-        finally:
-            env.close()
-
 
 class TestEquipDiscoveryAndCh1Progression(unittest.TestCase):
     """Verify equipped-item WRAM, 98-slot discovery table, X-menu equip, village discovery, and Ch1 beats."""
 
     def test_equipped_items_and_discovery_table_across_canonical_states(self) -> None:
-        from uwnh.joao_campaign import _desired_flag_slot, build_ch1_discovery_beats
+        from uwnh.village_tasks import _desired_flag_slot
         from uwnh.uwnh_state import read_active_discoveries, read_discoveries, read_equipped_items
 
         start_ram = _wram_to_env_ram("Start")
@@ -653,24 +461,23 @@ class TestEquipDiscoveryAndCh1Progression(unittest.TestCase):
         self.assertEqual(_desired_flag_slot((165, 528), (164, 530)), 5)  # SSW
         self.assertEqual(_desired_flag_slot((163, 528), (164, 530)), 4)  # SSE
         self.assertEqual(_desired_flag_slot((168, 272), (168, 270)), 1)  # N/NNE
-        self.assertEqual(len(build_ch1_discovery_beats()), 17)
-        self.assertEqual(len(build_ch1_discovery_beats(visit_mercator=True)), 23)
 
+    @pytest.mark.rom
     def test_xmenu_equip_unequip_rapier_and_half_plate(self) -> None:
         if not integration_ready() or not _state_path("lisbon_meet_king").exists():
             self.skipTest("ROM or lisbon_meet_king state not ready")
         from retro_harness.env import make_env
         from retro_harness.protocol import TaskStatus
-        from uwnh.port_menu import EquipItemTask
+        from uwnh.xmenu_tasks import EquipItemTask
 
         env = make_env(game=GAME_ID, state="lisbon_meet_king", game_dir=PROJECT_DIR, render_mode="rgb_array")
         try:
             env.reset()
-            st_u, r_u = TestPortFacilitiesAndTiaraRemodelIntegration._run_task(env, EquipItemTask(item_id=3, unequip=True), max_frames=2000)
+            st_u, r_u = TestPortFacilities._run_task(env, EquipItemTask(item_id=3, unequip=True), max_frames=2000)
             self.assertEqual(st_u, TaskStatus.SUCCESS, r_u)
             self.assertNotIn(3, read_state(env.get_ram()).equipped_items)
 
-            st_e, r_e = TestPortFacilitiesAndTiaraRemodelIntegration._run_task(env, EquipItemTask(item_id=3, unequip=False), max_frames=2000)
+            st_e, r_e = TestPortFacilities._run_task(env, EquipItemTask(item_id=3, unequip=False), max_frames=2000)
             self.assertEqual(st_e, TaskStatus.SUCCESS, r_e)
             after = read_state(env.get_ram())
             self.assertIn(3, after.equipped_items)
@@ -679,21 +486,25 @@ class TestEquipDiscoveryAndCh1Progression(unittest.TestCase):
         finally:
             env.close()
 
+    @pytest.mark.rom
     def test_timbuktu_village_discover_and_amsterdam_mercator(self) -> None:
         if not integration_ready() or not _state_path("timbuktu").exists() or not _state_path("Bordeaux_Town_AfterDiscoveryPayout").exists():
             self.skipTest("ROM or Timbuktu/Bordeaux states not ready")
         from retro_harness.env import make_env
         from retro_harness.protocol import TaskStatus
-        from uwnh.joao_campaign import GuildTask, HarborDepartTask, InnRestTask, VillageDiscoverTask, WorldMapRouteTask
+        from uwnh.harbor_entry import HarborDepartTask
+        from uwnh.port_actions import GuildTask, InnRestTask
+        from uwnh.sea_nav_tasks import WorldMapRouteTask
+        from uwnh.village_tasks import VillageDiscoverTask
         from uwnh.uwnh_state import read_discoveries
 
         # 1. Timbuktu -> Harbor departure -> discover nearest village (#11 Clay Mosque) -> cast off
         env = make_env(game=GAME_ID, state="timbuktu", game_dir=PROJECT_DIR, render_mode="rgb_array")
         try:
             env.reset()
-            st_dep, r_dep = TestPortFacilitiesAndTiaraRemodelIntegration._run_task(env, HarborDepartTask(min_food=200, min_water=200), max_frames=3000)
+            st_dep, r_dep = TestPortFacilities._run_task(env, HarborDepartTask(min_food=200, min_water=200), max_frames=3000)
             self.assertEqual(st_dep, TaskStatus.SUCCESS, r_dep)
-            st_v, r_v = TestPortFacilitiesAndTiaraRemodelIntegration._run_task(env, VillageDiscoverTask(), max_frames=8000)
+            st_v, r_v = TestPortFacilities._run_task(env, VillageDiscoverTask(), max_frames=8000)
             self.assertEqual(st_v, TaskStatus.SUCCESS, r_v)
             d11 = read_discoveries(env.get_ram())[11]
             self.assertTrue(d11.discovered and d11.unreported)
@@ -712,7 +523,7 @@ class TestEquipDiscoveryAndCh1Progression(unittest.TestCase):
                 (GuildTask(building="cartographer", action="contract"), 3500),
                 (GuildTask(building="cartographer", action="report_map"), 3500),
             ]:
-                st_t, r_t = TestPortFacilitiesAndTiaraRemodelIntegration._run_task(env2, task, max_frames=lim)
+                st_t, r_t = TestPortFacilities._run_task(env2, task, max_frames=lim)
                 self.assertEqual(st_t, TaskStatus.SUCCESS, f"{task.name}: {r_t}")
             end = read_state(env2.get_ram())
             self.assertEqual(end.port_rom_index, 33)
@@ -720,55 +531,6 @@ class TestEquipDiscoveryAndCh1Progression(unittest.TestCase):
             self.assertTrue(is_controllable_town(end))
         finally:
             env2.close()
-
-    def test_clean_power_on_ch0_to_ch1_stonehenge_bordeaux_payout(self) -> None:
-        if not integration_ready():
-            self.skipTest("ROM bootstrap is not ready")
-        from retro_harness.env import make_env
-        from retro_harness.protocol import TaskStatus, WorldState
-        from uwnh.joao_campaign import build_ch1_discovery_beats
-        from uwnh.uwnh_state import read_discoveries
-
-        env = make_env(game=GAME_ID, state="NONE", game_dir=PROJECT_DIR, render_mode="rgb_array")
-        try:
-            obs, info = env.reset()
-            beats = build_ch1_discovery_beats(
-                include_boot=True,
-                collect_tiara_and_remodel=True,
-                equip_rapier=True,
-                discovery_id=0,
-                collector_port="bordeaux",
-            )
-            frame = 0
-            checkpoints: dict[str, UwnhState] = {}
-            for beat in beats:
-                beat.task.reset(WorldState(frame=frame, ram=env.get_ram(), info=info, obs=obs, meta={}))
-                status = TaskStatus.RUNNING
-                reason = None
-                for _ in range(30000):
-                    res = beat.task.step(WorldState(frame=frame, ram=env.get_ram(), info=info, obs=obs, meta={}))
-                    status, reason = res.status, res.reason
-                    if status != TaskStatus.RUNNING:
-                        break
-                    obs, _rew, term, trunc, info = env.step(res.action.action if res.action else [0] * 12)
-                    frame += 1
-                    if term or trunc:
-                        break
-                self.assertEqual(status, TaskStatus.SUCCESS, f"Beat {beat.id} failed: {reason}")
-                checkpoints[beat.id] = read_state(env.get_ram())
-
-            self.assertIn(3, checkpoints["ch0_equip_rapier"].equipped_items)
-            self.assertEqual(checkpoints["ch0_sell_tiara"].gold, 3500)
-            self.assertEqual(checkpoints["ch1_discover_village"].story_chapter, 1)
-            self.assertEqual(checkpoints["ch1_discover_village"].adventure_fame, 50)
-            end = checkpoints["ch1_report_bordeaux"]
-            self.assertEqual(end.port_rom_index, 27)
-            self.assertTrue(is_controllable_town(end))
-            self.assertEqual(end.adventure_fame, 130)
-            self.assertGreaterEqual(end.gold or 0, 4900)
-            self.assertTrue(read_discoveries(env.get_ram())[0].reported)
-        finally:
-            env.close()
 
 
 if __name__ == "__main__":

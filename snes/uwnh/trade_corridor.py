@@ -5,8 +5,15 @@ from __future__ import annotations
 from dataclasses import dataclass
 import re
 
-from .sea_navigation import PortRoutePlan, plan_route_between_ports
+from retro_harness.protocol import TaskResult, WorldState
+
+from .nav_primitives import IDLE, PRESS_A, PRESS_B, PRESS_DOWN, PRESS_LEFT, PRESS_RIGHT, PRESS_UP
+from .sea_nav_utils import PortRoutePlan, plan_route_between_ports
+from .task_base import PromptInputDriver
+from .town_tasks import FacilityTask
 from .trade_model import TradeOffer, load_rom_trade_model
+from .uwnh_screens import Screen, detect_screen
+from .uwnh_state import read_prompt_text, read_state
 
 
 @dataclass(frozen=True)
@@ -247,7 +254,7 @@ def resolve_market_buy_slot(port_rom_index: int, buy_good: int | str) -> tuple[i
     raise ValueError(f"Good {buy_good!r} not sold in {port.port_name}")
 
 
-class MarketTradeTask:
+class MarketTradeTask(FacilityTask):
     """Port-agnostic: walk to Market, sell cargo and/or buy a commodity, and exit to town."""
 
     def __init__(
@@ -280,23 +287,6 @@ class MarketTradeTask:
             label.append(f"buy#{buy_slot}")
         self.name = name or f"market_trade({'+'.join(label) or 'visit'})"
 
-        self._frames = 0
-        self._phase = "walk_market"
-        self._phase_frames = 0
-        self._cooldown = 0
-        self._hold_btn = None
-        self._hold_left = 0
-        self._target_slot: int | None = None
-        self._base_sale_price: int = 50
-        self._bought = False
-        self._pre_qty_cargo: tuple[tuple[int, int], ...] = ()
-        self._pre_qty_gold: int = 0
-        self._qty_probed_max = False
-        self._prompt_driver = None
-        self._walk = None
-        self._enter = None
-        self._exit = None
-        self._error: str | None = None
 
     @staticmethod
     def _is_top_menu(state) -> bool:
@@ -322,21 +312,13 @@ class MarketTradeTask:
     def _is_sell_goods(state) -> bool:
         return state.game_mode == 0x00 and state.menu_indicator == 0x0F and state.port_id == 0x64
 
-    def reset(self, world) -> None:
-        from .town_tasks import TilemapWalkTask
-        from .uwnh_state import read_state
-
+    def reset(self, world: WorldState) -> None:
         state = read_state(world.ram)
-        self._frames = 0
-        self._phase_frames = 0
-        self._cooldown = 0
-        self._hold_btn = None
-        self._hold_left = 0
+        self._reset_facility()
         self._bought = False
         self._qty_probed_max = False
         self._prompt_driver = None
-        self._error = None
-        self._exit = None
+        self._base_sale_price = 50
 
         if self.buy_slot is not None:
             self._target_slot = self.buy_slot
@@ -346,7 +328,7 @@ class MarketTradeTask:
                 self._target_slot = slot
                 self._base_sale_price = max(1, price)
             except ValueError as exc:
-                self._error = f"{self.name}: {exc}"
+                self._error = str(exc)
                 return
         else:
             self._target_slot = None
@@ -356,92 +338,23 @@ class MarketTradeTask:
         elif self._is_top_menu(state):
             self._phase = "top_menu"
         else:
-            self._walk = TilemapWalkTask(building="market", name="walk_market")
-            self._walk.reset(world)
-            self._phase = "walk_market"
+            self._begin_walk(world, "market")
 
-    def can_start(self, world) -> bool:
-        del world
-        return True
-
-    def _enter_phase(self, phase: str) -> None:
-        self._phase = phase
-        self._phase_frames = 0
-        self._cooldown = 0
-        self._hold_btn = None
-        self._hold_left = 0
-
-    def _pulse(self, btn, reason: str, *, hold: int = 5, settle: int = 16):
-        from retro_harness.protocol import ActionResult, TaskResult, TaskStatus
-
-        self._hold_btn = btn
-        self._hold_left = hold - 1
-        self._cooldown = settle
-        return TaskResult(status=TaskStatus.RUNNING, action=ActionResult(action=btn, reason=f"{self.name}: {reason}"))
-
-    def _begin_exit(self, world):
-        from retro_harness.protocol import ActionResult, TaskResult, TaskStatus
-        from .nav_primitives import IDLE
-        from .town_tasks import ExitBuildingWalkTask
-
-        if not self.exit_after:
-            return TaskResult(status=TaskStatus.SUCCESS, action=ActionResult(action=IDLE, reason=f"{self.name}: done in market"))
-        self._exit = ExitBuildingWalkTask(max_frames=1200)
-        self._exit.reset(world)
-        self._enter_phase("exit")
-        return TaskResult(status=TaskStatus.RUNNING, action=ActionResult(action=IDLE, reason=f"{self.name}: exit market"))
-
-    def step(self, world):
-        from retro_harness.protocol import ActionResult, TaskResult, TaskStatus
-        from .nav_primitives import IDLE, MOVE_DOWN, MOVE_LEFT, MOVE_RIGHT, MOVE_UP, PRESS_A, PRESS_B
-        from .port_actions import _PromptInputDriver
-        from .town_tasks import EnterAndTalkToClerkTask
-        from .uwnh_screens import Screen, detect_screen
-        from .uwnh_state import read_prompt_text, read_state
-
-        if self._error is not None:
-            return TaskResult(status=TaskStatus.FAILURE, reason=self._error)
-
+    def step(self, world: WorldState) -> TaskResult:
         state = read_state(world.ram)
         screen = detect_screen(state)
-        self._frames += 1
-        self._phase_frames += 1
+        early = self._begin_step(state)
+        if early is not None:
+            return early
 
-        if self._frames > self.max_frames:
-            return TaskResult(
-                status=TaskStatus.FAILURE,
-                reason=f"{self.name}: timeout phase={self._phase} scr={screen} gm={state.game_mode} pid={state.port_id}",
-            )
-
-        if self._hold_left > 0 and self._hold_btn is not None:
-            self._hold_left -= 1
-            return TaskResult(status=TaskStatus.RUNNING, action=ActionResult(action=self._hold_btn, reason=f"{self.name}: hold"))
-        if self._cooldown > 0:
-            self._cooldown -= 1
-            return TaskResult(status=TaskStatus.RUNNING, action=ActionResult(action=IDLE, reason=f"{self.name}: settle"))
-
-        if self._phase == "walk_market":
-            assert self._walk is not None
-            res = self._walk.step(world)
-            if res.status == TaskStatus.SUCCESS:
-                self._enter = EnterAndTalkToClerkTask(target_screen=Screen.MARKET_MENU, max_frames=2400, name="enter_market")
-                self._enter.reset(world)
-                self._enter_phase("enter_market")
-                return TaskResult(status=TaskStatus.RUNNING, action=ActionResult(action=IDLE, reason=f"{self.name}: enter market"))
-            return res
-
-        if self._phase == "enter_market":
-            assert self._enter is not None
-            res = self._enter.step(world)
-            if res.status == TaskStatus.SUCCESS:
-                self._enter_phase("top_menu")
-                return TaskResult(status=TaskStatus.RUNNING, action=ActionResult(action=IDLE, reason=f"{self.name}: top menu"))
-            return res
+        walk_res = self._step_walk_or_enter(world, target_screen=Screen.MARKET_MENU, next_phase="top_menu")
+        if walk_res is not None:
+            return walk_res
 
         if self._phase == "back_to_top":
             if self._is_top_menu(state):
                 self._enter_phase("top_menu")
-                return TaskResult(status=TaskStatus.RUNNING, action=ActionResult(action=IDLE, reason=f"{self.name}: at top menu"))
+                return self._run(IDLE, "at top menu")
             if screen == Screen.DIALOGUE:
                 return self._pulse(PRESS_A, "clear dialog", settle=18)
             return self._pulse(PRESS_B, "back to top", settle=24)
@@ -452,13 +365,13 @@ class MarketTradeTask:
                 want_buy = (self._target_slot is not None) and (not self._bought)
                 if want_sell:
                     if (state.menu_cursor_pos or 0) != 1:
-                        btn = MOVE_DOWN if (state.menu_cursor_pos or 0) < 1 else MOVE_UP
+                        btn = PRESS_DOWN if (state.menu_cursor_pos or 0) < 1 else PRESS_UP
                         return self._pulse(btn, "cursor->Sell", settle=14)
                     self._enter_phase("sell_nav")
                     return self._pulse(PRESS_A, "select Sell Goods", settle=30)
                 if want_buy:
                     if (state.menu_cursor_pos or 0) != 0:
-                        return self._pulse(MOVE_UP, "cursor->Buy", settle=14)
+                        return self._pulse(PRESS_UP, "cursor->Buy", settle=14)
                     self._enter_phase("buy_list")
                     return self._pulse(PRESS_A, "select Buy Goods", settle=30)
                 return self._begin_exit(world)
@@ -472,22 +385,22 @@ class MarketTradeTask:
         if self._phase == "sell_nav":
             if len(state.cargo_holds) == 0:
                 self._enter_phase("back_to_top")
-                return TaskResult(status=TaskStatus.RUNNING, action=ActionResult(action=IDLE, reason=f"{self.name}: all sold"))
+                return self._run(IDLE, "all sold")
             if screen == Screen.QUANTITY_PROMPT:
                 self._pre_qty_cargo = state.cargo_holds
                 self._pre_qty_gold = state.gold or 0
                 self._qty_probed_max = False
                 self._enter_phase("sell_qty")
-                return TaskResult(status=TaskStatus.RUNNING, action=ActionResult(action=IDLE, reason=f"{self.name}: sell qty"))
+                return self._run(IDLE, "sell qty")
             if self._is_sell_ship(state):
                 return self._pulse(PRESS_A, "pick ship", settle=28)
             if self._is_sell_goods(state):
                 if (state.menu_cursor_pos or 0) != 0:
-                    return self._pulse(MOVE_UP, "sell slot 0", settle=14)
+                    return self._pulse(PRESS_UP, "sell slot 0", settle=14)
                 return self._pulse(PRESS_A, "select cargo slot 0", settle=28)
             if self._is_top_menu(state):
                 self._enter_phase("top_menu")
-                return TaskResult(status=TaskStatus.RUNNING, action=ActionResult(action=IDLE, reason=f"{self.name}: back top"))
+                return self._run(IDLE, "back top")
             return self._pulse(PRESS_A, "advance sell dialog", settle=20)
 
         if self._phase == "sell_qty":
@@ -495,16 +408,16 @@ class MarketTradeTask:
                 txt = read_prompt_text(world.ram)
                 if not self._qty_probed_max:
                     self._qty_probed_max = True
-                    return self._pulse(MOVE_LEFT, "sell max (LEFT)", settle=16)
+                    return self._pulse(PRESS_LEFT, "sell max (LEFT)", settle=16)
                 if txt.isdigit() and int(txt) > 0:
                     return self._pulse(PRESS_A, f"confirm sell {txt}", settle=30)
                 return self._pulse(PRESS_B, "cancel 0 sell", settle=20)
             if state.cargo_holds != self._pre_qty_cargo or (state.gold or 0) > self._pre_qty_gold:
                 self._enter_phase("sell_nav")
-                return TaskResult(status=TaskStatus.RUNNING, action=ActionResult(action=IDLE, reason=f"{self.name}: sold slot"))
+                return self._run(IDLE, "sold slot")
             if self._is_sell_goods(state) or self._is_top_menu(state):
                 self._enter_phase("sell_nav")
-                return TaskResult(status=TaskStatus.RUNNING, action=ActionResult(action=IDLE, reason=f"{self.name}: post-sell menu"))
+                return self._run(IDLE, "post-sell menu")
             return self._pulse(PRESS_A, "clear post-sell dialog", settle=20)
 
         if self._phase == "buy_list":
@@ -518,9 +431,9 @@ class MarketTradeTask:
                     self._enter_phase("buy_confirm")
                     return self._pulse(PRESS_A, f"pick slot {self._target_slot}", settle=28)
                 if cur_col != t_col:
-                    btn = MOVE_RIGHT if cur_col < t_col else MOVE_LEFT
+                    btn = PRESS_RIGHT if cur_col < t_col else PRESS_LEFT
                     return self._pulse(btn, f"col {cur_col}->{t_col}", settle=14)
-                btn = MOVE_DOWN if cur_row < t_row else MOVE_UP
+                btn = PRESS_DOWN if cur_row < t_row else PRESS_UP
                 return self._pulse(btn, f"row {cur_row}->{t_row}", settle=14)
             return self._pulse(PRESS_A, "wait buy list", settle=20)
 
@@ -531,7 +444,7 @@ class MarketTradeTask:
                 self._qty_probed_max = False
                 self._prompt_driver = None
                 self._enter_phase("buy_qty")
-                return TaskResult(status=TaskStatus.RUNNING, action=ActionResult(action=IDLE, reason=f"{self.name}: buy qty"))
+                return self._run(IDLE, "buy qty")
             if self._is_buy_price_ok(state):
                 return self._pulse(PRESS_A, "accept price", settle=28)
             if self._is_buy_ship(state):
@@ -539,7 +452,7 @@ class MarketTradeTask:
             if self._is_buy_list(state) and self._phase_frames > 60:
                 self._bought = True
                 self._enter_phase("back_to_top")
-                return TaskResult(status=TaskStatus.RUNNING, action=ActionResult(action=IDLE, reason=f"{self.name}: buy skipped"))
+                return self._run(IDLE, "buy skipped")
             return self._pulse(PRESS_A, "advance buy confirm", settle=20)
 
         if self._phase == "buy_qty":
@@ -547,7 +460,7 @@ class MarketTradeTask:
                 txt = read_prompt_text(world.ram)
                 if not self._qty_probed_max:
                     self._qty_probed_max = True
-                    return self._pulse(MOVE_LEFT, "probe max qty", settle=16)
+                    return self._pulse(PRESS_LEFT, "probe max qty", settle=16)
                 if self._prompt_driver is None:
                     max_qty = int(txt) if txt.isdigit() else 0
                     if max_qty <= 0:
@@ -567,20 +480,20 @@ class MarketTradeTask:
                         self._bought = True
                         self._enter_phase("back_to_top")
                         return self._pulse(PRESS_B, "reserve_gold skip", settle=20)
-                    self._prompt_driver = _PromptInputDriver(txt if desired == max_qty else f"{desired:0{len(txt)}d}")
+                    self._prompt_driver = PromptInputDriver(txt if desired == max_qty else f"{desired:0{len(txt)}d}")
                 act, reason = self._prompt_driver.step(txt)
-                return TaskResult(status=TaskStatus.RUNNING, action=ActionResult(action=act, reason=f"{self.name}: {reason}"))
+                return self._run(act, reason)
             if state.cargo_holds != self._pre_qty_cargo or (state.gold or 0) < self._pre_qty_gold:
                 self._bought = True
                 self._enter_phase("back_to_top")
-                return TaskResult(status=TaskStatus.RUNNING, action=ActionResult(action=IDLE, reason=f"{self.name}: bought"))
+                return self._run(IDLE, "bought")
             if self._is_buy_list(state):
                 self._bought = True
                 self._enter_phase("back_to_top")
-                return TaskResult(status=TaskStatus.RUNNING, action=ActionResult(action=IDLE, reason=f"{self.name}: post-buy list"))
+                return self._run(IDLE, "post-buy list")
             if self._prompt_driver is not None and self._prompt_driver.confirmed:
                 return self._pulse(PRESS_A, "clear post-buy dialog", settle=20)
-            return TaskResult(status=TaskStatus.RUNNING, action=ActionResult(action=IDLE, reason=f"{self.name}: wait qty redraw"))
+            return self._run(IDLE, "wait qty redraw")
 
         assert self._exit is not None
         return self._exit.step(world)

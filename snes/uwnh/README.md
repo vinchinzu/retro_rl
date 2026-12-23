@@ -27,6 +27,10 @@ HEADLESS=1 ./run_bot.sh inspect Start
 # Replay a recorded task JSON headlessly
 HEADLESS=1 ./run_bot.sh replay-task --task sell_goods
 
+# João's campaign: list the route, or run it Clean from power-on
+HEADLESS=1 ./run_bot.sh campaign joao --list
+HEADLESS=1 ./run_bot.sh campaign joao --to ch1
+
 # Trade corridor & sea route planning
 HEADLESS=1 ./run_bot.sh plan-trade-route --from-port Athens --to-port Istanbul --include-locked
 HEADLESS=1 ./run_bot.sh rank-good-destinations --state istanbul_buy_arms --good Carpet --include-locked --reachable-only

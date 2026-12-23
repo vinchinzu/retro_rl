@@ -1,67 +1,66 @@
-# Plan — Uncharted Waters: New Horizons (SNES) Autoplay Bot
+# Plan — Uncharted Waters: New Horizons (SNES)
 
-Goal: Clean, deterministic autoplay bot for Uncharted Waters: New Horizons
-(SNES), driving João Franco's full campaign from power-on (`retro.State.NONE`)
-through credits.
+Goal: M8 verified audiovisual capture of João's Clean power-on-to-ending run,
+followed by the other five protagonists on the same `campaign.py` Composer.
+Verified M7 state is in [STATUS.md](STATUS.md).
 
-## Automation milestones (M1 -> M8)
+## Next milestones
 
-- [x] **M1 power-on startup**: `BootJoaoNewGameTask` (`joao_campaign.py`) runs
-  `retro.State.NONE` -> New Game -> João Franco -> controllable Lisbon `(27, 19)`
-  in 4,828 frames with zero state loads and zero RAM writes.
-- [x] **M2 core instrumentation**: Verified `u32_le` gold/bank gold, all 3 fames,
-  real calendar (`0xE05A..0xE05D`), true `town_x`/`town_y`, 4-slot flagship cargo,
-  live NPC/clerk table (`0x6024`), live 32×32 town tilemap (`0x0E6A7`), and live
-  ASCII dialogue buffer (`0x0DF3E`). See [dossier.md](dossier.md) and [ram_map.md](ram_map.md).
-- [x] **M3–M5 Clean chained opening loop**: Universal tilemap town walk + clerk
-  interaction + Harbor auto-supply/cast-off + A* sea navigation + Anchor docking
-  chained from power-on: `NONE -> Ch0 Lisbon -> Seville -> Lisbon` (25,318 frames,
-  zero state loads, verified in `tests/test_joao_layers.py`).
+### 1. João to M8 (verified audiovisual capture)
 
-### Remaining milestones (M6 -> M8)
+João's unbroken Clean power-on-to-ending dry run is verified at **M7**
+(`snes/uwnh/recordings/joao_m7_clean_manifest.json`: 2,679,212 frames, 12/12
+segments, 0 RAM writes, 0 mid-run state loads, Prime Minister ending reached).
 
-1. **Economy & fame loops (M5+ foundation)**:
-   - [x] Cursor-driven `MarketTradeTask` (2D cursor `0xE233`/`0xE235`/`0xE237`,
-     live ASCII prompt `0x0056`, sell-all + buy by good ID/name) and
-     `InnRestTask` (default 8:00 AM or custom 24-hour checkout).
-   - [x] Verified repeatable Clean profitable `Athens <-> Istanbul` (`Art` /
-     `Carpet`) trade loop (`+4,002g` net profit in 19,389 frames via
-     `build_trade_loop_beats` / `joao-run --trade-loop`).
-   - [x] Built & verified `GuildTask` (Adventurer's Guild jobs, Round Earth
-     Society donations, Collector Mansion discovery reports), `ShipyardTask`
-     (`buy_used` + live keyboard ship naming, `buy_new`, `repair`, `sell`,
-     `remodel_capacity`, `invest`), `ItemShopTask` (buy/sell verified against
-     `0x819D` inventory), and `BarTask` (`recruit` + crew assignment, `dismiss`,
-     `treat`).
-   - [x] Verified Clean power-on `--tiara-remodel` campaign (`NONE -> Ch0 ->
-     10 PM Christiana Aquamarine Tiara -> Item Shop sell +2,500g -> Shipyard
-     remodel Hermes II to 100 cargo -> Seville -> Lisbon`, 15/15 beats in
-     37,069 frames).
-   - [x] Added X-menu item equip (`EquipItemTask`, verified against live `0xCFE6` equipped bit `0x10`), at-sea village discovery (`VillageDiscoverTask`, verified against live 98-entry `0xCD14` table on Timbuktu Clay Mosque & Stonehenge), Amsterdam Mercator Cartography/Contract/Map Report (`0x0D` sign), and chained Clean power-on Ch0 -> Ch1 Stonehenge -> Bordeaux Mordes payout (`--ch1-discovery`, 17/17 beats in 48,447 frames).
-2. **Remaining M2/M6 instrumentation**:
-   - [x] Mapped João story progression WRAM block (`story_chapter` `0x603C`,
-     `story_stage` `0x603D`, `story_event_flags` `0x603E`, `story_fame_gate`
-     `0x604A`) and verbatim ROM ending detector (`is_joao_ending_dialog`).
-   - [x] Decoded full 10-slot fleet roster (`0xABD7`, stride `0x19`) and
-     20-slot player item inventory (`0x819D`) into `uwnh_state.py`.
-   - [ ] Map naval battle / personal duel screen & RAM signatures.
-   - [ ] Mark ROM-requiring tests with `@pytest.mark.rom` so cloud `pytest -m "not rom"`
-     runs cleanly without ROM skips.
-3. **M6 João storyline Composer & combat**:
-   - Encode every João chapter milestone, mate recruitment, fame gate, and
-     story port visit as a single route graph in `joao_campaign.py`.
-   - Add naval combat (flee vs flagship-snipe/board) and personal duel policies
-     for mandatory story battles.
-4. **M7–M8 continuous dry run & capture**:
-   - Continuous Clean power-on -> João credits dry run passing all integrity
-     invariants, followed by verified audiovisual capture.
+Remaining work for M8:
+- Multi-timing reliability sweep (verify unbroken power-on clear across several
+  initial idle-frame timings, recording pass rate and any rare storm/dock edge
+  cases).
+- Produce and verify the M8 audiovisual capture artifact (and update
+  `best_video` / `maturity: M8` in `docs/manifests/uwnh.yaml`).
+- Optional speed polish: speed up pre-Martinez crew recruitment (Cayenne tavern
+  recruits ~5 sailors/week; staging recruitment in a larger non-New-World port
+  or after `5.5` would cut ~10 minutes off `ch5`).
 
-## Codebase hygiene (`CODING_STANDARDS.md`)
+### 2. The other five protagonists
 
-- Trim `sea_nav_tasks.py` (~1130 LOC) back below the ~1000 LOC soft max by
-  pruning dead legacy helpers once `joao_campaign.py` supersedes them.
-- Consolidate tiny/sibling CLI wrappers (`cli_utils.py`, `static_menu.py`,
-  `sea_navigation.py` barrel) when touching CLI code.
-- Prune unreferenced exploratory save states in
-  `custom_integrations/UnchartedWatersNewHorizons-Snes/` down to canonical
-  anchors documented in [screens/state_matrix.md](screens/state_matrix.md).
+Catalina, Otto, Ernst, Pietro, and Ali are not yet routed. Follow the steps in
+[../AGENTS.md](../AGENTS.md):
+- Add one data module per protagonist in `characters/<name>.py` with a
+  `BootProfile` and ordered `Segment`s, keeping plot/character names out of
+  shared task modules.
+- Expected shared capability additions:
+  - Winning multi-ship fleet battles when boarding/dueling the flagship is not
+    enough (Otto / Catalina combat-heavy chapters).
+  - Expanded cartography/contract helpers for Ernst.
+  - Trade-fame milestones for Ali and discovery-fame milestones for Pietro.
+
+## Completed M7 milestone log (2026-12-23)
+
+- Unbroken Clean power-on-to-ending João run passed 12/12 segments (`opening`
+  through `ch5` / `ch5f_ending` `ENDING_LINES`) in 2,679,212 frames (2,511.43 s
+  wall) via:
+  ```bash
+  PYGLET_HEADLESS=1 HEADLESS=1 PYTHONPATH=snes .venv/bin/python -m uwnh campaign joao --state NONE --checkpoints --manifest snes/uwnh/recordings/joao_m7_clean_manifest.json
+  ```
+- Root-cause fixes landed during the M7 integration push:
+  - `sea_nav_utils.py`: added emulator-verified Madeira north/NW harbor
+    approach and Tokyo Bay (`d31`) south inlet overrides.
+  - `sea_nav_tasks.py`: debounced Region/Port List 1-frame landing-flag flash,
+    guarded `_back_to_route` with `not closer_than_target` and `ValueError`
+    recovery, declined `LAND_PROMPT` during `_step_anchor`, and added coast/
+    village menu cast-off escape.
+  - `combat_tasks.py`: declined enemy flagship duel challenges (`pid=0x2C`) in
+    `flee` mode while keeping `board` mode acceptance and guarding against
+    `aim_hex`.
+  - `village_tasks.py`: added Balm storm protection across non-`sail` phases.
+  - `story_tasks.py`: switched `RestDaysTask._day_ord` to real calendar
+    ordinals (`datetime.date.toordinal()`).
+  - `port_actions.py`: guarded `BarTask(action="dismiss")` against premature
+    `PRESS_A` on `port_id=0x00` and early ship-list exit.
+  - `characters/joao.py`: raised `e4_af1`/`ch2u_ath` supply thresholds, staged
+    East Arctic `ea_d88` out of Bergen, added Mediterranean `d1` 40k-fame
+    safety net, added calendar-safe poll loops for Massawa Tafari (`3.7`) and
+    Cayenne Rudolph (`5.4`), removed pre-Rudolph Pernambuco bar loop, and
+    flipped all 12 segments to `verified=True`.
+  - `autoplay_cmds.py`: recorded `final_state.cutscene_text` in the M7 manifest.

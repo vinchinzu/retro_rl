@@ -18,7 +18,7 @@ for path in (ROOT_DIR, PROJECT_DIR):
         sys.path.insert(0, path_str)
 
 from retro_harness.env import make_env
-from uwnh.uwnh_bot import GAME_ID, integration_ready
+from uwnh.rom_manager import GAME_ID, integration_ready
 from uwnh.uwnh_state import read_state
 
 

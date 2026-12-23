@@ -131,23 +131,8 @@ uv run python scripts/inspect_trade_model.py port \
   --port Seville --include-locked
 ```
 
-Run an automated quantity sweep from a stable Seville anchor:
-
-```bash
-uv run python scripts/market_price_probe.py \
-  --label seville_buy_sweep \
-  --mode buy \
-  --quantities 1,5,10
-```
-
-Run an exploratory raw input macro and dump before/after RAM diffs:
-
-```bash
-uv run python scripts/market_price_probe.py \
-  --label seville_qty_probe \
-  --state Market_Seville_FishQuantity_UsableCash65535 \
-  --sequence 'UP@3,IDLE@45,UP@3,IDLE@45'
-```
+The old `market_price_probe.py` sweep script is gone; capture new samples with a
+short throwaway script around `MarketTradeTask`.
 
 ---
 

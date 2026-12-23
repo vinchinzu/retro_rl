@@ -101,8 +101,8 @@ Current `Start` notes:
 - `Dialogue_Seville_MarketHelper.state` is a replay-published helper dialogue branch from the Seville market interior
 - `AfterBuy_Seville_Port.state` is a replay-published Seville port-return anchor reached from the market interior exit macro
 - `Harbor_Lisbon_Supply_65535Gold.state` is the patched canonical supply prompt that spends correctly from a high-gold branch
-- `Bank_Lisbon_Menu.state` is the Lisbon bank menu anchor with four stable options that can be extracted with `scripts/extract_static_menu.py`
-- `Bank_Lisbon_DepositPrompt.state` and `Bank_Lisbon_BorrowPrompt.state` are bank amount prompts promoted via `scripts/transition_probe.py --publish-state`
+- `Bank_Lisbon_Menu.state` is the Lisbon bank menu anchor with four stable options
+- `Bank_Lisbon_DepositPrompt.state` and `Bank_Lisbon_BorrowPrompt.state` are bank amount prompts promoted
 - `Bar_Lisbon_Hire.state` is a Lisbon bar hire prompt where increasing once and pressing A hires 10 sailors
 - `Inn_Lisbon_Menu.state` is an inn checkout prompt where pressing A accepts the default 8:00 AM checkout and enters a nap screen
 - `Inn_Lisbon_SaveMenu.state` is the pre-choice inn Rest/Save prompt with `menu_indicator=0x50`; useful for comparison against the verified SELECT-based field save
@@ -130,8 +130,6 @@ Recording note:
 - use `./scripts/record.sh FROM_STATE SAVE_NAME --note '...'`
 - use `./scripts/record.sh --task ACTION FROM_STATE SAVE_STATE` to record a replayable task trace into `tasks/ACTION.json`
 - use `./scripts/record.sh --anchor after-big-ship SAVE_NAME` to start from the post-purchase shipyard anchor, or `./scripts/record.sh --anchor after-big-ship-working SAVE_NAME` to start from the current `AfterBigShip_Working` anchor
-- use `uv run python scripts/extract_static_menu.py --state <menu> --label <label> --options <n> --option-names ... --publish-prefix <prefix>` for reusable static-choice menus
-- use `uv run python scripts/transition_probe.py --state <anchor> --sequence <macro> --publish-state <name>` to promote a prompt behind a dialogue gate
 - env fallbacks still work: `FROM_STATE=... SAVE_NAME=... NOTE=... ./scripts/record.sh`
 - `record.sh` and task recording both disable `F5/F7/F8`; use `F6` for the intended named capture/finalize action
 - default source is `Start`

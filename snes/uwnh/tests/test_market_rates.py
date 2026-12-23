@@ -27,7 +27,7 @@ from uwnh.market_rates import (
 )
 from retro_harness.env import make_env
 from uwnh.save_state_tools import MutableSaveState
-from uwnh.uwnh_bot import GAME_ID, integration_ready
+from uwnh.rom_manager import GAME_ID, integration_ready
 from uwnh.uwnh_state import UwnhState, read_state
 
 

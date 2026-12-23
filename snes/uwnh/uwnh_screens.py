@@ -74,6 +74,14 @@ class Screen(StrEnum):
     DIALOGUE = "DIALOGUE"
 
 
+#: Any counter menu a clerk can open (story scenes back out of these with B).
+FACILITY_MENU_SCREENS = frozenset({
+    Screen.MARKET_MENU, Screen.HARBOR_MENU, Screen.BAR_MENU, Screen.BANK_MENU,
+    Screen.GUILD_MENU, Screen.INN_MENU, Screen.ITEM_SHOP_MENU, Screen.CHURCH_MENU,
+    Screen.PALACE_MENU, Screen.SHIPYARD_MENU, Screen.SUBMENU,
+})
+
+
 @dataclass(frozen=True)
 class ScreenInfo:
     """Detailed screen detection result."""
@@ -85,24 +93,35 @@ class ScreenInfo:
 
 def _is_duel(state: UwnhState) -> bool:
     """Return True when the personal sword duel card-selection UI is active."""
+    if (
+        state.duel_player_hp is None
+        or not (1 <= state.duel_player_hp <= 199)
+        or (state.duel_card_cursor is not None and not (0 <= state.duel_card_cursor < 6))
+        or state.game_mode not in (0x00, 0x30, 0xA0, 0xB0)
+    ):
+        return False
+    if state.port_id == 0x00:
+        return (
+            state.duel_flag == 1
+            and state.menu_indicator == 0x09
+            and state.menu_depth == 0x00
+        )
     return (
-        state.duel_flag == 1
-        and state.duel_player_hp is not None
-        and 1 <= state.duel_player_hp <= 199
-        and state.game_mode in (0x00, 0xA0, 0xB0)
-        and state.menu_indicator == 0x09
-        and state.menu_depth == 0x00
-        and state.port_id == 0x00
+        state.port_rom_index == 255
+        and state.port_id in (0x0F, 0x15, 0x8C, 0x92)
+        and state.menu_indicator in (0x09, 0x0F, 0x72)
+        and state.menu_depth in (0x00, 0x01)
     )
 
 
 def _is_naval_battle(state: UwnhState) -> bool:
-    """Return True on tactical naval battle command menu (0xC8), target (0xBD), or move (0xEF) cursor."""
+    """Return True on tactical naval battle command menu (0xC8..0xCD), target (0xBD), or move (0xEF) cursor."""
     return (
         state.port_rom_index == 255
+        and state.game_mode in (0x40, 0xF8)
         and state.menu_indicator == _MENU_INDICATOR_PORT_MENU
         and state.menu_depth == 0x01
-        and state.port_id in (0xC8, 0xBD, 0xEF)
+        and state.port_id in (0xC8, 0xC9, 0xCA, 0xCB, 0xCC, 0xCD, 0xBD, 0xEF)
     )
 
 
@@ -204,7 +223,7 @@ def _is_indoor_walk(state: UwnhState) -> bool:
 
 
 def is_controllable_town(state: UwnhState) -> bool:
-    """Return True when João is outdoors in a port town with free player control."""
+    """Return True when the player is outdoors in a port town with free player control."""
     return (
         state.port_rom_index not in (None, 255)
         and state.game_mode == _PORT_OVERVIEW_MODE
@@ -500,6 +519,16 @@ def detect_screen(state: UwnhState) -> Screen:
         return Screen.PORT_OVERVIEW
     
     return Screen.UNKNOWN
+
+
+def describe_screen(state: UwnhState) -> str:
+    """One-line screen signature for timeout reports and logs."""
+    fields = ("game_mode", "menu_indicator", "menu_depth", "menu_flag_alt", "port_id")
+    sig = " ".join(f"{k}={v:#04x}" for k in fields if (v := getattr(state, k)) is not None)
+    return (
+        f"{detect_screen(state)} {sig} port={state.port_rom_index} "
+        f"town=({state.town_x},{state.town_y}) sea=({state.world_x},{state.world_y})"
+    )
 
 
 def detect_screen_detailed(state: UwnhState, history: list[Screen] | None = None) -> ScreenInfo:

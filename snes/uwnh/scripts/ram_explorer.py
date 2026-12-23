@@ -17,7 +17,7 @@ for path in (ROOT_DIR, PROJECT_DIR):
 
 from retro_harness.env import make_env
 from retro_harness.play_session import PlaySession
-from uwnh.uwnh_bot import GAME_ID
+from uwnh.rom_manager import GAME_ID
 from uwnh.uwnh_state import confirmed_fields, read_state
 
 

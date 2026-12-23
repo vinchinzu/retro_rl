@@ -1,5 +1,10 @@
 # UWNH RAM Discovery Log
 
+> History, not instructions. Modules and probe scripts named below
+> (`autosail`, `static_menu`, `transition_probe.py`, ...) were retired on 2026-12-22.
+> Current addresses: [../ram_map.md](../ram_map.md).
+
+
 ## 2026-04-15 — Captured João Character Page and Fleet Info from X Menu
 
 **Method:** `transition_probe.py` with `--publish-state` to navigate X menu icons.

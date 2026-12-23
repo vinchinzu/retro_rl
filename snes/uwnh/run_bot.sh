@@ -50,7 +50,7 @@ elif [[ -d "$GRANDPARENT_DIR/retro/retro_harness" ]]; then
 fi
 export PYTHONPATH="${EXTRA_PATH}:${PYTHONPATH:-}"
 
-# Allow an explicit script as first arg, e.g.: ./run_bot.sh scripts/watch_sail.py [args...]
+# Allow an explicit script as first arg, e.g.: ./run_bot.sh scripts/setup_rom.py [args...]
 if [[ $# -gt 0 && "$1" == *.py ]]; then
     TARGET="$1"; shift
     exec "$VENV_PYTHON" "$TARGET" "$@"

@@ -44,7 +44,7 @@ class TradeCorridorTest(unittest.TestCase):
         self.assertEqual(top.good_name, "Carpet")
         self.assertEqual(top.target_port_name, "Nantes")
         self.assertEqual(top.unit_profit, 140)
-        self.assertEqual(top.route_tiles, 342)
+        self.assertEqual(top.route_tiles, 346)
         # Tied profit=140 ports are ordered by shortest sailing route.
         tied = [r for r in ranks if r.unit_profit == top.unit_profit]
         self.assertGreater(len(tied), 1)

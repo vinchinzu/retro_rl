@@ -4,6 +4,8 @@ import os
 import sys
 import tempfile
 import unittest
+
+import pytest
 from pathlib import Path
 
 os.environ.setdefault("SDL_VIDEODRIVER", "dummy")
@@ -20,7 +22,6 @@ for path in (ROOT_DIR, PROJECT_DIR):
 
 from retro_harness.env import make_env
 from retro_harness.controls import action_from_snes_button_names
-from uwnh.port_menu import PortMenuTask
 from uwnh.save_state_tools import (
     MutableSaveState,
     SaveStateArchive,
@@ -28,7 +29,7 @@ from uwnh.save_state_tools import (
     diff_byte_ranges,
     wram_offset,
 )
-from uwnh.uwnh_bot import GAME_ID, integration_ready
+from uwnh.rom_manager import GAME_ID, integration_ready
 from uwnh.uwnh_screens import Screen, detect_screen
 from uwnh.uwnh_state import read_state
 
@@ -88,6 +89,7 @@ class TestSaveStateTools(unittest.TestCase):
         self.assertEqual(ranges[0].after, b"\x09\x08")
 
 
+@pytest.mark.rom
 class TestHighGoldStateIntegration(unittest.TestCase):
     _DOCK_TO_HARBOR_MENU = [
         (("LEFT",), 8),
@@ -255,54 +257,6 @@ class TestHighGoldStateIntegration(unittest.TestCase):
         finally:
             env.close()
 
-    def test_bank_deposit_prompt_now_shows_65535_limit_bytes(self) -> None:
-        env = self._make_env_or_skip("Bank_Lisbon_Menu")
-        try:
-            env.reset()
-            task = PortMenuTask(env)
-            result = task.open_bank_deposit_prompt()
-            self.assertTrue(result.success, result.message)
-            ram = bytes(env.get_ram())
-            self.assertEqual(ram[0x65F4] | (ram[0x65F5] << 8) | (ram[0x65F6] << 16), 65535)
-        finally:
-            env.close()
-
-    def test_canonical_high_gold_harbor_supply_spends_88_gold(self) -> None:
-        env = self._make_env_or_skip("Harbor_Lisbon_Supply_65535Gold")
-        try:
-            env.reset()
-            before = read_state(env.get_ram())
-            task = PortMenuTask(env)
-            result = task.buy_supplies(food=30, water=30)
-            after = read_state(env.get_ram())
-            self.assertTrue(result.success, result.message)
-            # Legacy fixture holds 1023 usable gold (u32_le@0x65F4); 30 food * 20g = 600g -> 423.
-            self.assertEqual(before.gold, 1023)
-            self.assertEqual(after.gold, 423)
-            self.assertEqual(after.gold - before.gold, -600)
-        finally:
-            env.close()
-
-    def test_dock_derived_high_gold_supply_prompt_differs_from_canonical(self) -> None:
-        env = self._make_env_or_skip("Lisbon_Dock_0600_HighGold")
-        try:
-            env.reset()
-            self._run_macro(env, self._DOCK_TO_HARBOR_MENU)
-            self._run_macro(env, self._HARBOR_MENU_TO_SUPPLY)
-            before = read_state(env.get_ram())
-            self.assertEqual(detect_screen(before), Screen.HARBOR_MENU)
-            self.assertEqual(before.gold, 65535)
-
-            task = PortMenuTask(env)
-            result = task.buy_supplies(food=30, water=30)
-            after = read_state(env.get_ram())
-
-            self.assertTrue(result.success, result.message)
-            # True u32_le cost for the full supply fill from this dock branch is 780 gold.
-            self.assertEqual(after.gold, 64755)
-            self.assertEqual(after.gold - before.gold, -780)
-        finally:
-            env.close()
 
     def test_field_save_state_changes_sra_block(self) -> None:
         before_path = PROJECT_DIR / "custom_integrations" / GAME_ID / "Lisbon_Dock_0600.state"

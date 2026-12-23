@@ -5,16 +5,7 @@ from __future__ import annotations
 
 import argparse
 
-from .rom_manager import (
-    DEFAULT_STATE,
-    GAME_ID,
-    INTEGRATION_DIR,
-    PROJECT_DIR,
-    REQUIRED_STATES,
-    cmd_bootstrap_rom,
-    cmd_list_states,
-    integration_ready,
-)
+from .rom_manager import DEFAULT_STATE, cmd_bootstrap_rom, cmd_list_states
 from .playback_cmds import (
     cmd_capture_state,
     cmd_play,
@@ -29,7 +20,7 @@ from .analysis_cmds import (
     cmd_plan_trade_route,
     cmd_rank_good_destinations,
 )
-from .autoplay_cmds import cmd_autoplay, cmd_joao_run
+from .autoplay_cmds import cmd_autoplay, cmd_campaign, cmd_trade_loop
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -248,16 +239,6 @@ def build_parser() -> argparse.ArgumentParser:
         action="store_true",
         help="Attempt to dock automatically when the route reaches the target approach water.",
     )
-    autoplay.add_argument(
-        "--visit",
-        default=None,
-        metavar="BUILDINGS",
-        help=(
-            "Comma-separated town buildings to visit before departing, e.g. "
-            "'guild,market'.  Uses VisitBuildingTask (walk+enter+exit) for each. "
-            "Requires the state to start at PORT_OVERVIEW."
-        ),
-    )
     autoplay.add_argument("--scale", type=int, default=3, help="Window scale factor")
     autoplay.add_argument(
         "--headless",
@@ -272,63 +253,27 @@ def build_parser() -> argparse.ArgumentParser:
     )
     autoplay.set_defaults(func=cmd_autoplay)
 
-    joao_run = subparsers.add_parser(
-        "joao-run",
-        help="Run Clean automated João Franco opening campaign from power-on NONE",
+    campaign = subparsers.add_parser(
+        "campaign",
+        help="Run a protagonist's story campaign segments (Clean from power-on by default)",
     )
-    joao_run.add_argument(
-        "--state",
-        default="NONE",
-        help="Starting state (default: NONE for Clean M1 power-on)",
-    )
-    joao_run.add_argument(
-        "--target-port",
-        default="seville",
-        help="First destination port after Lisbon Chapter 0 setup (default: seville)",
-    )
-    joao_run.add_argument(
-        "--return-port",
-        default=None,
-        help="Optional return port to complete a natural-entry round trip (e.g. lisbon)",
-    )
-    joao_run.add_argument(
-        "--trade-loop",
-        default=None,
-        help="Run a Clean 2-port trade loop 'PORT_A:GOOD_A:PORT_B:GOOD_B' (e.g. athens:Art:istanbul:Carpet)",
-    )
-    joao_run.add_argument(
-        "--cycles",
-        type=int,
-        default=1,
-        help="Number of trade-loop cycles when --trade-loop is set (default: 1)",
-    )
-    joao_run.add_argument(
-        "--buy-qty",
-        type=int,
-        default=None,
-        help="Optional fixed lot quantity per leg for --trade-loop (default: auto max with reserve)",
-    )
-    joao_run.add_argument(
-        "--tiara-remodel",
-        action="store_true",
-        help="Collect & sell Christiana's Aquamarine Tiara (+2500g) and remodel Hermes II (100 cargo) before departing Lisbon",
-    )
-    joao_run.add_argument(
-        "--equip-rapier",
-        action="store_true",
-        help="Equip the free Rapier (id=3) via X-menu after visiting Lisbon Item Shop",
-    )
-    joao_run.add_argument(
-        "--ch1-discovery",
-        action="store_true",
-        help="Run Clean Ch0 -> Ch1 Stonehenge discovery & Bordeaux Professor Mordes auto-contract payout campaign",
-    )
-    joao_run.add_argument(
-        "--visit-mercator",
-        action="store_true",
-        help="When --ch1-discovery is set, continue from Bordeaux to Amsterdam Mercator (Cartography + Contract + Map Report)",
-    )
-    joao_run.set_defaults(func=cmd_joao_run)
+    campaign.add_argument("character", help="Protagonist id, e.g. joao")
+    campaign.add_argument("--list", action="store_true", help="List segments and exit")
+    campaign.add_argument("--verbose", action="store_true", help="With --list, show every beat")
+    campaign.add_argument("--state", default="NONE", help="Named state, .state file, or NONE for power-on")
+    campaign.add_argument("--from", dest="first", help="First segment (default: the opening)")
+    campaign.add_argument("--to", dest="last", help="Last segment (default: the ending)")
+    campaign.add_argument("--beat", dest="start_beat", help="Skip to this beat inside the first segment")
+    campaign.add_argument("--checkpoints", action="store_true", help="Save recordings/checkpoints/<id>/<beat>.state after each beat")
+    campaign.add_argument("--manifest", help="Write a JSON run manifest to this path on completion")
+    campaign.set_defaults(func=cmd_campaign)
+
+    trade = subparsers.add_parser("trade-loop", help="Run a Clean two-port trade loop")
+    trade.add_argument("loop", help="PORT_A:GOOD_A:PORT_B:GOOD_B, e.g. athens:Art:istanbul:Carpet")
+    trade.add_argument("--state", required=True, help="Named state or .state file docked in PORT_A")
+    trade.add_argument("--cycles", type=int, default=1)
+    trade.add_argument("--buy-qty", type=int, help="Fixed lot size per leg (default: as much as fits)")
+    trade.set_defaults(func=cmd_trade_loop)
 
     return parser
 

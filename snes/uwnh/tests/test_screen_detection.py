@@ -17,7 +17,7 @@ os.environ.setdefault("SDL_AUDIODRIVER", "dummy")
 os.environ.setdefault("SDL_SOFTWARE_RENDERER", "1")
 
 from retro_harness.env import make_env
-from uwnh.uwnh_bot import GAME_ID, integration_ready
+from uwnh.rom_manager import GAME_ID, integration_ready
 from uwnh.uwnh_screens import (
     Screen,
     ScreenInfo,
@@ -224,7 +224,7 @@ class TestNoncanonicalBranches(unittest.TestCase):
     """Regression tests for screens reachable from existing anchors.
 
     These use synthetic UwnhState objects built from known RAM signatures
-    (BranchAnchors in port_menu.py) to verify the screen classifier
+    (BranchAnchors in xmenu_tasks.py) to verify the screen classifier
     handles intermediate/transition states correctly.
     """
 
