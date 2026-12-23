@@ -1,6 +1,0 @@
-[Unit]
-Description=Refill vacant Ember worker and job slots
-
-[Service]
-Type=oneshot
-ExecStart="@ROOT@/scripts/ember/tick.sh" --fill-only
