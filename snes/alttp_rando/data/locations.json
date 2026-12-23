@@ -1,0 +1,1054 @@
+{
+  "schema_version": 1,
+  "locations": [
+    {
+      "name": "Link's House",
+      "region": "links_house",
+      "screen_id": 44,
+      "room_id": 260,
+      "check": {"kind": "room_bit", "room": 260, "mask": 16},
+      "requires": [],
+      "priority": 1
+    },
+    {
+      "name": "Secret Passage",
+      "region": "hyrule_castle_courtyard",
+      "screen_id": 27,
+      "room_id": 85,
+      "check": {"kind": "room_bit", "room": 85, "mask": 16},
+      "requires": [],
+      "priority": 2
+    },
+    {
+      "name": "Link's Uncle",
+      "region": "hyrule_castle_courtyard",
+      "screen_id": 27,
+      "room_id": 85,
+      "check": {"kind": "sram_bit", "addr": 62406, "mask": 1},
+      "requires": [],
+      "priority": 2
+    },
+    {
+      "name": "Hyrule Castle - Map Chest",
+      "region": "hyrule_castle",
+      "screen_id": 27,
+      "room_id": 114,
+      "check": {"kind": "room_bit", "room": 114, "mask": 16},
+      "requires": [],
+      "priority": 4,
+      "dungeon": "hyrule_castle"
+    },
+    {
+      "name": "Hyrule Castle - Boomerang Chest",
+      "region": "hyrule_castle",
+      "screen_id": 27,
+      "room_id": 113,
+      "check": {"kind": "room_bit", "room": 113, "mask": 16},
+      "requires": [],
+      "priority": 4,
+      "dungeon": "hyrule_castle"
+    },
+    {
+      "name": "Hyrule Castle - Zelda's Chest",
+      "region": "hyrule_castle",
+      "screen_id": 27,
+      "room_id": 128,
+      "check": {"kind": "room_bit", "room": 128, "mask": 16},
+      "requires": [],
+      "priority": 4,
+      "dungeon": "hyrule_castle"
+    },
+    {
+      "name": "Sewers - Dark Cross",
+      "region": "sewers_dark",
+      "screen_id": 27,
+      "room_id": 50,
+      "check": {"kind": "room_bit", "room": 50, "mask": 16},
+      "requires": ["lamp"],
+      "priority": 5,
+      "dungeon": "hyrule_castle"
+    },
+    {
+      "name": "Sewers - Secret Room - Left",
+      "region": "sewers_secret",
+      "screen_id": 19,
+      "room_id": 17,
+      "check": {"kind": "room_bit", "room": 17, "mask": 16},
+      "requires": [],
+      "priority": 5,
+      "dungeon": "hyrule_castle"
+    },
+    {
+      "name": "Sewers - Secret Room - Middle",
+      "region": "sewers_secret",
+      "screen_id": 19,
+      "room_id": 17,
+      "check": {"kind": "room_bit", "room": 17, "mask": 32},
+      "requires": [],
+      "priority": 5,
+      "dungeon": "hyrule_castle"
+    },
+    {
+      "name": "Sewers - Secret Room - Right",
+      "region": "sewers_secret",
+      "screen_id": 19,
+      "room_id": 17,
+      "check": {"kind": "room_bit", "room": 17, "mask": 64},
+      "requires": [],
+      "priority": 5,
+      "dungeon": "hyrule_castle"
+    },
+    {
+      "name": "Sanctuary",
+      "region": "sanctuary",
+      "screen_id": 19,
+      "room_id": 18,
+      "check": {"kind": "room_bit", "room": 18, "mask": 16},
+      "requires": [],
+      "priority": 3
+    },
+    {
+      "name": "Kakariko Tavern",
+      "region": "kakariko",
+      "screen_id": 24,
+      "room_id": 259,
+      "check": {"kind": "room_bit", "room": 259, "mask": 16},
+      "requires": [],
+      "priority": 2
+    },
+    {
+      "name": "Chicken House",
+      "region": "kakariko",
+      "screen_id": 24,
+      "room_id": 264,
+      "check": {"kind": "room_bit", "room": 264, "mask": 16},
+      "requires": [],
+      "priority": 2
+    },
+    {
+      "name": "Blind's Hideout - Top",
+      "region": "kakariko",
+      "screen_id": 24,
+      "room_id": 285,
+      "check": {"kind": "room_bit", "room": 285, "mask": 16},
+      "requires": [],
+      "priority": 2
+    },
+    {
+      "name": "Blind's Hideout - Left",
+      "region": "kakariko",
+      "screen_id": 24,
+      "room_id": 285,
+      "check": {"kind": "room_bit", "room": 285, "mask": 32},
+      "requires": [],
+      "priority": 2
+    },
+    {
+      "name": "Blind's Hideout - Right",
+      "region": "kakariko",
+      "screen_id": 24,
+      "room_id": 285,
+      "check": {"kind": "room_bit", "room": 285, "mask": 64},
+      "requires": [],
+      "priority": 2
+    },
+    {
+      "name": "Blind's Hideout - Far Left",
+      "region": "kakariko",
+      "screen_id": 24,
+      "room_id": 285,
+      "check": {"kind": "room_bit", "room": 285, "mask": 128},
+      "requires": [],
+      "priority": 2
+    },
+    {
+      "name": "Blind's Hideout - Far Right",
+      "region": "kakariko",
+      "screen_id": 24,
+      "room_id": 285,
+      "check": {"kind": "room_bit", "room": 285, "mask": 256},
+      "requires": [],
+      "priority": 2
+    },
+    {
+      "name": "Kakariko Well - Top",
+      "region": "kakariko",
+      "screen_id": 24,
+      "room_id": 47,
+      "check": {"kind": "room_bit", "room": 47, "mask": 16},
+      "requires": [],
+      "priority": 2
+    },
+    {
+      "name": "Kakariko Well - Left",
+      "region": "kakariko",
+      "screen_id": 24,
+      "room_id": 47,
+      "check": {"kind": "room_bit", "room": 47, "mask": 32},
+      "requires": [],
+      "priority": 2
+    },
+    {
+      "name": "Kakariko Well - Middle",
+      "region": "kakariko",
+      "screen_id": 24,
+      "room_id": 47,
+      "check": {"kind": "room_bit", "room": 47, "mask": 64},
+      "requires": [],
+      "priority": 2
+    },
+    {
+      "name": "Kakariko Well - Right",
+      "region": "kakariko",
+      "screen_id": 24,
+      "room_id": 47,
+      "check": {"kind": "room_bit", "room": 47, "mask": 128},
+      "requires": [],
+      "priority": 2
+    },
+    {
+      "name": "Kakariko Well - Bottom",
+      "region": "kakariko",
+      "screen_id": 24,
+      "room_id": 47,
+      "check": {"kind": "room_bit", "room": 47, "mask": 256},
+      "requires": [],
+      "priority": 2
+    },
+    {
+      "name": "Bottle Merchant",
+      "region": "kakariko",
+      "screen_id": 24,
+      "room_id": null,
+      "check": {"kind": "sram_bit", "addr": 62409, "mask": 2},
+      "requires": [],
+      "priority": 4
+    },
+    {
+      "name": "Sick Kid",
+      "region": "kakariko",
+      "screen_id": 24,
+      "room_id": 258,
+      "check": {"kind": "sram_bit", "addr": 62480, "mask": 32},
+      "requires": ["bottle"],
+      "priority": 4
+    },
+    {
+      "name": "Library",
+      "region": "kakariko_south",
+      "screen_id": 32,
+      "room_id": 263,
+      "check": {"kind": "sram_bit", "addr": 62480, "mask": 64},
+      "requires": ["boots"],
+      "priority": 4
+    },
+    {
+      "name": "Maze Race",
+      "region": "kakariko_south",
+      "screen_id": 40,
+      "room_id": null,
+      "check": {"kind": "ow_bit", "screen": 40, "mask": 64},
+      "requires": [],
+      "priority": 4
+    },
+    {
+      "name": "Lost Woods Hideout",
+      "region": "lost_woods",
+      "screen_id": 0,
+      "room_id": 225,
+      "check": {"kind": "room_bit", "room": 225, "mask": 512},
+      "requires": [],
+      "priority": 3
+    },
+    {
+      "name": "Mushroom",
+      "region": "lost_woods",
+      "screen_id": 0,
+      "room_id": null,
+      "check": {"kind": "ow_bit", "screen": 0, "mask": 64},
+      "requires": [],
+      "priority": 3
+    },
+    {
+      "name": "Lumberjack Tree",
+      "region": "lost_woods",
+      "screen_id": 2,
+      "room_id": 226,
+      "check": {"kind": "room_bit", "room": 226, "mask": 512},
+      "requires": ["agahnim_1", "boots"],
+      "priority": 5
+    },
+    {
+      "name": "Master Sword Pedestal",
+      "region": "lost_woods",
+      "screen_id": 128,
+      "room_id": null,
+      "check": {"kind": "sram_bit", "addr": 62481, "mask": 64},
+      "requires": ["all_pendants"],
+      "priority": 6
+    },
+    {
+      "name": "Bonk Rock Cave",
+      "region": "sanctuary",
+      "screen_id": 19,
+      "room_id": 292,
+      "check": {"kind": "room_bit", "room": 292, "mask": 16},
+      "requires": ["boots"],
+      "priority": 4
+    },
+    {
+      "name": "King's Tomb",
+      "region": "sanctuary",
+      "screen_id": 20,
+      "room_id": 275,
+      "check": {"kind": "room_bit", "room": 275, "mask": 16},
+      "requires": ["boots", {"any": ["titans_mitt", {"all": ["mirror", "moon_pearl"]}]}],
+      "priority": 5
+    },
+    {
+      "name": "Graveyard Ledge",
+      "region": "sanctuary",
+      "screen_id": 20,
+      "room_id": 283,
+      "check": {"kind": "room_bit", "room": 283, "mask": 512},
+      "requires": ["mirror", "moon_pearl"],
+      "priority": 5
+    },
+    {
+      "name": "Magic Bat",
+      "region": "kakariko",
+      "screen_id": 24,
+      "room_id": 227,
+      "check": {"kind": "sram_bit", "addr": 62480, "mask": 16},
+      "requires": ["powder", {"any": ["hammer", "mirror"]}],
+      "priority": 5
+    },
+    {
+      "name": "Sahasrahla's Hut - Left",
+      "region": "eastern_overworld",
+      "screen_id": 30,
+      "room_id": 261,
+      "check": {"kind": "room_bit", "room": 261, "mask": 16},
+      "requires": [],
+      "priority": 3
+    },
+    {
+      "name": "Sahasrahla's Hut - Middle",
+      "region": "eastern_overworld",
+      "screen_id": 30,
+      "room_id": 261,
+      "check": {"kind": "room_bit", "room": 261, "mask": 32},
+      "requires": [],
+      "priority": 3
+    },
+    {
+      "name": "Sahasrahla's Hut - Right",
+      "region": "eastern_overworld",
+      "screen_id": 30,
+      "room_id": 261,
+      "check": {"kind": "room_bit", "room": 261, "mask": 64},
+      "requires": [],
+      "priority": 3
+    },
+    {
+      "name": "Sahasrahla",
+      "region": "eastern_overworld",
+      "screen_id": 30,
+      "room_id": 261,
+      "check": {"kind": "sram_bit", "addr": 62480, "mask": 4},
+      "requires": ["pendant_courage"],
+      "priority": 4
+    },
+    {
+      "name": "Potion Shop",
+      "region": "eastern_overworld",
+      "screen_id": 22,
+      "room_id": 265,
+      "check": {"kind": "sram_bit", "addr": 62480, "mask": 128},
+      "requires": ["mushroom"],
+      "priority": 4
+    },
+    {
+      "name": "King Zora",
+      "region": "zora_domain",
+      "screen_id": 129,
+      "room_id": null,
+      "check": {"kind": "sram_bit", "addr": 62480, "mask": 2},
+      "requires": [],
+      "priority": 5
+    },
+    {
+      "name": "Zora's Ledge",
+      "region": "zora_domain",
+      "screen_id": 129,
+      "room_id": null,
+      "check": {"kind": "sram_bit", "addr": 62481, "mask": 128},
+      "requires": ["flippers"],
+      "priority": 5
+    },
+    {
+      "name": "Waterfall Fairy - Left",
+      "region": "zora_domain",
+      "screen_id": 15,
+      "room_id": 276,
+      "check": {"kind": "room_bit", "room": 276, "mask": 16},
+      "requires": ["flippers"],
+      "priority": 5
+    },
+    {
+      "name": "Waterfall Fairy - Right",
+      "region": "zora_domain",
+      "screen_id": 15,
+      "room_id": 276,
+      "check": {"kind": "room_bit", "room": 276, "mask": 32},
+      "requires": ["flippers"],
+      "priority": 5
+    },
+    {
+      "name": "Floodgate Chest",
+      "region": "south_light_world",
+      "screen_id": 59,
+      "room_id": 267,
+      "check": {"kind": "room_bit", "room": 267, "mask": 16},
+      "requires": [],
+      "priority": 2
+    },
+    {
+      "name": "Sunken Treasure",
+      "region": "south_light_world",
+      "screen_id": 59,
+      "room_id": null,
+      "check": {"kind": "ow_bit", "screen": 59, "mask": 64},
+      "requires": [],
+      "priority": 2
+    },
+    {
+      "name": "Flute Spot",
+      "region": "south_light_world",
+      "screen_id": 42,
+      "room_id": null,
+      "check": {"kind": "ow_bit", "screen": 42, "mask": 64},
+      "requires": ["shovel"],
+      "priority": 4
+    },
+    {
+      "name": "Cave 45",
+      "region": "south_light_world",
+      "screen_id": 42,
+      "room_id": 283,
+      "check": {"kind": "room_bit", "room": 283, "mask": 1024},
+      "requires": ["mirror", "moon_pearl"],
+      "priority": 5
+    },
+    {
+      "name": "Mini Moldorm Cave - Far Left",
+      "region": "lake_hylia",
+      "screen_id": 53,
+      "room_id": 291,
+      "check": {"kind": "room_bit", "room": 291, "mask": 16},
+      "requires": [],
+      "priority": 3
+    },
+    {
+      "name": "Mini Moldorm Cave - Left",
+      "region": "lake_hylia",
+      "screen_id": 53,
+      "room_id": 291,
+      "check": {"kind": "room_bit", "room": 291, "mask": 32},
+      "requires": [],
+      "priority": 3
+    },
+    {
+      "name": "Mini Moldorm Cave - Right",
+      "region": "lake_hylia",
+      "screen_id": 53,
+      "room_id": 291,
+      "check": {"kind": "room_bit", "room": 291, "mask": 64},
+      "requires": [],
+      "priority": 3
+    },
+    {
+      "name": "Mini Moldorm Cave - Far Right",
+      "region": "lake_hylia",
+      "screen_id": 53,
+      "room_id": 291,
+      "check": {"kind": "room_bit", "room": 291, "mask": 128},
+      "requires": [],
+      "priority": 3
+    },
+    {
+      "name": "Mini Moldorm Cave - Generous Guy",
+      "region": "lake_hylia",
+      "screen_id": 53,
+      "room_id": 291,
+      "check": {"kind": "room_bit", "room": 291, "mask": 1024},
+      "requires": [],
+      "priority": 3
+    },
+    {
+      "name": "Ice Rod Cave",
+      "region": "lake_hylia",
+      "screen_id": 53,
+      "room_id": 288,
+      "check": {"kind": "room_bit", "room": 288, "mask": 16},
+      "requires": [],
+      "priority": 3
+    },
+    {
+      "name": "Hobo",
+      "region": "lake_hylia",
+      "screen_id": 45,
+      "room_id": null,
+      "check": {"kind": "sram_bit", "addr": 62409, "mask": 1},
+      "requires": ["flippers"],
+      "priority": 4
+    },
+    {
+      "name": "Lake Hylia Island",
+      "region": "lake_hylia",
+      "screen_id": 53,
+      "room_id": null,
+      "check": {"kind": "ow_bit", "screen": 53, "mask": 64},
+      "requires": ["flippers", "mirror", "moon_pearl"],
+      "priority": 5
+    },
+    {
+      "name": "Aginah's Cave",
+      "region": "desert_overworld",
+      "screen_id": 48,
+      "room_id": 266,
+      "check": {"kind": "room_bit", "room": 266, "mask": 16},
+      "requires": [],
+      "priority": 3
+    },
+    {
+      "name": "Desert Ledge",
+      "region": "desert_overworld",
+      "screen_id": 48,
+      "room_id": null,
+      "check": {"kind": "ow_bit", "screen": 48, "mask": 64},
+      "requires": [{"any": ["book", {"all": ["flute", "titans_mitt", "mirror"]}]}],
+      "priority": 5
+    },
+    {
+      "name": "Checkerboard Cave",
+      "region": "desert_overworld",
+      "screen_id": 48,
+      "room_id": 294,
+      "check": {"kind": "room_bit", "room": 294, "mask": 512},
+      "requires": ["flute", "titans_mitt", "mirror"],
+      "priority": 6
+    },
+    {
+      "name": "Bombos Tablet",
+      "region": "desert_overworld",
+      "screen_id": 48,
+      "room_id": null,
+      "check": {"kind": "sram_bit", "addr": 62481, "mask": 4},
+      "requires": ["book", "master_sword", "mirror", "moon_pearl"],
+      "priority": 6
+    },
+    {
+      "name": "Old Man",
+      "region": "death_mountain_west",
+      "screen_id": 3,
+      "room_id": 240,
+      "check": {"kind": "sram_bit", "addr": 62481, "mask": 1},
+      "requires": ["lamp"],
+      "priority": 5
+    },
+    {
+      "name": "Spectacle Rock Cave",
+      "region": "death_mountain_west",
+      "screen_id": 3,
+      "room_id": 234,
+      "check": {"kind": "room_bit", "room": 234, "mask": 512},
+      "requires": [],
+      "priority": 5
+    },
+    {
+      "name": "Spectacle Rock",
+      "region": "death_mountain_west",
+      "screen_id": 3,
+      "room_id": null,
+      "check": {"kind": "ow_bit", "screen": 3, "mask": 64},
+      "requires": ["mirror"],
+      "priority": 5
+    },
+    {
+      "name": "Ether Tablet",
+      "region": "death_mountain_west",
+      "screen_id": 3,
+      "room_id": null,
+      "check": {"kind": "sram_bit", "addr": 62481, "mask": 2},
+      "requires": ["book", "master_sword", {"any": ["mirror", {"all": ["hookshot", "hammer"]}]}],
+      "priority": 6
+    },
+    {
+      "name": "Spiral Cave",
+      "region": "death_mountain_east",
+      "screen_id": 5,
+      "room_id": 254,
+      "check": {"kind": "room_bit", "room": 254, "mask": 16},
+      "requires": [],
+      "priority": 5
+    },
+    {
+      "name": "Paradox Cave Lower - Far Left",
+      "region": "death_mountain_east",
+      "screen_id": 5,
+      "room_id": 239,
+      "check": {"kind": "room_bit", "room": 239, "mask": 16},
+      "requires": [],
+      "priority": 5
+    },
+    {
+      "name": "Paradox Cave Lower - Left",
+      "region": "death_mountain_east",
+      "screen_id": 5,
+      "room_id": 239,
+      "check": {"kind": "room_bit", "room": 239, "mask": 32},
+      "requires": [],
+      "priority": 5
+    },
+    {
+      "name": "Paradox Cave Lower - Right",
+      "region": "death_mountain_east",
+      "screen_id": 5,
+      "room_id": 239,
+      "check": {"kind": "room_bit", "room": 239, "mask": 64},
+      "requires": [],
+      "priority": 5
+    },
+    {
+      "name": "Paradox Cave Lower - Far Right",
+      "region": "death_mountain_east",
+      "screen_id": 5,
+      "room_id": 239,
+      "check": {"kind": "room_bit", "room": 239, "mask": 128},
+      "requires": [],
+      "priority": 5
+    },
+    {
+      "name": "Paradox Cave Lower - Middle",
+      "region": "death_mountain_east",
+      "screen_id": 5,
+      "room_id": 239,
+      "check": {"kind": "room_bit", "room": 239, "mask": 256},
+      "requires": [],
+      "priority": 5
+    },
+    {
+      "name": "Paradox Cave Upper - Left",
+      "region": "death_mountain_east",
+      "screen_id": 5,
+      "room_id": 255,
+      "check": {"kind": "room_bit", "room": 255, "mask": 16},
+      "requires": [],
+      "priority": 5
+    },
+    {
+      "name": "Paradox Cave Upper - Right",
+      "region": "death_mountain_east",
+      "screen_id": 5,
+      "room_id": 255,
+      "check": {"kind": "room_bit", "room": 255, "mask": 32},
+      "requires": [],
+      "priority": 5
+    },
+    {
+      "name": "Mimic Cave",
+      "region": "death_mountain_east",
+      "screen_id": 5,
+      "room_id": 268,
+      "check": {"kind": "room_bit", "room": 268, "mask": 16},
+      "requires": ["mirror", "hammer", "moon_pearl"],
+      "priority": 6
+    },
+    {
+      "name": "Floating Island",
+      "region": "death_mountain_east",
+      "screen_id": 5,
+      "room_id": null,
+      "check": {"kind": "ow_bit", "screen": 5, "mask": 64},
+      "requires": ["mirror", "titans_mitt", "moon_pearl"],
+      "priority": 6
+    },
+    {
+      "name": "Eastern Palace - Compass Chest",
+      "region": "eastern_palace",
+      "screen_id": 30,
+      "room_id": 168,
+      "check": {"kind": "room_bit", "room": 168, "mask": 16},
+      "requires": [],
+      "priority": 4,
+      "dungeon": "eastern"
+    },
+    {
+      "name": "Eastern Palace - Cannonball Chest",
+      "region": "eastern_palace",
+      "screen_id": 30,
+      "room_id": 185,
+      "check": {"kind": "room_bit", "room": 185, "mask": 16},
+      "requires": [],
+      "priority": 4,
+      "dungeon": "eastern"
+    },
+    {
+      "name": "Eastern Palace - Map Chest",
+      "region": "eastern_palace",
+      "screen_id": 30,
+      "room_id": 170,
+      "check": {"kind": "room_bit", "room": 170, "mask": 16},
+      "requires": [],
+      "priority": 4,
+      "dungeon": "eastern"
+    },
+    {
+      "name": "Eastern Palace - Big Key Chest",
+      "region": "eastern_palace",
+      "screen_id": 30,
+      "room_id": 184,
+      "check": {"kind": "room_bit", "room": 184, "mask": 16},
+      "requires": ["lamp"],
+      "priority": 5,
+      "dungeon": "eastern"
+    },
+    {
+      "name": "Eastern Palace - Big Chest",
+      "region": "eastern_palace",
+      "screen_id": 30,
+      "room_id": 169,
+      "check": {"kind": "room_bit", "room": 169, "mask": 16},
+      "requires": ["big_key_eastern"],
+      "priority": 5,
+      "dungeon": "eastern"
+    },
+    {
+      "name": "Eastern Palace - Boss",
+      "region": "eastern_palace",
+      "screen_id": 30,
+      "room_id": 200,
+      "check": {"kind": "room_bit", "room": 200, "mask": 2048},
+      "requires": ["bow", "lamp", "big_key_eastern"],
+      "priority": 6,
+      "dungeon": "eastern"
+    },
+    {
+      "name": "Desert Palace - Map Chest",
+      "region": "desert_palace",
+      "screen_id": 48,
+      "room_id": 116,
+      "check": {"kind": "room_bit", "room": 116, "mask": 16},
+      "requires": [],
+      "priority": 5,
+      "dungeon": "desert"
+    },
+    {
+      "name": "Desert Palace - Torch",
+      "region": "desert_palace",
+      "screen_id": 48,
+      "room_id": 115,
+      "check": {"kind": "room_bit", "room": 115, "mask": 1024},
+      "requires": ["boots"],
+      "priority": 5,
+      "dungeon": "desert"
+    },
+    {
+      "name": "Desert Palace - Big Chest",
+      "region": "desert_palace",
+      "screen_id": 48,
+      "room_id": 115,
+      "check": {"kind": "room_bit", "room": 115, "mask": 16},
+      "requires": ["big_key_desert"],
+      "priority": 6,
+      "dungeon": "desert"
+    },
+    {
+      "name": "Desert Palace - Big Key Chest",
+      "region": "desert_palace",
+      "screen_id": 48,
+      "room_id": 117,
+      "check": {"kind": "room_bit", "room": 117, "mask": 16},
+      "requires": [],
+      "priority": 5,
+      "dungeon": "desert"
+    },
+    {
+      "name": "Desert Palace - Compass Chest",
+      "region": "desert_palace",
+      "screen_id": 48,
+      "room_id": 133,
+      "check": {"kind": "room_bit", "room": 133, "mask": 16},
+      "requires": [],
+      "priority": 5,
+      "dungeon": "desert"
+    },
+    {
+      "name": "Desert Palace - Boss",
+      "region": "desert_palace",
+      "screen_id": 48,
+      "room_id": 51,
+      "check": {"kind": "room_bit", "room": 51, "mask": 2048},
+      "requires": ["gloves", "fire_source", "big_key_desert"],
+      "priority": 6,
+      "dungeon": "desert"
+    },
+    {
+      "name": "Tower of Hera - Basement Cage",
+      "region": "tower_of_hera",
+      "screen_id": 3,
+      "room_id": 135,
+      "check": {"kind": "room_bit", "room": 135, "mask": 1024},
+      "requires": [],
+      "priority": 5,
+      "dungeon": "hera"
+    },
+    {
+      "name": "Tower of Hera - Map Chest",
+      "region": "tower_of_hera",
+      "screen_id": 3,
+      "room_id": 119,
+      "check": {"kind": "room_bit", "room": 119, "mask": 16},
+      "requires": [],
+      "priority": 5,
+      "dungeon": "hera"
+    },
+    {
+      "name": "Tower of Hera - Big Key Chest",
+      "region": "tower_of_hera",
+      "screen_id": 3,
+      "room_id": 135,
+      "check": {"kind": "room_bit", "room": 135, "mask": 16},
+      "requires": ["fire_source"],
+      "priority": 5,
+      "dungeon": "hera"
+    },
+    {
+      "name": "Tower of Hera - Compass Chest",
+      "region": "tower_of_hera",
+      "screen_id": 3,
+      "room_id": 39,
+      "check": {"kind": "room_bit", "room": 39, "mask": 16},
+      "requires": ["big_key_hera"],
+      "priority": 6,
+      "dungeon": "hera"
+    },
+    {
+      "name": "Tower of Hera - Big Chest",
+      "region": "tower_of_hera",
+      "screen_id": 3,
+      "room_id": 39,
+      "check": {"kind": "room_bit", "room": 39, "mask": 32},
+      "requires": ["big_key_hera"],
+      "priority": 6,
+      "dungeon": "hera"
+    },
+    {
+      "name": "Tower of Hera - Boss",
+      "region": "tower_of_hera",
+      "screen_id": 3,
+      "room_id": 7,
+      "check": {"kind": "room_bit", "room": 7, "mask": 2048},
+      "requires": ["big_key_hera", {"any": ["sword", "hammer"]}],
+      "priority": 6,
+      "dungeon": "hera"
+    },
+    {
+      "name": "Pyramid",
+      "region": "dark_world_east",
+      "screen_id": 91,
+      "room_id": null,
+      "check": {"kind": "ow_bit", "screen": 91, "mask": 64},
+      "requires": [],
+      "priority": 5
+    },
+    {
+      "name": "Catfish",
+      "region": "dark_world_east",
+      "screen_id": 79,
+      "room_id": null,
+      "check": {"kind": "sram_bit", "addr": 62481, "mask": 8},
+      "requires": ["moon_pearl", "gloves"],
+      "priority": 5
+    },
+    {
+      "name": "Brewery",
+      "region": "dark_world_west",
+      "screen_id": 88,
+      "room_id": 262,
+      "check": {"kind": "room_bit", "room": 262, "mask": 16},
+      "requires": ["moon_pearl"],
+      "priority": 5
+    },
+    {
+      "name": "C-Shaped House",
+      "region": "dark_world_west",
+      "screen_id": 88,
+      "room_id": 284,
+      "check": {"kind": "room_bit", "room": 284, "mask": 16},
+      "requires": ["moon_pearl"],
+      "priority": 5
+    },
+    {
+      "name": "Chest Game",
+      "region": "dark_world_west",
+      "screen_id": 88,
+      "room_id": 262,
+      "check": {"kind": "room_bit", "room": 262, "mask": 1024},
+      "requires": ["moon_pearl"],
+      "priority": 5
+    },
+    {
+      "name": "Hype Cave - Top",
+      "region": "dark_world_south",
+      "screen_id": 107,
+      "room_id": 302,
+      "check": {"kind": "room_bit", "room": 302, "mask": 16},
+      "requires": ["moon_pearl"],
+      "priority": 5
+    },
+    {
+      "name": "Hype Cave - Middle Right",
+      "region": "dark_world_south",
+      "screen_id": 107,
+      "room_id": 302,
+      "check": {"kind": "room_bit", "room": 302, "mask": 32},
+      "requires": ["moon_pearl"],
+      "priority": 5
+    },
+    {
+      "name": "Hype Cave - Middle Left",
+      "region": "dark_world_south",
+      "screen_id": 107,
+      "room_id": 302,
+      "check": {"kind": "room_bit", "room": 302, "mask": 64},
+      "requires": ["moon_pearl"],
+      "priority": 5
+    },
+    {
+      "name": "Hype Cave - Bottom",
+      "region": "dark_world_south",
+      "screen_id": 107,
+      "room_id": 302,
+      "check": {"kind": "room_bit", "room": 302, "mask": 128},
+      "requires": ["moon_pearl"],
+      "priority": 5
+    },
+    {
+      "name": "Hype Cave - Generous Guy",
+      "region": "dark_world_south",
+      "screen_id": 107,
+      "room_id": 302,
+      "check": {"kind": "room_bit", "room": 302, "mask": 1024},
+      "requires": ["moon_pearl"],
+      "priority": 5
+    },
+    {
+      "name": "Stumpy",
+      "region": "dark_world_south",
+      "screen_id": 106,
+      "room_id": null,
+      "check": {"kind": "sram_bit", "addr": 62481, "mask": 16},
+      "requires": ["moon_pearl"],
+      "priority": 5
+    },
+    {
+      "name": "Digging Game",
+      "region": "dark_world_south",
+      "screen_id": 104,
+      "room_id": null,
+      "check": {"kind": "ow_bit", "screen": 104, "mask": 64},
+      "requires": ["moon_pearl"],
+      "priority": 5
+    },
+    {
+      "name": "Mire Shed - Left",
+      "region": "dark_world_mire",
+      "screen_id": 112,
+      "room_id": 269,
+      "check": {"kind": "room_bit", "room": 269, "mask": 16},
+      "requires": ["moon_pearl"],
+      "priority": 5
+    },
+    {
+      "name": "Mire Shed - Right",
+      "region": "dark_world_mire",
+      "screen_id": 112,
+      "room_id": 269,
+      "check": {"kind": "room_bit", "room": 269, "mask": 32},
+      "requires": ["moon_pearl"],
+      "priority": 5
+    },
+    {
+      "name": "Palace of Darkness - Boss",
+      "region": "palace_of_darkness",
+      "screen_id": 94,
+      "room_id": 90,
+      "check": {"kind": "room_bit", "room": 90, "mask": 2048},
+      "requires": ["moon_pearl", "hammer", "bow", "lamp", "big_key_pod"],
+      "priority": 7,
+      "dungeon": "pod"
+    },
+    {
+      "name": "Swamp Palace - Boss",
+      "region": "swamp_palace",
+      "screen_id": 123,
+      "room_id": 6,
+      "check": {"kind": "room_bit", "room": 6, "mask": 2048},
+      "requires": ["moon_pearl", "flippers", "mirror", "hammer", "hookshot"],
+      "priority": 7,
+      "dungeon": "swamp"
+    },
+    {
+      "name": "Skull Woods - Boss",
+      "region": "skull_woods",
+      "screen_id": 64,
+      "room_id": 41,
+      "check": {"kind": "room_bit", "room": 41, "mask": 2048},
+      "requires": ["moon_pearl", "fire_rod", "sword"],
+      "priority": 7,
+      "dungeon": "skull_woods"
+    },
+    {
+      "name": "Thieves' Town - Boss",
+      "region": "thieves_town",
+      "screen_id": 88,
+      "room_id": 172,
+      "check": {"kind": "room_bit", "room": 172, "mask": 2048},
+      "requires": ["moon_pearl", "big_key_thieves", {"any": ["sword", "hammer", "somaria", "byrna"]}],
+      "priority": 7,
+      "dungeon": "thieves"
+    },
+    {
+      "name": "Ice Palace - Boss",
+      "region": "ice_palace",
+      "screen_id": 117,
+      "room_id": 222,
+      "check": {"kind": "room_bit", "room": 222, "mask": 2048},
+      "requires": ["moon_pearl", "flippers", "titans_mitt", "hammer", "big_key_ice", {"any": ["fire_rod", "bombos"]}],
+      "priority": 7,
+      "dungeon": "ice"
+    },
+    {
+      "name": "Misery Mire - Boss",
+      "region": "misery_mire",
+      "screen_id": 112,
+      "room_id": 144,
+      "check": {"kind": "room_bit", "room": 144, "mask": 2048},
+      "requires": ["moon_pearl", "somaria", "lamp", "big_key_mire", {"any": ["sword", "bow"]}],
+      "priority": 7,
+      "dungeon": "mire"
+    },
+    {
+      "name": "Turtle Rock - Boss",
+      "region": "turtle_rock",
+      "screen_id": 71,
+      "room_id": 164,
+      "check": {"kind": "room_bit", "room": 164, "mask": 2048},
+      "requires": ["moon_pearl", "fire_rod", "ice_rod", "somaria", "lamp", "big_key_turtle_rock"],
+      "priority": 7,
+      "dungeon": "turtle_rock"
+    }
+  ]
+}

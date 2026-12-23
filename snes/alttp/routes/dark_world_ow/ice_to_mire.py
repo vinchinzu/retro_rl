@@ -33,6 +33,7 @@ from alttp.routes.dark_world_ow.pod_to_swamp import (
     DEFAULT_JOBS,
     ITEM_BOMBS,
     ITEM_HAMMER,
+    _SANC_TO_18_HOPS,
     _cap_jobs,
     _compat,
     _direct_tas,
@@ -45,6 +46,7 @@ from alttp.routes.dark_world_ow.pod_to_swamp import (
     _ow_cross,
     _ow_wps,
     _pick_best_hp,
+    _save_and_quit,
     _step_n,
     _u16,
     _use_mirror_to_lw,
@@ -320,24 +322,9 @@ def play_i2m_01_75_mirror_to_6a_shovel(session: Any, *, jobs: int = DEFAULT_JOBS
     _use_mirror_to_lw(s, want_screen=0x35, reason="i2m_01_mirror_35")
     if int(s.wram()[0xF377]) < 20 and _u16(s.wram(), 0xF360) >= 100:
         _refill_arrows_at_pond_of_happiness(s, reason="i2m_01_pond")
-    # Swim straight west off middle island (avoids both portals) and NW to Lake Hylia north exit -> 0x2D!
-    _ow_wps(
-        s,
-        _LAKE_ISLAND_TO_NW_WPS,
-        stop_fn=lambda r: int(r[0x8A]) == 0x2D and int(r[0x10]) == 9 and int(r[0x11]) == 0,
-        swim_boost=True,
-        tol=8,
-        max_frames=1800,
-        reason="i2m_01_35_to_2d",
-    )
-    if int(s.wram()[0x8A]) != 0x2D:
-        _ow_cross(s, 0x2D, (2864, 3076), "U", reason="i2m_01_cross_2d")
-    _ow_cross(s, 0x2C, (2564, 2922), "L", reason="i2m_01_to_2c")
-    max_hp = int(s.wram()[0xF36C])
-    if int(s.wram()[0xF36D]) < min(max_hp, 80):
-        _heal_at_links_house(s, min_hp=min(max_hp, 80), reason="i2m_01_heal")
-
-    for tgt, xy, d in _2C_TO_10E_HOPS:
+    # Save & Quit -> Sanctuary (0x13) -> Kakariko (0x18) -> NW Portal (0x10), skipping Lake Hylia + 9 screens!
+    _save_and_quit(s, choice=1, reason="i2m_01_sq_sanc")
+    for tgt, xy, d in (*_SANC_TO_18_HOPS, (0x10, (144, 1540), "U"), (0x00, (88, 1028), "U"), (0x10, (376, 996), "D")):
         _ow_cross(s, tgt, xy, d, reason=f"i2m_01_to_{tgt:02x}")
     _equip_item(s, ITEM_HAMMER, reason="i2m_01_equip_hammer")
     if not _direct_tas(s, "306_ow_lw_s10.json", shifts=(0, 1, -1, 2, -2, 4), max_frames=850, reason="i2m_01_306"):
@@ -682,9 +669,10 @@ def verify_ice_to_mire_replay(
         for row in np.asarray(actions, dtype=np.int8):
             env.step(row)
             ram = env.data.memory.blocks[0x7E0000]
-            hp = int(ram[0xF36D])
-            min_hp = min(min_hp, hp)
-            if int(ram[0x0010]) == 0x12 or hp <= 0:
+            mode, hp = int(ram[0x0010]), int(ram[0xF36D])
+            if mode in (0x07, 0x09):
+                min_hp = min(min_hp, hp)
+            if mode == 0x12 or (mode in (0x07, 0x09) and hp <= 0):
                 deaths += 1
         wram, summary = env.data.memory.blocks[0x7E0000], read_ram_summary(env.get_ram())
         summary.update({

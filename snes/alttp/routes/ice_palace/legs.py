@@ -158,7 +158,8 @@ def _leg_02_1e_to_3e(r: _Runner) -> str:
     if not r.drop_bomb():
         raise TimeoutError("0x001E NE: bomb 2 failed")
     r.walk_direct(7544, 576, max_f=100, tol=3)
-    r.step("-", 155)
+    r.wait_safe(155, stop_when=lambda: int(read_room_tiles(r.env.get_ram(), 0)[15, 47]) == 0x20)
+    r.walk_direct(7544, 636, max_f=120, tol=2)
     if not r.wait_room(0x003E, "D", max_f=600, align_x=7544):
         g = read_room_tiles(r.env.get_ram(), 0)
         raise TimeoutError(f"0x001E NE: failed to drop into 0x003E (rm=0x{r.room():04X} xy={r.xy()} tile={hex(int(g[15,47]))} hp={r.hp()})")
@@ -267,15 +268,17 @@ def _leg_03_3e_to_4e(r: _Runner) -> str:
                 r.step("B", 2)
                 r.step("-", 10)
             else:
-                r.step("-", 4)
+                r.step(_steer_xy(lx - int(kb.x), 1904 - ly, dead=0), 4)
         else:
-            r.step(_steer_xy(dx, dy, dead=4), 2)
+            # Stay on spike-free row y=1904 while approaching Bari horizontally
+            ty = min(1912, max(1896, int(kb.y)))
+            r.step(_steer_xy(dx, ty - ly, dead=4), 2)
     if int(r.wram()[0xF36F]) < 1:
         raise TimeoutError(f"0x003E South: failed to get Bari small key (xy={r.xy()} hp={r.hp()})")
     # Walk west along spike-free row 47-48 (y=1904) to col 8-9 (x=7236, clear of col 6 & col 12 spikes) -> 0x004E!
     r.walk_direct(7400, 1904, max_f=100, tol=2)
-    r.walk_direct(7236, 1904, max_f=220, tol=2)
-    r.walk_direct(7236, 1972, max_f=120, tol=2)
+    r.astar_walk(7236, 1904, max_f=240, tol=2)
+    r.astar_walk(7236, 1972, max_f=140, tol=2)
     r.walk_direct(7288, 1972, max_f=140, tol=4)
     if not r.wait_room(0x004E, "D", max_f=360, align_x=7288):
         raise TimeoutError(f"0x003E South: failed to unlock south door to 0x004E (rm=0x{r.room():04X} xy={r.xy()} k={int(r.wram()[0xF36F])} hp={r.hp()})")
@@ -344,13 +347,13 @@ def _leg_04_4e_to_6e(r: _Runner) -> str:
 
 
 def _leg_05_6e_to_5e(r: _Runner) -> str:
-    """0x006E B3 Pengators: camp north corridor with Spin Attacks (0 dmg) -> open north shutter -> 0x005E."""
+    """0x006E B3 Pengators: safe north-alcove spin-lure (0 magic!) -> open north shutter -> 0x005E."""
     for _ in range(50):
         if r.xy()[0] <= 7554:
             break
         r.step("L")
     r.walk_direct(7544, 3140, max_f=80, tol=4)
-    for _ in range(14):
+    for _ in range(16):
         w = r.wram()
         ps = [
             (i, int(w[0x0D10 + i]) | (int(w[0x0D30 + i]) << 8), int(w[0x0D00 + i]) | (int(w[0x0D20 + i]) << 8))
@@ -359,12 +362,12 @@ def _leg_05_6e_to_5e(r: _Runner) -> str:
         ]
         if not ps:
             break
-        if r.hp() <= 0:
+        if int(w[0x10]) == 0x12 or r.hp() <= 0:
             raise TimeoutError("0x006E: died fighting Pengators")
-        r.walk_direct(7544, 3136, max_f=60, tol=3)
+        r.walk_direct(7544, 3136, max_f=50, tol=3)
         r.step("D", 1)
         r.step("B", 45)
-        for _ in range(150):
+        for _ in range(85):
             w = r.wram()
             ps = [
                 (i, int(w[0x0D10 + i]) | (int(w[0x0D30 + i]) << 8), int(w[0x0D00 + i]) | (int(w[0x0D20 + i]) << 8))
@@ -374,7 +377,7 @@ def _leg_05_6e_to_5e(r: _Runner) -> str:
             if any((7520 <= p[1] <= 7568 and p[2] <= 3194) or p[2] <= 3182 for p in ps):
                 break
             r.step("B", 2)
-        for _ in range(30):
+        for _ in range(28):
             w = r.wram()
             ps = [
                 (i, int(w[0x0D10 + i]) | (int(w[0x0D30 + i]) << 8), int(w[0x0D00 + i]) | (int(w[0x0D20 + i]) << 8))
@@ -384,12 +387,12 @@ def _leg_05_6e_to_5e(r: _Runner) -> str:
             if r.xy()[1] >= 3156 or any(p[2] <= r.xy()[1] + 24 for p in ps):
                 break
             r.step("D+B", 1)
-        r.step("-", 14)
+        r.step("-", 12)
         r.step("U", 24)
-    r.step("-", 30)
+    r.step("-", 25)
     if not r.wait_room(0x005E, "U", max_f=240, align_x=7544):
         raise TimeoutError(f"0x006E: failed to enter north shutter to 0x005E (rm=0x{r.room():04X} xy={r.xy()} hp={r.hp()})")
-    return "pengator_spin_6e_to_5e"
+    return "pengator_spin_fast_6e_to_5e"
 
 
 def _leg_06_5e_to_7e(r: _Runner) -> str:
@@ -398,12 +401,12 @@ def _leg_06_5e_to_7e(r: _Runner) -> str:
         w = r.wram()
         return int(w[0x0D02]) | (int(w[0x0D22]) << 8)
 
-    for _ in range(180):
+    for _ in range(280):
         if sy2() >= 2970:
             break
         r.step("-")
-    for _ in range(180):
-        if sy2() <= 2930:
+    for _ in range(280):
+        if sy2() <= 2955:
             break
         r.step("-")
     r.walk_direct(7544, 2944, tol=2)

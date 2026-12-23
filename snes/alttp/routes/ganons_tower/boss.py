@@ -15,27 +15,13 @@ import numpy as np
 
 from alttp.primitives import active_sprites
 from alttp.ram import wram_index
-from alttp.routes.runtime import make_alttp_env
-from alttp.routes.skills.beam import chord
+from alttp.routes.runtime import chord, dir_chord as _dir_chord, make_alttp_env, steer_xy, u16 as _u16
 
 ITEM_BOW, ITEM_HOOKSHOT, ITEM_FIRE_ROD, ITEM_LAMP = 1, 3, 6, 11
 
 
-def _u16(w: bytes | bytearray, addr: int) -> int:
-    return int(w[addr]) | (int(w[addr + 1]) << 8)
-
-
-def _dir_chord(dx: int, dy: int) -> str:
-    return ("R" if dx > 0 else "L") if abs(dx) >= abs(dy) else ("D" if dy > 0 else "U")
-
-
 def _steer_xy(dx: int, dy: int, dead: int = 2) -> np.ndarray:
-    act = np.zeros(12, dtype=np.int8)
-    act[6] = 1 if dx < -dead else 0
-    act[7] = 1 if dx > dead else 0
-    act[4] = 1 if dy < -dead else 0
-    act[5] = 1 if dy > dead else 0
-    return act
+    return steer_xy(dx, dy, dead)
 
 
 def fight_armos_knights_2(r: Any) -> str:
@@ -483,7 +469,7 @@ def _ganon_stage_worker(args: tuple[bytes, int, tuple[Any, ...]]) -> dict[str, A
         min_hp = min(min_hp, hp)
         if m == 0x12 or hp <= 0:
             break
-        if stage == 4 and m == 0x19:
+        if stage in (4, 5, 6) and m == 0x19:
             ok = True
             break
         if m == 0x0E and sub == 2:
@@ -511,6 +497,12 @@ def _ganon_stage_worker(args: tuple[bytes, int, tuple[Any, ...]]) -> dict[str, A
         if stage == 3 and g_ai >= 17:
             ok = True
             break
+        if stage == 4 and g_hp <= 72 and g_ai != 19:
+            ok = True
+            break
+        if stage == 5 and g_hp <= 24 and g_ai != 19:
+            ok = True
+            break
 
         lx, ly = xy()
         if g_st == 0:
@@ -524,7 +516,7 @@ def _ganon_stage_worker(args: tuple[bytes, int, tuple[Any, ...]]) -> dict[str, A
         gy = int(r[0x0D00]) | (int(r[0x0D20]) << 8)
         gcx, gcy = gx + 12, gy + 8
 
-        if stage == 4 and g_ai == 19:
+        if stage in (4, 5, 6) and g_ai == 19:
             ax, ay = gx + 4, gy + 0
             dx, dy = ax - lx, ay - ly
             can_x, can_y = 312 <= ax <= 444, 60 <= ay <= 182
@@ -553,7 +545,8 @@ def _ganon_stage_worker(args: tuple[bytes, int, tuple[Any, ...]]) -> dict[str, A
                 step(_steer_xy(tx - lx, ty - ly, dead=2))
             continue
 
-        if stage == 4 and int(r[0x045A]) < 3 and relight_cd == 0 and int(r[0xF36E]) >= 8 and (gy < 150 or abs(gx - 384) > 55):
+        need_mp = 4 if int(r[0x045A]) == 2 else 8
+        if stage in (4, 5, 6) and int(r[0x045A]) < 3 and relight_cd == 0 and int(r[0xF36E]) >= need_mp and (gy < 150 or abs(gx - 384) > 55):
             light_torches()
             relight_cd = 80
             continue
@@ -581,10 +574,10 @@ def _ganon_stage_worker(args: tuple[bytes, int, tuple[Any, ...]]) -> dict[str, A
             dodge_step(lx, ly, tx_g, ty_g, gcx, gcy, hazards, bounds, pull, int(cfg[3]), 20)
         else:
             bounds = (316, 440, 64, 176)
-            invuln = (stage == 4 and int(r[0x045A]) < 3) or g_ai in (5, 10, 11)
+            invuln = (stage in (4, 5, 6) and int(r[0x045A]) < 3) or g_ai in (5, 10, 11)
             dx, dy = (gx + 12) - lx, (gy + 12) - ly
             gdist = (dx * dx + dy * dy) ** 0.5
-            if not invuln and gdist <= int(cfg[1]) and slash_cd == 0 and (stage == 4 or g_ai == 12):
+            if not invuln and gdist <= int(cfg[1]) and slash_cd == 0 and (stage in (4, 5, 6) or g_ai == 12):
                 step(_dir_chord(dx, dy), 1)
                 step("B", 2)
                 slash_cd = 10
@@ -696,41 +689,65 @@ def fight_ganon_and_credits(session: Any, *, jobs: int = 4) -> tuple[str, int]:
 
     healed = False
     if int(wram()[0xF36D]) < 56 and int(wram()[0x8A]) == 0x5B:
-        _heal_ow5b_via_links_house(session, min_hp=96)
+        from alttp.routes.dark_world_ow.pod_to_swamp import _save_and_quit
+
+        _save_and_quit(session, choice=0, reason="ganon_sq_heal")
         healed = True
 
-    # 1. Walk into Pyramid Hole from OW 0x5B into IN 0x0000
-    pre_acts: list[np.ndarray] = []
+    # 1-2. Walk into Pyramid Hole -> race Ganon stages (retry a few entry phases if a stage hits a bad boundary)
     start_blob = bytes(env.em.get_state())
-    for _ in range(420):
-        r = wram()
-        if int(r[0x10]) == 0x07 and int(r[0x11]) == 0 and _u16(r, 0xA0) == 0x0000:
-            break
-        if int(r[0x11]) != 0:
-            row = chord("-")
-        else:
-            lx, ly = _u16(r, 0x22), _u16(r, 0x20)
-            row = _steer_xy(2032 - lx, 1660 - ly, dead=2)
-        env.step(row)
-        pre_acts.append(row)
-    if _u16(wram(), 0xA0) != 0x0000:
-        raise TimeoutError(f"OW 0x5B: failed to enter Pyramid Hole 0x0000 (rm=0x{_u16(wram(), 0xA0):04X})")
-    cur_state = bytes(env.em.get_state())
-
-    # 2. Race each Ganon phase cleanly (pure SNES-12 inputs, zero RAM writes!)
     stage_cfgs: dict[int, list[tuple[Any, ...]]] = {
         1: [(w, s, 1.5, 24) for w in (0, 6, 12, 18) for s in (28, 40)],
-        2: [(w, 40, p, 24) for w in (0, 4, 8, 12, 18, 24) for p in (2.0, 2.8)],
+        2: [(w, s, p, r1) for w in (0, 4, 8, 14, 20, 28) for s in (32, 40) for p, r1 in ((1.4, 28), (2.0, 24), (2.8, 24), (2.0, 30))],
         3: [(w, gd, 2.2, r1, 18) for w in (0, 5, 10, 15, 22, 30) for gd, r1 in ((30, 26), (34, 28))],
-        4: [(w, gd, 2.0, r1, 18) for w in (0, 6, 12, 18, 24, 32) for gd, r1 in ((32, 26), (34, 28))],
+        4: [(w, gd, 2.0, r1, 18) for w in (0, 6, 12, 18, 24, 32) for gd, r1 in ((34, 28), (32, 26))],
+        5: [(w, gd, p, r1, 18) for w in (0, 6, 12, 18, 26, 36) for gd, r1, p in ((32, 26, 2.0), (34, 28, 2.0), (36, 30, 1.8))],
+        6: [(w, gd, p, r1, 18) for w in (0, 6, 12, 18, 26, 36) for gd, r1, p in ((32, 26, 2.0), (34, 28, 2.0), (36, 30, 1.8))],
     }
-    tapes: list[np.ndarray] = [np.stack(pre_acts, axis=0) if pre_acts else np.zeros((0, 12), dtype=np.int8)]
-    hp_trace: list[int] = [int(wram()[0xF36D])]
-    for st in (1, 2, 3, 4):
-        win = _race_ganon_stage(cur_state, st, stage_cfgs[st], jobs=jobs)
-        tapes.append(win["tape"])
-        cur_state = win["state"]
-        hp_trace.append(win["hp"])
+    tapes: list[np.ndarray] = []
+    hp_trace: list[int] = []
+    cur_state = b""
+    last_err: Exception | None = None
+    for entry_w in (0, 12, 24, 36, 48, 60, 72, 84):
+        env.em.set_state(start_blob)
+        pre_acts: list[np.ndarray] = []
+        for _ in range(entry_w):
+            row = chord("-")
+            env.step(row)
+            pre_acts.append(row)
+        for _ in range(420):
+            r = wram()
+            if int(r[0x10]) == 0x07 and int(r[0x11]) == 0 and _u16(r, 0xA0) == 0x0000:
+                break
+            if int(r[0x11]) != 0:
+                row = chord("-")
+            else:
+                lx, ly = _u16(r, 0x22), _u16(r, 0x20)
+                row = _steer_xy(2032 - lx, 1660 - ly, dead=2)
+            env.step(row)
+            pre_acts.append(row)
+        if _u16(wram(), 0xA0) != 0x0000:
+            last_err = TimeoutError(f"OW 0x5B: failed to enter Pyramid Hole 0x0000 (rm=0x{_u16(wram(), 0xA0):04X})")
+            continue
+        cur_state = bytes(env.em.get_state())
+        tapes = [np.stack(pre_acts, axis=0) if pre_acts else np.zeros((0, 12), dtype=np.int8)]
+        hp_trace = [int(wram()[0xF36D])]
+        try:
+            for st in (1, 2, 3, 4, 5, 6):
+                if st >= 5:
+                    env.em.set_state(cur_state)
+                    if int(wram()[0x10]) == 0x19:
+                        break
+                win = _race_ganon_stage(cur_state, st, stage_cfgs[st], jobs=jobs)
+                tapes.append(win["tape"])
+                cur_state = win["state"]
+                hp_trace.append(win["hp"])
+            last_err = None
+            break
+        except TimeoutError as exc:
+            last_err = exc
+    if last_err is not None:
+        raise last_err
 
     # 3. Advance Triforce Room (mode == 0x19) -> Credits (mode == 0x1A)
     env.em.set_state(cur_state)

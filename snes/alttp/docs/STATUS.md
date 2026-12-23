@@ -8,15 +8,15 @@ RAM writes, and zero deaths.
 
 | Field | Value |
 |-------|-------|
-| Current maturity | M5 (Chained Clean power-on mainline through all 7/7 Crystals — Turtle Rock) |
-| Best verified result | C1–C12: All 3 Pendants, Master Sword, Agahnim 1, **All 7/7 Crystals** (PoD, Swamp, Thieves', Skull Woods, Ice Palace, Misery Mire, Turtle Rock) |
-| Last verification | 2026-12-14 |
+| Current maturity | M8 (Full-Game Clean Power-On Credits — USA Vanilla NMG) |
+| Best verified result | **C1–C15 Full Game**: All 3 Pendants, Master Sword, Agahnim 1, All 7/7 Crystals, Gold Sword + Silver Arrows, Ganon's Tower (Big Key + Red Mail), Agahnim 2, Ganon, Triforce (`0x19`), and **Staff Credits (`0x1A`)** |
+| Last verification | 2026-12-20 |
 | Runtime class | Bronze |
 | Intervention class | Clean (`0L / 0W / 0D`) |
-| Continuous tip | Turtle Rock Exit `DW OW 0x47 (3848, 315)`, `HP 112/112`, `sword=2`, `armor=1`, `mirror_shield=3`, `prog=3`, `pendants=0x07`, `crystals=0x7F` (7/7) |
-| Master tape & ledger | `recordings/mainline/v13_c12_turtle_rock_crystal7_clean.{npz,json}` |
+| Continuous tip | **Staff Credits (`mode=0x1A`)**, `OW 0x88 (120, 407)`, `HP 8/112` (`min_hp=4`), `sword=4` (Gold Sword), `bow=3` (Silver Arrows, 0 arrows remaining after final shot), `armor=2` (Red Mail), `mirror_shield=3`, `prog=3`, `pendants=0x07` (3/3), `crystals=0x7F` (7/7), `splits=17/17` |
+| Master tape & ledger | `recordings/mainline/v15_m8_ganon_credits_fast_clean.{npz,json}` |
 | Audit script | `scripts/audit_master_tape.py` (standalone, zero route/splice imports) |
-| Next maturity gate | C13–C15: Finish `tr_to_gt.py` bridge + natural Ganon's Tower + Ganon (`routes/ganons_tower/` already verified standalone through `mode=0x1A` Credits!) -> `v14_m8_ganon_credits_clean` (M8) |
+| Next maturity gate | Live skill hardening (promote `override` legs in `nmg_mainline.json` to live `skill`/`beam`/`tas_follow` executors) & speed/finding polish |
 
 ## Verified power-on progression (`nmg_mainline.json`)
 
@@ -41,23 +41,22 @@ from `State.NONE` + blank SRAM and passed `scripts/audit_master_tape.py` with
 | `v11_c10_ice_palace_crystal5_clean` | **C10 Ice Palace (Crystal 5)** | 363,626 | 1:41:00.43 | `DW 0x75` | 96/96 | **Blue Mail**, Kholdstare, **Crystal 5** (`0x76`) | `32790c389505` |
 | `v12_c11_misery_mire_crystal6_clean` | **C11 Misery Mire (Crystal 6)** | 426,501 | 1:58:28.35 | `DW 0x70` | 104/104 | **Ice Rod**, **Flute Bird**, **Ether**, **Cane of Somaria**, Vitreous, **Crystal 6** (`0x77`) | `47e68d7d3234` |
 | `v13_c12_turtle_rock_crystal7_clean` | **C12 Turtle Rock (Crystal 7)** | 484,948 | 2:14:42.47 | `DW 0x47` | 112/112 | **Quake**, **Mirror Shield**, Trinexx, **All 7/7 Crystals** (`0x7F`) | `5c105d577c7d` |
+| `v14_m8_ganon_credits_clean` | **M8 Ganon's Tower + Ganon + Credits** | 590,504 | 2:44:01.73 | `Credits (0x1A)` | 32/112 | **Gold Sword**, **Silver Arrows**, **Red Mail**, Agahnim 2, Ganon, **Triforce (`0x19`)**, **Credits (`0x1A`)** | `736c9e3ff098` |
+| `v15_m8_ganon_credits_fast_clean` | **M8 Fast C7–C13 Credits (-11:53.72)** | 547,681 | 2:32:08.02 | `Credits (0x1A)` | 8/112 | Fast C7–C13 chain (`-42,823f` vs `v14`), **Gold Sword**, **Silver Arrows**, **Red Mail**, **Triforce (`0x19`)**, **Credits (`0x1A`)** | `19283e11c4b3` |
 
-### Latest verified audit (`v13_c12_turtle_rock_crystal7_clean`)
+### Latest verified audit (`v15_m8_ganon_credits_fast_clean`)
 
 - `ROM sha1`: `6d4f10a8b10e10dbe624cb23cf03b88bb8252973` (`vanilla=True`)
-- `tape_sha256`: `5c105d577c7dfc95bc2fe3a67fa83b3ccd16dfb28aefe183e70a133172e89947` (`match=True`)
-- `endpoint_sha256`: `47c6bb6c703d305c705e091f3c5281262b3c26b0ba781f9b78cdab2c137cecb9` (`match=True`)
-- Final RAM: `DW OW 0x47 (3848, 315)`, `dark_world=True`, `has_control=True`, `hp=112/112`, `magic=128/128`, `sword=2`, `armor=1`, `mirror_shield=3`, `lamp=1`, `boots=1`, `gloves=2`, `flippers=1`, `mirror=2`, `pearl=1`, `bow=2`, `hookshot=1`, `hammer=1`, `fire_rod=1`, `ice_rod=1`, `ether=1`, `quake=1`, `flute=3`, `book=1`, `somaria=1`, `pendants=0x07`, `crystals=0x7F` (**7/7**), `progress=3`, `rupees=87`, `bombs=1`, `arrows=18`.
-- **Clean audit:** `0` state loads, `0` RAM writes, `0` deaths (`RESULT=PASS`).
-- Review trace & 176 leg checkpoints: `recordings/review/v13_c12_turtle_rock_crystal7_clean/`.
+- `tape_sha256`: `19283e11c4b3d7d3b42e34858b14987977a9ee7a773259ccfb09a797e306c71e` (`match=True`)
+- `endpoint_sha256`: `5ccf0272f0dcc361fd104253732ef769bd3f4319d6e39240812456d4fa2f8743` (`match=True`)
+- Final RAM: `game_mode=0x1A` (Staff Credits), `credits_reached=True`, `OW 0x88 (120, 407)`, `dark_world=True`, `hp=8/112` (`min_hp=4`), `sword=4` (Gold Sword), `bow=3` (Silver Arrows; `0` arrows remaining after winning shot), `armor=2` (Red Mail), `lamp=1`, `boots=1`, `gloves=2`, `flippers=1`, `mirror=2`, `pearl=1`, `hookshot=1`, `hammer=1`, `pendants=0x07` (**3/3**), `crystals=0x7F` (**7/7**), `progress=3`, `rupees=64`, `bombs=8`, `magic=20`.
+- **Clean audit:** `0` state loads, `0` RAM writes, `0` deaths (`RESULT=PASS`, `435.68s`).
+- Review trace, `17/17` NMG splits (`-713.72s` / `-42,823f` vs `v14`), & `190` leg checkpoints: `recordings/review/v15_m8_ganon_credits_fast_clean/`.
 
-## Additional development-only clears (not yet joined from power-on)
+## Natural endgame packages (all joined in `v15_m8_ganon_credits_fast_clean`)
 
-These standalone Clean NMG skill packages pass `guard_clean_replay` (`0L/0W/0D`)
-from their local dev checkpoints and are ready to splice onto `v13`:
-
-- **Ganon's Tower + Agahnim 2 + Ganon + Triforce + Staff Credits (`routes/ganons_tower/{legs,boss}.py`, all 14 legs VERIFIED):** `62,249f`, `min_hp=2`, `0L/0W/0D`, `big_key=0x0004`, `red_mail=2`, `triforce_reached=True`, `credits_reached=True`, `final_mode=0x1A` (`recordings/ganons_tower_c13_dev/`).
-- **C12 -> C13 Overworld Bridge (`routes/dark_world_ow/tr_to_gt.py`, WIP):** Scaffolded 3 legs from live `v13` `OW 0x47` exit checkpoint -> Frog (`DW 0x69`) -> Smithy Tempered Sword -> Hype Cave `+300r` (`DW 0x74`) -> Super Bomb -> Pyramid Fairy Gold Sword + Silver Arrows -> DW DM Shop 10 Bombs + Super Bunny Cave -> 7-Crystal Cutscene -> `IN 0x000C`.
+- **C12 -> C13 Overworld Bridge (`routes/dark_world_ow/tr_to_gt.py`, all 3 legs VERIFIED):** `35,999f` (`-7,342f` vs `v14`), `min_hp=52`, `0L/0W/0D`, arrives naturally at `IN 0x000C` with `100/112 HP`, Gold Sword (`sw=4`), Silver Arrows (`bow=4`), 10 bombs, 16 arrows (`recordings/c13_ow_fast/`).
+- **Ganon's Tower + Agahnim 2 + Ganon + Triforce + Staff Credits (`routes/ganons_tower/{legs,boss}.py`, all 14 legs VERIFIED):** `57,649f` (`-4,566f` vs `v14`), `min_hp=8`, `0L/0W/0D`, `big_key=0x77FC`, `red_mail=2`, `triforce_reached=True`, `credits_reached=True`, `final_mode=0x1A` (`recordings/c13_gt_fast/`).
 - **Historical C1 proof (preserved untouched):** `recordings/clean_escape_20261002/controller.tape.npz` (`36,078f`, Sanctuary).
 
 ## Reference TAS oracles on disk (`tas/slices/`)

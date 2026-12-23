@@ -41,7 +41,9 @@ def _finish_equip_from_open(r: _Runner, item_id: int) -> None:
 
 def _kill_fire_head(r: _Runner) -> None:
     """Phase 1A: defeat Fire Head (slot 1, 0xCC) first using Ice Rod + Hammer."""
-    r.equip(ITEM_ICE_ROD)
+    if int(r.wram()[0x0202]) != ITEM_ICE_ROD:
+        r.step("ST", 2)
+        _finish_equip_from_open(r, ITEM_ICE_ROD)
     r.step("-", 48)
     r.walk_direct(2096, 5548, max_f=100, tol=2)
     cd, patrol_dir, want_item, sh, prev_fhp = 0, -1, ITEM_ICE_ROD, 0, 40
@@ -196,9 +198,10 @@ def _kill_phase2_worm(
     pad_x: int = 26,
     pad_y: int = 22,
     spd_thr: float = 0.95,
-    chase_core_dist: int = 0,
+    chase_core_dist: int = 65,
+    core_lag: int = 20,
 ) -> None:
-    """Phase 2: pre-charged Spin Attack opener + Hammer stalled-turn kills on 0xCB Worm."""
+    """Phase 2: pre-charged Spin Attack opener + Hammer hits on 0xCB Worm's glowing core."""
     # Wait through shell explosion (ai == 255 -> emerges), staging beside descent with Spin charged.
     seen_255 = False
     prev_bai, dodge_tgt = 0, (2246, 5558)
@@ -250,8 +253,8 @@ def _kill_phase2_worm(
         if s0 is not None and int(s0.hp) != prev_hp:
             prev_hp = int(s0.hp)
 
-    # Hits #2..#4: punish stalled U-turns and i-frame window with Hammer (8 dmg/hit -> 8 HP).
-    for f in range(2000):
+    # Hits #2..#5: full-speed kiting + Hammer (8 dmg/hit) targeting the worm's glowing core (core_lag frames behind head).
+    for f in range(1800):
         w = r.wram()
         if int(w[0x10]) == 0x12 or r.hp() <= 0:
             raise TimeoutError(f"0x00A4 Trinexx P2: died at f={f} whp={prev_hp} xy={r.xy()}")
@@ -270,49 +273,20 @@ def _kill_phase2_worm(
         lx, ly = r.xy()
         if int(s0.hp) != prev_hp:
             prev_hp = int(s0.hp)
-        if prev_hp <= 8 and chase_core_dist == 0:
-            # Hit #5 killing blow: step north-east around head and smash core with Hammer!
-            r.step("U", 10)
-            r.step("R", 20)
-            r.step("U", 1)
-            r.step("Y", 2)
-            r.step("-", 15)
-            w2 = r.wram()
-            s2 = next((s for s in active_sprites(r.env) if s.slot == 0), None)
-            if (
-                s2 is None
-                or int(w2[0x0D80 + 0]) == 128
-                or int(s2.hp) == 0
-                or int(s2.hp) > 128
-            ):
-                return
-            continue
         if cd > 0:
             cd -= 1
         ef0, ifr = int(w[0x0EF0]), int(w[0x031F])
-        ox, oy = trail[max(0, len(trail) - 6)]
-        spd = math.hypot((hx - ox) / 5.0, (hy - oy) / 5.0)
-        cx_t, cy_t = trail[max(0, len(trail) - 9)]
+        cx_t, cy_t = trail[max(0, len(trail) - core_lag)]
         d_head = math.hypot(lx - hx, ly - hy)
         d_core = math.hypot(lx - cx_t, ly - cy_t)
-        if ifr >= 18 and ef0 == 0 and cd == 0:
-            if d_core <= 25:
-                r.step(_dir_chord(cx_t - lx, cy_t - ly), 1)
-                r.step("Y", 2)
-                cd = 18
-                continue
-            r.step(_steer_xy(cx_t - lx, cy_t - ly, dead=2))
-            continue
-        if ef0 == 0 and cd == 0 and d_core <= 25 and d_head >= 15:
+        if ef0 == 0 and cd == 0 and d_core <= 26 and (ifr >= 10 or d_head >= 18):
             r.step(_dir_chord(cx_t - lx, cy_t - ly), 1)
             r.step("Y", 2)
-            cd = 18
+            cd = 16
             continue
-        if ef0 == 0 and cd == 0 and (spd <= spd_thr or d_core <= chase_core_dist):
-            dvx, dvy = 2168 - cx_t, 5500 - cy_t
-            dn = math.hypot(dvx, dvy) + 1e-3
-            gx = max(2092, min(2244, int(cx_t + (dvx / dn) * 18)))
-            gy = max(5442, min(5554, int(cy_t + (dvy / dn) * 18)))
+        if ef0 == 0 and cd == 0 and (ifr >= 14 or (d_core <= chase_core_dist and d_head >= 24)):
+            gx = max(2092, min(2244, cx_t))
+            gy = max(5442, min(5554, cy_t))
         else:
             gx = (2090 + pad_x) if hx >= 2168 else (2246 - pad_x)
             gy = (5438 + pad_y) if hy >= 5500 else (5556 - pad_y)
@@ -350,18 +324,23 @@ def play_trinexx_to_ow47(r: _Runner) -> str:
     s0, n0 = r.env.em.get_state(), len(r.actions)
     last_err: Exception | None = None
     p2_profiles = (
-        (0, 26, 22, 0.95, 0),
-        (18, 32, 24, 1.3, 45),
-        (12, 32, 24, 1.3, 45),
-        (6, 20, 20, 1.3, 45),
+        (0, 26, 22, 65, 20),
+        (0, 32, 24, 55, 16),
+        (0, 20, 18, 80, 18),
+        (6, 26, 22, 65, 20),
+        (12, 32, 24, 55, 16),
+        (18, 26, 22, 65, 18),
+        (0, 26, 22, 75, 14),
     )
-    for wf1 in (0, 12, 24, 36, 48):
+    for wf1 in (0, 6, 12, 18, 24, 30, 36, 42, 48, 60, 72, 90):
         r.env.em.set_state(s0)
         del r.actions[n0:]
         if wf1:
             r.step("-", wf1)
         try:
             _kill_fire_head(r)
+            if r.magic() < 48:
+                raise TimeoutError(f"0x00A4 Trinexx P1A: low magic ({r.magic()})")
         except Exception as e:
             last_err = e
             continue
@@ -378,12 +357,12 @@ def play_trinexx_to_ow47(r: _Runner) -> str:
                 last_err = e
                 continue
             s2, n2 = r.env.em.get_state(), len(r.actions)
-            for wf_spin, pad_x, pad_y, spd_thr, ccd in p2_profiles:
+            for wf_spin, pad_x, pad_y, ccd, clag in p2_profiles:
                 r.env.em.set_state(s2)
                 del r.actions[n2:]
                 try:
                     _kill_phase2_worm(
-                        r, wf_spin=wf_spin, pad_x=pad_x, pad_y=pad_y, spd_thr=spd_thr, chase_core_dist=ccd,
+                        r, wf_spin=wf_spin, pad_x=pad_x, pad_y=pad_y, chase_core_dist=ccd, core_lag=clag,
                     )
                     if r.hp() > 0 and int(r.wram()[0x10]) != 0x12 and r.room() == 0x00A4:
                         won = True

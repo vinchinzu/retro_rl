@@ -20,6 +20,7 @@ import numpy as np
 from PIL import Image
 
 from alttp.ram import AlttpSnapshot, LINKS_HOUSE_ROOM, read_snapshot
+from alttp_rando.env import read_env_snapshot, read_wram
 from alttp_rando.paths import (
     FIRST_PLAY_STATE,
     GAME_DIR,
@@ -31,12 +32,58 @@ from retro_harness.env import make_env, write_state_bytes
 from retro_harness.snes import idle_action, snes_action
 
 DEFAULT_MAX_FRAMES = 12_000
+DEFAULT_ALTTPR_BOOT_MAX_FRAMES = 3_600
 DEFAULT_PRE_START_IDLE = 90
 DEFAULT_PULSE_HOLD = 6
 DEFAULT_PULSE_GAP = 28
 
+_SRAM_PROGRESS_ADDR = 0xF3C5
+_MODE_TITLE = 0x00
+_MODE_FILE_SELECT = 0x01
+_MODE_NAME_REG = 0x04
+_MODE_LOAD_FILE = 0x05
+_MODE_DUNGEON = 0x07
+_MODE_OVERWORLD = 0x09
+_MODE_TEXT = 0x0E
+_MODE_SPAWN_SELECT = 0x1B
+
 
 BootMethod = Literal["alttp_startup", "mash", "unknown"]
+
+
+@dataclass(frozen=True)
+class PowerOnBootResult:
+    """Outcome of Clean input-only power-on boot for a patched ALTTPR ROM."""
+
+    ok: bool
+    actions: np.ndarray
+    frames: int
+    mode: str
+    snapshot: Any
+    error: str = ""
+
+    def to_dict(self) -> dict[str, Any]:
+        snap = self.snapshot
+        return {
+            "ok": self.ok,
+            "frames": self.frames,
+            "mode": self.mode,
+            "error": self.error,
+            "action_shape": list(self.actions.shape),
+            "game_mode": getattr(snap, "game_mode", 0),
+            "submodule": getattr(snap, "submodule", 0),
+            "room_id": getattr(snap, "room_id", 0),
+            "room_base_id": getattr(snap, "room_base_id", 0),
+            "indoors": getattr(snap, "indoors", False),
+            "screen_id": getattr(snap, "screen_id", 0),
+            "link_x": getattr(snap, "link_x", 0),
+            "link_y": getattr(snap, "link_y", 0),
+            "has_control": getattr(snap, "has_control", False),
+            "in_links_house": bool(
+                getattr(snap, "indoors", False)
+                and getattr(snap, "room_base_id", -1) == (LINKS_HOUSE_ROOM & 0xFF)
+            ),
+        }
 
 
 @dataclass(frozen=True)
@@ -418,8 +465,141 @@ def ensure_first_play_state(*, rebuild: bool = False) -> Path:
     return path
 
 
+def boot_alttpr_poweron(
+    env: Any,
+    *,
+    mode: str = "open",
+    max_frames: int = DEFAULT_ALTTPR_BOOT_MAX_FRAMES,
+    settle_frames: int = 8,
+) -> PowerOnBootResult:
+    """Boot a patched ALTTPR v31 ROM from frame-0 power-on using pure inputs.
+
+    100% Clean: zero RAM writes, zero SRAM injection, zero state loads, and
+    zero opposing D-pad frames. Handles both Open mode (mode ``0x1B`` spawn
+    select -> Link's House, ``sram_progress == 0x02``) and Standard mode
+    (Uncle wake-up dialogue in ``mode == 0x0E``).
+
+    Returns a :class:`PowerOnBootResult` containing the exact ``(frames, 12)``
+    SNES-12 action tape required to reproduce the boot from power-on.
+    """
+    idle = idle_action(dtype=np.uint8)
+    btn_a = snes_action("A", dtype=np.uint8)
+    btn_b = snes_action("B", dtype=np.uint8)
+    btn_start = snes_action("START", dtype=np.uint8)
+
+    recorded: list[np.ndarray] = []
+    booted = False
+    name_typed = False
+    name_ticks = 0
+    control_streak = 0
+    seen_spawn_select = False
+    detected_mode = mode
+
+    snap = read_env_snapshot(env)
+    for frame in range(max_frames):
+        wram = read_wram(env)
+        snap = read_env_snapshot(env)
+        gm = snap.game_mode
+        sub = snap.submodule
+
+        if not booted and frame >= DEFAULT_PRE_START_IDLE and gm != 0x55:
+            booted = True
+
+        if booted and snap.has_control and _is_play_module(snap):
+            control_streak += 1
+            if control_streak >= max(1, settle_frames):
+                prog = int(wram[_SRAM_PROGRESS_ADDR]) if len(wram) > _SRAM_PROGRESS_ADDR else 0
+                if seen_spawn_select or prog >= 2:
+                    detected_mode = "open"
+                elif mode:
+                    detected_mode = mode
+                actions = (
+                    np.stack(recorded, axis=0)
+                    if recorded
+                    else np.zeros((0, 12), dtype=np.uint8)
+                )
+                return PowerOnBootResult(
+                    ok=True,
+                    actions=actions,
+                    frames=len(recorded),
+                    mode=detected_mode,
+                    snapshot=snap,
+                    error="",
+                )
+            act = idle
+        else:
+            control_streak = 0
+            if not booted:
+                act = idle
+            elif gm == _MODE_TITLE:
+                act = btn_start if (frame % 16) < 4 else idle
+            elif gm == _MODE_FILE_SELECT:
+                name_ticks = 0
+                act = btn_a if (frame % 20) < 4 else idle
+            elif gm == _MODE_NAME_REG:
+                if sub == 0x02:
+                    name_ticks += 1
+                    if not name_typed:
+                        if name_ticks <= 4:
+                            act = btn_a
+                        elif name_ticks >= 14:
+                            name_typed = True
+                            name_ticks = 0
+                            act = idle
+                        else:
+                            act = idle
+                    else:
+                        act = btn_start if (name_ticks % 20) < 4 else idle
+                else:
+                    act = idle
+            elif gm == _MODE_SPAWN_SELECT:
+                seen_spawn_select = True
+                # Default top cursor is Link's House; press A to spawn there.
+                act = btn_a if (frame % 20) < 4 else idle
+            elif gm == _MODE_TEXT:
+                phase = frame % 12
+                if phase < 4:
+                    act = btn_a
+                elif 6 <= phase < 10:
+                    act = btn_b
+                else:
+                    act = idle
+            elif gm == _MODE_LOAD_FILE:
+                act = idle
+            else:
+                act = idle
+
+        env.step(act)
+        recorded.append(act.copy())
+
+    actions = (
+        np.stack(recorded, axis=0)
+        if recorded
+        else np.zeros((0, 12), dtype=np.uint8)
+    )
+    snap = read_env_snapshot(env)
+    return PowerOnBootResult(
+        ok=False,
+        actions=actions,
+        frames=len(recorded),
+        mode=detected_mode,
+        snapshot=snap,
+        error=(
+            f"ALTTPR power-on boot timed out after {max_frames} frames "
+            f"(mode=0x{snap.game_mode:02X} sub=0x{snap.submodule:02X} "
+            f"room=0x{snap.room_base_id:02X} indoors={snap.indoors})"
+        ),
+    )
+
+
+boot_first_play = boot_to_controllable
+
+
 __all__ = [
     "BootResult",
+    "PowerOnBootResult",
+    "boot_alttpr_poweron",
+    "boot_first_play",
     "boot_to_controllable",
     "create_first_play_state",
     "ensure_first_play_state",

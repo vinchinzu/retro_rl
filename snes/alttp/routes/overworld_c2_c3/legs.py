@@ -26,7 +26,13 @@ from alttp.paths import GAME_DIR
 from alttp.primitives import select_y_item
 from alttp.ram import ABILITY_DASH, LINK_ABILITY
 from alttp.routes.light_world.tas_runner import save_checkpoint_state, solve_tas_slice
-from alttp.routes.runtime import ControllerSession, make_alttp_env
+from alttp.routes.runtime import (
+    ControllerSession,
+    SessionCompat as _SessionCompat,
+    compat_session as _compat,
+    load_state_file,
+    make_alttp_env,
+)
 from alttp.routes.skills.beam import BeamSpec, DASH_CHORDS, _features, chord, play_beam
 from alttp.splice.assemble import guard_clean_replay, read_ram_summary
 
@@ -60,27 +66,6 @@ _DASH_EXTRA_CHORDS: tuple[str, ...] = ("U+A", "D+A", "L+A", "R+A")
 
 
 # ---------------------------------------------------------------- session glue
-class _SessionCompat:
-    """Adapter ensuring ``_LegSession`` exposes ``recorded_actions()``."""
-
-    def __init__(self, session: Any) -> None:
-        self._s = session
-
-    def recorded_actions(self) -> np.ndarray:
-        fn = getattr(self._s, "recorded_actions", None)
-        if callable(fn):
-            return fn()
-        acts = getattr(self._s, "actions", ())
-        if isinstance(acts, np.ndarray):
-            return acts
-        if not acts:
-            return np.zeros((0, 12), dtype=np.int8)
-        return np.stack(acts, axis=0).astype(np.int8, copy=True)
-
-    def __getattr__(self, name: str) -> Any:
-        return getattr(self._s, name)
-
-
 class _SessionEnvProxy:
     """Proxy forwarding ``env.step()`` to ``session.step()`` for primitives."""
 
@@ -94,16 +79,6 @@ class _SessionEnvProxy:
 
     def __getattr__(self, name: str) -> Any:
         return getattr(self._env, name)
-
-
-def _compat(session: Any) -> Any:
-    return session if hasattr(session, "recorded_actions") else _SessionCompat(session)
-
-
-def load_state_file(path: Path | str) -> bytes:
-    """Read a raw or gzip-compressed ``stable-retro`` ``.state`` checkpoint."""
-    raw = Path(path).read_bytes()
-    return gzip.decompress(raw) if raw[:2] == b"\x1f\x8b" else raw
 
 
 def _hold(session: Any, text: str, count: int, reason: str) -> None:

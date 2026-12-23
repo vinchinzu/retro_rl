@@ -19,6 +19,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 import sys
 from pathlib import Path
 
@@ -137,16 +138,15 @@ def _ensure_shared_jp() -> Path:
 def _link(shared: Path, local: Path) -> None:
     ROMS_DIR.mkdir(parents=True, exist_ok=True)
     if local.exists() or local.is_symlink():
-        if local.resolve() == shared.resolve():
-            print(f"OK: {local} -> {shared}")
-            return
+        if local.exists() and local.resolve() == shared.resolve():
+            # Upgrade stale absolute symlinks to checkout-portable relative links.
+            if local.is_symlink() and not os.readlink(local).startswith("/"):
+                print(f"OK: {local} -> {shared}")
+                return
         local.unlink()
-    try:
-        rel = shared.resolve().relative_to(local.parent.resolve())
-        local.symlink_to(rel)
-    except ValueError:
-        local.symlink_to(shared)
-    print(f"Linked: {local} -> {shared}")
+    rel = os.path.relpath(shared.resolve(), local.parent.resolve())
+    local.symlink_to(rel)
+    print(f"Linked: {local} -> {rel}")
 
 def _wire_integration(shared: Path) -> str:
     INTEGRATION_DIR.mkdir(parents=True, exist_ok=True)

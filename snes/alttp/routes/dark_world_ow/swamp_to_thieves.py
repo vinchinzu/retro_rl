@@ -25,6 +25,7 @@ from alttp.paths import GAME_DIR
 from alttp.routes.dark_world_ow.pod_to_swamp import (
     DEFAULT_JOBS,
     ITEM_HAMMER,
+    _SANC_TO_18_HOPS,
     _cap_jobs,
     _compat,
     _direct_tas,
@@ -35,6 +36,7 @@ from alttp.routes.dark_world_ow.pod_to_swamp import (
     _ow_cross,
     _ow_wps,
     _pick_best_hp,
+    _save_and_quit,
     _step_n,
     _u16,
     _use_mirror_to_lw,
@@ -62,35 +64,20 @@ _29_TO_10E_HOPS: tuple[tuple[int, tuple[int, int], str], ...] = (
 
 
 def play_s2t_01_7b_to_58(session: Any, *, jobs: int = DEFAULT_JOBS) -> dict[str, Any]:
-    """Leg 1: ``OW 0x7B -> 0x73`` (lift rock) ``-> 0x69`` -> Mirror ``0x29 -> 0x18 -> 0x10`` -> NW Portal -> ``0x58``."""
+    """Leg 1: Mirror ``OW 0x7B -> LW 0x3B`` -> Save & Quit Sanctuary -> ``0x18 -> 0x10`` NW Portal -> ``0x58``."""
     del jobs
     s = _compat(session)
     hp0, f0 = int(s.wram()[0xF36D]), s.frame_count
+    _use_mirror_to_lw(s, want_screen=0x3B, reason="s2t_01_mirror_3b")
+    _save_and_quit(s, choice=1, reason="s2t_01_sq_sanc")
 
-    def _7b_to_73(sess: Any, w: int) -> None:
-        if w > 0: _step_n(sess, "-", w, "s2t_01_7bw")
-        _ow_cross(sess, 0x73, (1712, 3588), "U", reason="s2t_01_7b_to_73")
-    _pick_best_hp(s, _7b_to_73, (0, 20, 45, 75), 68, "s2t_01_7b_to_73")
-    _ow_bfs_to(s, (1704, 3464), tol=4, max_frames=900, reason="s2t_01_73_approach")
-    for _ in range(45):
-        ram = s.wram()
-        if int(ram[0x10]) == 9 and int(ram[0x11]) == 0 and _u16(ram, 0x20) <= 3440:
-            break
-        lx = _u16(ram, 0x22)
-        s.step(chord("U+R" if lx < 1702 else ("U+L" if lx > 1706 else "U")), reason="s2t_01_73_touch")
-    _step_n(s, "U", 4, "s2t_01_73_face")
-    _lift_2x2_rock(s, "U", "s2t_01_73_rock")
-    for _ in range(55):
-        if _u16(s.wram(), 0x20) <= 3376:
-            break
-        s.step(chord("U"), reason="s2t_01_73_past")
+    def _sanc_to_10(sess: Any, w: int) -> None:
+        if w > 0:
+            _step_n(sess, "-", w, "s2t_01_sw")
+        for tgt, xy, d in (*_SANC_TO_18_HOPS, (0x10, (144, 1540), "U"), (0x00, (88, 1028), "U"), (0x10, (376, 996), "D")):
+            _ow_cross(sess, tgt, xy, d, reason=f"s2t_01_to_{tgt:02x}")
 
-    for tgt, xy, d in _73_TO_69_HOPS:
-        _ow_cross(s, tgt, xy, d, reason=f"s2t_01_to_{tgt:02x}")
-    # Mirror from DW 0x69 -> LW 0x29 (1 screen south of Kakariko 0x18!), then NW Portal -> DW 0x50 -> 0x58!
-    _use_mirror_to_lw(s, want_screen=0x29, reason="s2t_01_mirror_29")
-    for tgt, xy, d in _29_TO_10E_HOPS:
-        _ow_cross(s, tgt, xy, d, reason=f"s2t_01_to_{tgt:02x}")
+    _pick_best_hp(s, _sanc_to_10, (0, 20, 40, 60), int(s.wram()[0xF36D]), "s2t_01_sanc_to_10")
     _equip_item(s, ITEM_HAMMER, reason="s2t_01_equip_hammer")
     if not _direct_tas(s, "306_ow_lw_s10.json", shifts=(0, 1, -1, 2, -2, 4), max_frames=850, reason="s2t_01_306"):
         raise RuntimeError(f"s2t_01: 306_ow_lw_s10 NW portal failed ({read_ram_summary(s.env.get_ram())})")
@@ -182,8 +169,10 @@ def verify_swamp_to_thieves_replay(
         for row in np.asarray(actions, dtype=np.int8):
             env.step(row)
             ram = env.data.memory.blocks[0x7E0000]
-            hp = int(ram[0xF36D]); min_hp = min(min_hp, hp)
-            if int(ram[0x0010]) == 0x12 or hp <= 0:
+            mode, hp = int(ram[0x0010]), int(ram[0xF36D])
+            if mode in (0x07, 0x09):
+                min_hp = min(min_hp, hp)
+            if mode == 0x12 or (mode in (0x07, 0x09) and hp <= 0):
                 deaths += 1
         wram, summary = env.data.memory.blocks[0x7E0000], read_ram_summary(env.get_ram())
         summary.update({

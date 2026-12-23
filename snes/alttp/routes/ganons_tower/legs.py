@@ -13,8 +13,6 @@ from __future__ import annotations
 
 import argparse
 from dataclasses import dataclass
-import gzip
-import heapq
 import json
 from pathlib import Path
 from typing import Any, Callable
@@ -31,8 +29,20 @@ from alttp.routes.ganons_tower.boss import (
     fight_lanmolas_2,
     fight_moldorm_2,
 )
-from alttp.routes.runtime import ControllerSession, make_alttp_env
-from alttp.routes.skills.beam import chord
+from alttp.routes.runtime import (
+    ControllerSession,
+    DEFAULT_PASS_TILES as _PASS_TILES,
+    DungeonRunner,
+    SessionCompat as _SessionCompat,
+    chord,
+    compat_session as _compat,
+    dir_chord as _dir_chord,
+    load_state_file,
+    make_alttp_env,
+    save_state_file,
+    steer_xy as _steer_xy,
+    u16 as _u16,
+)
 from alttp.splice.assemble import guard_clean_replay, read_ram_summary
 
 RECORDING_DIR = GAME_DIR / "recordings" / "ganons_tower_c13_dev"
@@ -43,59 +53,17 @@ DEFAULT_JOBS = 4
 ITEM_BOW, ITEM_HOOKSHOT, ITEM_BOMBS, ITEM_FIRE_ROD, ITEM_LAMP, ITEM_HAMMER, ITEM_SOMARIA = 1, 3, 4, 6, 11, 12, 17
 GT_BIG_KEY_MASK = 0x0004
 
-_PASS_TILES = frozenset({
-    0x00, 0x09, 0x0F, 0x1C, 0x1D, 0x22, 0x23, 0x24, 0x26,
-    0x30, 0x31, 0x32, 0x33, 0x34, 0x38, 0x39, 0x3A, 0x3B, 0x3E,
-    0x5E, 0x5F, 0x62, 0x66, 0x67, 0x68, 0x69, 0x6A, 0x6B,
-    0x80, 0x81, 0x82, 0x83, 0x84, 0x85, 0x86, 0x8E, 0x95,
-})
 
+class _Runner(DungeonRunner):
+    def __init__(self, env: Any) -> None:
+        super().__init__(env, pass_tiles=_PASS_TILES, settle_quad=True)
 
-class _SessionCompat:
-    """Adapter ensuring ``_LegSession`` exposes ``recorded_actions()``."""
-
-    def __init__(self, session: Any) -> None:
-        self._s = session
-
-    def recorded_actions(self) -> np.ndarray:
-        fn = getattr(self._s, "recorded_actions", None)
-        if callable(fn):
-            return fn()
-        acts = getattr(self._s, "actions", ())
-        if isinstance(acts, np.ndarray):
-            return acts
-        return np.zeros((0, 12), dtype=np.int8) if not acts else np.stack(acts, axis=0).astype(np.int8, copy=True)
-
-    def __getattr__(self, name: str) -> Any:
-        return getattr(self._s, name)
-
-
-def _compat(session: Any) -> Any:
-    return session if callable(getattr(session, "recorded_actions", None)) else _SessionCompat(session)
-
-
-def _u16(ram: bytes | bytearray, addr: int) -> int:
-    return int(ram[addr]) | (int(ram[addr + 1]) << 8)
-
-
-def load_state_file(path: Path) -> bytes:
-    raw = path.read_bytes()
-    return gzip.decompress(raw) if raw[:2] == b"\x1f\x8b" else raw
-
-
-def save_state_file(path: Path, blob: bytes) -> None:
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_bytes(gzip.compress(blob))
+    def open_chest(self, tx: int, ty: int) -> None:  # type: ignore[override]
+        super().open_chest(tx, ty, astar=False)
 
 
 def ensure_dev_start_state(*, force: bool = False) -> Path:
-    """Create realistic post-7-Crystals + Pyramid-Fairy NMG dev entry at ``IN 0x000C``.
-
-    Tested loadout: Gold Sword (``sw=4``) + Silver Arrows (``$F340=4``, 30 arrows)
-    from Pyramid Fairy, Blue Mail (``mail=1``, upgraded to Red Mail ``2`` inside GT),
-    Mirror Shield (``3``), 13 hearts (``104/104``, conservative vs 14-heart NMG),
-    128 MP, 10 bombs, 7 Crystals (``0x7F``), 3 Pendants (``0x07``), ``prog=3``, ``dw=0x40``.
-    """
+    """Create realistic post-7-Crystals + Pyramid-Fairy NMG dev entry at ``IN 0x000C``."""
     if START_STATE.exists() and not force:
         return START_STATE
     env = make_alttp_env("NONE")
@@ -121,299 +89,32 @@ def ensure_dev_start_state(*, force: bool = False) -> Path:
     return START_STATE
 
 
-def _dir_chord(dx: int, dy: int) -> str:
-    return ("R" if dx > 0 else "L") if abs(dx) >= abs(dy) else ("D" if dy > 0 else "U")
-
-
-def _steer_xy(dx: int, dy: int, dead: int = 1) -> np.ndarray:
-    act = np.zeros(12, dtype=np.int8)
-    act[6] = 1 if dx < -dead else 0
-    act[7] = 1 if dx > dead else 0
-    act[4] = 1 if dy < -dead else 0
-    act[5] = 1 if dy > dead else 0
-    return act
-
-
-class _Runner:
-    """Thin SNES-12 action recorder over an env (no RAM writes, no state loads)."""
-
-    def __init__(self, env: Any) -> None:
-        self.env, self.actions = env, []
-
-    def wram(self) -> bytes | bytearray:
-        return self.env.data.memory.blocks[0x7E0000]
-
-    def room(self) -> int:
-        return _u16(self.wram(), 0xA0)
-
-    def xy(self) -> tuple[int, int]:
-        r = self.wram()
-        return _u16(r, 0x22), _u16(r, 0x20)
-
-    def hp(self) -> int:
-        return int(self.wram()[0xF36D])
-
-    def step(self, act: str | np.ndarray, n: int = 1) -> None:
-        row = chord(act) if isinstance(act, str) else np.asarray(act, dtype=np.int8)
-        for _ in range(n):
-            self.env.step(row)
-            self.actions.append(row)
-
-    def tape(self) -> np.ndarray:
-        return np.stack(self.actions, axis=0) if self.actions else np.zeros((0, 12), dtype=np.int8)
-
-    def wait_settled(self, max_f: int = 420) -> None:
-        for _ in range(max_f):
-            r = self.wram()
-            if int(r[0x10]) == 0x07 and int(r[0x11]) == 0 and int(r[0x5D]) == 0:
-                return
-            self.step("-")
-
-    def advance_dialogue(self, max_f: int = 420) -> None:
-        for f in range(max_f):
-            r = self.wram()
-            if int(r[0x10]) == 0x0E and int(r[0x11]) == 2:
-                self.step("A" if f % 4 == 0 else "-")
-            elif int(r[0x10]) in (0x07, 0x09) and int(r[0x11]) == 0 and int(r[0x5D]) not in (19, 21):
-                return
-            else:
-                self.step("-")
-
-    def equip(self, item_id: int) -> None:
-        if int(self.wram()[0x0202]) == item_id:
-            return
-        for _ in range(12):
-            self.step("ST", 2)
-            for _ in range(42):
-                self.step("-", 1)
-                r = self.wram()
-                if int(r[0x10]) == 0x0E and int(r[0x11]) == 1:
-                    break
-            r = self.wram()
-            if int(r[0x10]) == 0x0E and int(r[0x11]) == 1:
-                break
-        self.step("-", 12)
-        for _ in range(24):
-            if int(self.wram()[0x0202]) == item_id:
-                break
-            self.step("R", 2)
-            self.step("-", 6)
-        for _ in range(4):
-            self.step("ST", 2)
-            for _ in range(55):
-                self.step("-", 1)
-                r = self.wram()
-                if int(r[0x10]) in (0x07, 0x09) and int(r[0x11]) == 0:
-                    return
-
-    def walk_direct(self, tx: int, ty: int, *, max_f: int = 240, tol: int = 2) -> bool:
-        rm0 = self.room()
-        for _ in range(max_f):
-            r = self.wram()
-            if int(r[0x10]) == 0x12 or int(r[0xF36D]) <= 0:
-                return False
-            if self.room() != rm0:
-                return True
-            if int(r[0x10]) == 0x0E and int(r[0x11]) == 2:
-                self.advance_dialogue()
-                continue
-            if int(r[0x11]) != 0:
-                self.step("-")
-                continue
-            lx, ly = self.xy()
-            if abs(lx - tx) <= tol and abs(ly - ty) <= tol:
-                return True
-            self.step(_steer_xy(tx - lx, ty - ly, dead=tol))
-        return False
-
-    def path(self, pts: tuple[tuple[int, int], ...], *, max_f: int = 220, tol: int = 2) -> None:
-        for tx, ty in pts:
-            self.walk_direct(tx, ty, max_f=max_f, tol=tol)
-
-    def astar_walk(self, tx: int, ty: int, *, max_f: int = 600, tol: int = 4, extra_pass: frozenset[int] = frozenset()) -> bool:
-        rm0 = self.room()
-        ox, oy = (rm0 & 0xF) * 512, (rm0 >> 4) * 512
-        gc, gr = max(1, min(61, (tx - ox) // 8)), max(1, min(61, (ty - oy) // 8))
-        allowed = _PASS_TILES | extra_pass
-
-        def plan() -> list[tuple[int, int]]:
-            g = read_room_tiles(self.env.get_ram(), int(self.wram()[0xEE]) & 1)
-            lx, ly = self.xy()
-            sc, sr = max(1, min(61, (lx - ox) // 8)), max(1, min(61, (ly - oy) // 8))
-
-            def ok(c: int, r: int) -> bool:
-                if not (1 <= c <= 61 and 1 <= r <= 60):
-                    return False
-                return (
-                    int(g[r + 1, c]) in allowed and int(g[r + 1, c + 1]) in allowed
-                    and int(g[r + 2, c]) in allowed and int(g[r + 2, c + 1]) in allowed
-                )
-
-            pq: list[tuple[int, int, int, int]] = [(abs(sc - gc) + abs(sr - gr), 0, sc, sr)]
-            prev: dict[tuple[int, int], tuple[int, int] | None] = {(sc, sr): None}
-            dist: dict[tuple[int, int], int] = {(sc, sr): 0}
-            best, best_d = (sc, sr), abs(sc - gc) + abs(sr - gr)
-            while pq:
-                _, d, c, r = heapq.heappop(pq)
-                if d > dist.get((c, r), 9999):
-                    continue
-                hd = abs(c - gc) + abs(r - gr)
-                if hd < best_d:
-                    best_d, best = hd, (c, r)
-                if (c, r) == (gc, gr):
-                    break
-                for dc, dr in ((1, 0), (-1, 0), (0, 1), (0, -1)):
-                    nc, nr = c + dc, r + dr
-                    if ok(nc, nr) or (nc, nr) == (gc, gr):
-                        nd = d + 1
-                        if nd < dist.get((nc, nr), 9999):
-                            dist[(nc, nr)] = nd
-                            prev[(nc, nr)] = (c, r)
-                            heapq.heappush(pq, (nd + abs(nc - gc) + abs(nr - gr), nd, nc, nr))
-            path, cur = [], best
-            while cur is not None:
-                path.append(cur)
-                cur = prev[cur]
-            path.reverse()
-            return path
-
-        path, idx = plan(), 0
-        for f in range(max_f):
-            r = self.wram()
-            if int(r[0x10]) == 0x12 or int(r[0xF36D]) <= 0:
-                return False
-            if self.room() != rm0:
-                return True
-            if int(r[0x10]) == 0x0E and int(r[0x11]) == 2:
-                self.advance_dialogue()
-                continue
-            if int(r[0x11]) != 0:
-                self.step("-")
-                continue
-            lx, ly = self.xy()
-            if abs(lx - tx) <= tol and abs(ly - ty) <= tol:
-                return True
-            if f > 0 and f % 48 == 0:
-                path, idx = plan(), 0
-            while idx + 1 < len(path):
-                wx, wy = ox + path[idx][0] * 8, oy + path[idx][1] * 8
-                if abs(lx - wx) <= 6 and abs(ly - wy) <= 6:
-                    idx += 1
-                else:
-                    break
-            wx, wy = (tx, ty) if idx >= len(path) - 1 else (ox + path[idx][0] * 8, oy + path[idx][1] * 8)
-            self.step(_steer_xy(wx - lx, wy - ly, dead=2))
-        return False
-
-    def wait_room(self, target_room: int, move_dir: str, *, max_f: int = 420, align_x: int | None = None, align_y: int | None = None) -> bool:
-        for _ in range(max_f):
-            r = self.wram()
-            if int(r[0x10]) == 0x12 or int(r[0xF36D]) <= 0:
-                return False
-            if self.room() == target_room and int(r[0x10]) == 0x07 and int(r[0x11]) == 0 and int(r[0x5D]) == 0:
-                return True
-            if int(r[0x11]) != 0 or self.room() == target_room or int(r[0x5D]) in (1, 19, 21):
-                self.step("-")
-                continue
-            lx, ly = self.xy()
-            if align_x is not None and abs(lx - align_x) > 3:
-                self.step("L" if lx > align_x else "R")
-            elif align_y is not None and abs(ly - align_y) > 3:
-                self.step("U" if ly > align_y else "D")
-            else:
-                self.step(move_dir)
-        return False
-
-    def cross_quad(self, move_dir: str, align: int, stop_val: int, *, max_f: int = 160) -> None:
-        horiz = move_dir in ("L", "R")
-        for _ in range(max_f):
-            lx, ly = self.xy()
-            if int(self.wram()[0x11]) == 0 and (
-                (move_dir == "L" and lx < stop_val) or (move_dir == "R" and lx > stop_val)
-                or (move_dir == "U" and ly < stop_val) or (move_dir == "D" and ly > stop_val)
-            ):
-                break
-            if horiz:
-                self.step(move_dir if abs(ly - align) <= 3 else ("U" if ly > align else "D"))
-            else:
-                self.step(move_dir if abs(lx - align) <= 3 else ("L" if lx > align else "R"))
-        self.wait_settled(180)
-
-    def lift_pot(self, face_dir: str) -> None:
-        self.step(face_dir, 4)
-        self.step("A", 4)
-        self.step("-", 25)
-        self.step("A", 4)
-        self.step("-", 10)
-
-    def open_chest(self, tx: int, ty: int) -> None:
-        self.walk_direct(tx, ty, max_f=140, tol=2)
-        self.step("U", 6)
-        self.step("A", 3)
-        self.step("-", 55)
-        self.advance_dialogue(max_f=420)
-
-    def sword_clear(self, x0: int, x1: int, y0: int, y1: int, types: tuple[int, ...], *, max_f: int = 900) -> None:
-        for _ in range(max_f):
-            w = self.wram()
-            if int(w[0x10]) == 0x12 or int(w[0xF36D]) <= 0:
-                raise TimeoutError(f"sword_clear: died in rm=0x{self.room():04X}")
-            foes = [
-                s for s in active_sprites(self.env)
-                if int(s.sprite_type) in types and int(w[0x0DD0 + s.slot]) == 9
-                and 0 < int(s.hp) < 200 and x0 <= int(s.x) < x1 and y0 <= int(s.y) < y1
-            ]
-            if not foes:
-                for _ in range(90):
-                    drops = [
-                        s for s in active_sprites(self.env)
-                        if int(s.sprite_type) in (0xD8, 0xE3, 0xDF, 0xE0)
-                        and x0 <= int(s.x) < x1 and y0 <= int(s.y) < y1
-                    ]
-                    if not drops:
-                        break
-                    lx, ly = self.xy()
-                    d = min(drops, key=lambda s: abs(int(s.x) - lx) + abs(int(s.y) - ly))
-                    self.step(_steer_xy(int(d.x) - lx, int(d.y) - ly, dead=1))
-                return
-            lx, ly = self.xy()
-            haz = [
-                s for s in active_sprites(self.env)
-                if int(s.sprite_type) in (0x61, 0x62, 0x5B, 0x9F, 0x26)
-                and x0 <= int(s.x) < x1 and y0 <= int(s.y) < y1
-                and abs(int(s.x) - lx) < 38 and abs(int(s.y) - ly) < 38
-            ]
-            if haz:
-                hx = sum(lx - int(s.x) for s in haz)
-                hy = sum(ly - int(s.y) for s in haz)
-                if lx < x0 + 44 and hx < 0: hx = 0
-                if lx > x1 - 44 and hx > 0: hx = 0
-                if ly < y0 + 52 and hy < 0: hy = 0
-                if ly > y1 - 44 and hy > 0: hy = 0
-                self.step(_steer_xy(hx, hy, dead=1))
-                continue
-            t = min(foes, key=lambda s: abs(int(s.x) - lx) + abs(int(s.y) - ly))
-            dx, dy = int(t.x) - lx, int(t.y) - ly
-            if max(abs(dx), abs(dy)) <= 34:
-                self.step(_dir_chord(dx, dy), 1)
-                self.step("B", 2)
-                self.step("-", 5)
-            else:
-                self.step(_steer_xy(dx, dy, dead=3))
-        raise TimeoutError(f"sword_clear: timed out in rm=0x{self.room():04X}")
-
-
 def _commit_runner(session: Any, fn: Callable[[_Runner], str], label: str) -> tuple[str, int]:
     s = _compat(session)
     before = s.frame_count
     start_blob = s.save_state()
-    runner = _Runner(s.env)
-    strat = fn(runner)
-    acts = runner.tape()
+    hp0 = int(s.wram()[0xF36D])
+    best_hp, best_strat, best_acts, last_err = -1, "", None, None
+    for wait_f in (0, 10, 22, 36, 52, 72, 96):
+        s.load_state(start_blob)
+        runner = _Runner(s.env)
+        try:
+            if wait_f > 0:
+                runner.step("-", wait_f)
+            strat = fn(runner)
+            hp_end = int(s.wram()[0xF36D])
+            if hp_end > best_hp:
+                best_hp, best_strat, best_acts = hp_end, strat, runner.tape()
+                if hp_end >= hp0 - 8 and hp_end >= 48:
+                    break
+        except (TimeoutError, RuntimeError) as exc:
+            last_err = exc
     s.load_state(start_blob)
-    if len(acts):
-        s.step_actions(acts, reason=label)
-    return strat, s.frame_count - before
+    if best_acts is None:
+        raise last_err if last_err is not None else TimeoutError(f"{label}: all wait timings failed")
+    if len(best_acts):
+        s.step_actions(best_acts, reason=label)
+    return best_strat, s.frame_count - before
 
 
 # ---------------------------------------------------------------------------
@@ -467,11 +168,16 @@ def _leg_02_8b_moles_hookshot_9b(r: _Runner) -> str:
     r.path(((5824, 4284), (5824, 4296)), max_f=120, tol=1)
     r.step("D", 2); r.step("Y", 2); r.step("-", 52)
     r.path(((5792, 4372), (5792, 4384)), max_f=160, tol=1)
-    r.step("D", 2); r.step("Y", 2); r.step("-", 48)
+    r.step("D", 2); r.step("Y", 2)
+    for _ in range(42):
+        r.step("-")
+        if r.xy()[1] >= 4444 and int(r.wram()[0x5D]) == 0:
+            break
+    r.step("D", 10)
     r.wait_settled(120)
-    # 0x008B BL: slash switch, drop bomb, run behind blue pegs, wait for bomb flip, exit SOUTH
-    r.equip(ITEM_BOMBS)
+    # 0x008B BL: step clear of pit lip before opening menu, slash switch, drop bomb, run behind blue pegs, exit SOUTH
     r.walk_direct(5808, 4464, max_f=120, tol=2)
+    r.equip(ITEM_BOMBS)
     r.step("D", 2); r.step("B", 2); r.step("-", 28)
     b0 = int(r.wram()[0xF343])
     r.step("Y", 4); r.step("-", 6)
@@ -767,10 +473,27 @@ def _leg_08_5b_5c_to_5d(r: _Runner) -> str:
     def _lift(d: str) -> None:
         r.step(d, 12); r.step("A", 4); r.step("-", 24); r.step("A", 4); r.step("-", 12)
 
+    def _phase_walk(gx: int, gy: int, max_f: int = 280) -> None:
+        s0, n0, hp0 = r.env.em.get_state(), len(r.actions), r.hp()
+        best_hp, best_st, best_tail = -1, None, None
+        for wf in (0, 12, 24, 36, 48, 60, 72):
+            r.env.em.set_state(s0)
+            del r.actions[n0:]
+            if wf:
+                r.step("-", wf)
+            r.walk_direct(gx, gy, max_f=max_f, tol=2)
+            if r.hp() > best_hp:
+                best_hp, best_st, best_tail = r.hp(), r.env.em.get_state(), list(r.actions[n0:])
+                if best_hp >= hp0:
+                    break
+        if best_st is not None and best_tail is not None:
+            r.env.em.set_state(best_st)
+            del r.actions[n0:]
+            r.actions.extend(best_tail)
+
     r.equip(ITEM_SOMARIA)
     r.path(((6008, 2944), (5952, 2944)), max_f=160, tol=2)
-    r.step("-", 10)
-    r.walk_direct(5952, 2644, max_f=260, tol=2)
+    _phase_walk(5952, 2644, max_f=260)
     for _ in range(120):
         ms = [s for s in active_sprites(r.env) if int(s.sprite_type) == 0x83 and int(s.hp) > 0]
         if not ms:
@@ -792,7 +515,7 @@ def _leg_08_5b_5c_to_5d(r: _Runner) -> str:
             break
         r.step("R")
     r.walk_direct(5952, 2636, max_f=120, tol=2)
-    r.walk_direct(5952, 2928, max_f=280, tol=2)
+    _phase_walk(5952, 2928, max_f=280)
     r.walk_direct(6008, 2928, max_f=140, tol=2)
     for _ in range(160):
         lx, ly = r.xy()
@@ -805,11 +528,25 @@ def _leg_08_5b_5c_to_5d(r: _Runner) -> str:
     r.path(((6072, 3008), (6072, 2680)), max_f=260, tol=3)
     if not r.wait_room(0x005C, "R", max_f=300, align_y=2680):
         raise TimeoutError(f"0x005B: failed to enter 0x005C (rm=0x{r.room():04X})")
-    # Cross 0x005C cannon bridge -> climb stairs (6520, 2616) -> 0x005D (4F)
-    r.walk_direct(6520, 2688, max_f=420, tol=4)
-    r.walk_direct(6520, 2616, max_f=200, tol=3)
-    if not r.wait_room(0x005D, "U", max_f=420, align_x=6520):
+    # Cross 0x005C cannon bridge (phase-searched for minimal cannon damage) -> climb stairs (6520, 2616) -> 0x005D (4F)
+    s0, n0, hp0 = r.env.em.get_state(), len(r.actions), r.hp()
+    best_hp, best_st, best_tail = -1, None, None
+    for wf in (0, 12, 24, 36, 48, 60, 72):
+        r.env.em.set_state(s0)
+        del r.actions[n0:]
+        if wf:
+            r.step("-", wf)
+        r.walk_direct(6520, 2688, max_f=420, tol=4)
+        r.walk_direct(6520, 2616, max_f=200, tol=3)
+        if r.wait_room(0x005D, "U", max_f=420, align_x=6520) and r.hp() > best_hp:
+            best_hp, best_st, best_tail = r.hp(), r.env.em.get_state(), list(r.actions[n0:])
+            if best_hp >= hp0:
+                break
+    if best_st is None or best_tail is None:
         raise TimeoutError(f"0x005C: failed to climb stairs to 0x005D (rm=0x{r.room():04X})")
+    r.env.em.set_state(best_st)
+    del r.actions[n0:]
+    r.actions.extend(best_tail)
     return "5b_somaria_5c_bridge_to_5d"
 
 
@@ -1092,20 +829,37 @@ def _leg_11_a5_95_96_to_3d(r: _Runner) -> str:
 
 def _leg_12_3d_6f_torches_key3_to_4d(r: _Runner) -> str:
     """0x003D BR Torches -> TR Mini-Helmasaur Key -> TL Conveyor Bomb -> BL Key #3 Pot -> 0x004D."""
-    # BR: Fast zero-pause CW ring -> Lamp SE+SW -> Fire Rod NW+NE -> TR
-    r.equip(ITEM_LAMP)
-    r.walk_direct(7032, 1912, max_f=80, tol=0)
-    r.walk_direct(7088, 1912, max_f=120, tol=0)
-    r.walk_direct(7088, 1960, max_f=120, tol=0)
-    r.step("D", 2); r.step("Y", 2); r.step("-", 6)
-    r.walk_direct(6976, 1960, max_f=160, tol=0)
-    r.step("D", 2); r.step("Y", 2); r.step("-", 6)
-    r.walk_direct(6976, 1868, max_f=160, tol=0)
-    r.walk_direct(7032, 1868, max_f=120, tol=0)
-    r.equip(ITEM_FIRE_ROD)
-    r.step("L", 2); r.step("Y", 2); r.step("-", 18)
-    r.step("R", 2); r.step("Y", 2); r.step("-", 18)
-    r.cross_quad("U", 7032, 1740)
+    # BR: Phase-searched CW ring (dodges 0x5B Spark!) -> Lamp SE+SW -> Fire Rod NW+NE -> TR
+    st_br, n_br, hp_br0 = r.env.em.get_state(), len(r.actions), r.hp()
+    best_br: tuple[int, bytes, list[np.ndarray]] | None = None
+    for wf_br in (0, 20, 40, 60, 80, 100, 120):
+        r.env.em.set_state(st_br)
+        del r.actions[n_br:]
+        if wf_br:
+            r.step("-", wf_br)
+        r.equip(ITEM_LAMP)
+        r.walk_direct(7032, 1912, max_f=80, tol=0)
+        r.walk_direct(7088, 1912, max_f=120, tol=0)
+        r.walk_direct(7088, 1960, max_f=120, tol=0)
+        r.step("D", 2); r.step("Y", 2); r.step("-", 6)
+        r.walk_direct(6976, 1960, max_f=160, tol=0)
+        r.step("D", 2); r.step("Y", 2); r.step("-", 6)
+        r.walk_direct(6976, 1868, max_f=160, tol=0)
+        r.walk_direct(7032, 1868, max_f=120, tol=0)
+        r.equip(ITEM_FIRE_ROD)
+        r.step("L", 2); r.step("Y", 2); r.step("-", 18)
+        r.step("R", 2); r.step("Y", 2); r.step("-", 18)
+        r.cross_quad("U", 7032, 1740)
+        if r.hp() > 0 and int(r.wram()[0x10]) != 0x12 and r.xy()[1] <= 1756:
+            if best_br is None or r.hp() > best_br[0]:
+                best_br = (r.hp(), bytes(r.env.em.get_state()), list(r.actions[n_br:]))
+            if r.hp() >= hp_br0:
+                break
+    if best_br is None:
+        raise TimeoutError(f"0x003D BR: failed to light torches and enter TR (hp={r.hp()} xy={r.xy()})")
+    r.env.em.set_state(best_br[1])
+    del r.actions[n_br:]
+    r.actions.extend(best_br[2])
     # TR: Hammer both Mini-Helmasaurs -> grab dropped Key (0xE4) -> safe y=1670 band -> unlock west 0xF1 at y=1656!
     r.equip(ITEM_HAMMER)
     for f in range(260):
@@ -1131,45 +885,71 @@ def _leg_12_3d_6f_torches_key3_to_4d(r: _Runner) -> str:
         r.walk_direct(int(keys[0].x), int(keys[0].y) - 4, max_f=100, tol=2)
     if int(r.wram()[0xF36F]) < 1:
         raise TimeoutError(f"0x003D TR: failed to collect Mini-Helmasaur Small Key (hp={r.hp()} xy={r.xy()})")
-    r.path(((7032, 1670), (6964, 1670)), max_f=140, tol=2)
-    # Mirror-Shield face RIGHT briefly to absorb Medusa fireball before unlocking 0xF1!
-    r.step("R", 2); r.step("-", 35)
-    r.walk_direct(6952, 1656, max_f=80, tol=1)
-    for _ in range(240):
-        lx, ly = r.xy()
-        if lx <= 6860 and int(r.wram()[0x11]) == 0:
-            break
-        if int(r.wram()[0x11]) != 0:
-            r.step("-")
-        else:
-            r.step(("U" if ly > 1656 else "D") if abs(ly - 1656) > 2 else "L")
+    # Phase-search TR -> TL crossing to avoid 0x55 Medusa fireballs!
+    st_tr, n_tr, hp_tr0 = r.env.em.get_state(), len(r.actions), r.hp()
+    best_tr: tuple[int, bytes, list[np.ndarray]] | None = None
+    for wf_tr in (0, 15, 30, 45, 60, 75, 90):
+        r.env.em.set_state(st_tr)
+        del r.actions[n_tr:]
+        if wf_tr:
+            r.step("-", wf_tr)
+        r.path(((r.xy()[0], 1728), (6964, 1728), (6964, 1670)), max_f=160, tol=2)
+        # Mirror-Shield face RIGHT briefly to absorb Medusa fireball before unlocking 0xF1!
+        r.step("R", 2); r.step("-", 35)
+        r.walk_direct(6952, 1656, max_f=80, tol=1)
+        for _ in range(240):
+            lx, ly = r.xy()
+            if lx <= 6860 and int(r.wram()[0x11]) == 0:
+                break
+            if int(r.wram()[0x11]) != 0:
+                r.step("-")
+            else:
+                r.step(("U" if ly > 1656 else "D") if abs(ly - 1656) > 2 else "L")
+        if r.hp() > 0 and int(r.wram()[0x10]) != 0x12 and r.xy()[0] <= 6860:
+            if best_tr is None or r.hp() > best_tr[0]:
+                best_tr = (r.hp(), bytes(r.env.em.get_state()), list(r.actions[n_tr:]))
+            if r.hp() >= hp_tr0:
+                break
+    if best_tr is None:
+        raise TimeoutError(f"0x003D TR: failed to unlock west door into TL (hp={r.hp()} xy={r.xy()})")
+    r.env.em.set_state(best_tr[1])
+    del r.actions[n_tr:]
+    r.actions.extend(best_tr[2])
     # TL: Conveyor-assisted bomb throw from (6824, 1700) -> conveyor slides bomb west onto 0xFB -> phase-search 0x8A/0x7D!
     r.equip(ITEM_BOMBS)
-    r.walk_direct(6824, 1656, max_f=80, tol=2)
-    st_tl, n_tl = r.env.em.get_state(), len(r.actions)
-    blown = False
-    for wf in (45, 30, 60, 15, 75, 0, 90, 105, 120, 135, 150, 165, 180):
-        r.env.em.set_state(st_tl)
-        del r.actions[n_tl:]
-        if wf:
-            r.step("-", wf)
-        r.step("D", 2); r.step("Y", 2); r.step("-", 8); r.step("A", 3); r.step("-", 14)
-        for _ in range(90):
-            lx, ly = r.xy()
-            if abs(lx - 6824) <= 3 and ly >= 1698:
-                break
-            r.step(_steer_xy(6824 - lx, 1700 - ly, dead=2))
-        r.step("D", 2); r.step("A", 3)
-        r.walk_direct(6824, 1656, max_f=120, tol=2)
-        r.step("-", 110)
-        if r.hp() > 0 and int(r.wram()[0x10]) != 0x12 and read_room_tiles(r.env.get_ram(), 0)[27, 15] == 0x82:
-            blown = True
+    r.walk_direct(6824, 1656, max_f=80, tol=0)
+    st_tl, n_tl, hp_tl0 = r.env.em.get_state(), len(r.actions), r.hp()
+    best_tl: tuple[int, bytes, list[np.ndarray]] | None = None
+    for tx in (6794, 6824, 6804):
+        for wf in (45, 30, 60, 15, 75, 0, 90, 105, 120, 135, 150, 165, 180):
+            r.env.em.set_state(st_tl)
+            del r.actions[n_tl:]
+            if wf:
+                r.step("-", wf)
+            r.step("D", 2); r.step("Y", 2); r.step("-", 8); r.step("A", 3); r.step("-", 14)
+            for _ in range(90):
+                lx, ly = r.xy()
+                if abs(lx - tx) <= 3 and ly >= 1698:
+                    break
+                r.step(_steer_xy(tx - lx, 1700 - ly, dead=2))
+            r.step("D", 2); r.step("A", 3)
+            r.walk_direct(6824, 1656, max_f=120, tol=2)
+            r.step("-", 110)
+            if r.hp() > 0 and int(r.wram()[0x10]) != 0x12 and read_room_tiles(r.env.get_ram(), 0)[27, 15] == 0x82:
+                if best_tl is None or r.hp() > best_tl[0]:
+                    best_tl = (r.hp(), bytes(r.env.em.get_state()), list(r.actions[n_tl:]))
+                if r.hp() >= hp_tl0:
+                    break
+        if best_tl is not None and best_tl[0] >= hp_tl0:
             break
-    if not blown:
+    if best_tl is None:
         raise TimeoutError(f"0x003D TL: failed to bomb south wall 0xFB (hp={r.hp()} xy={r.xy()})")
+    r.env.em.set_state(best_tl[1])
+    del r.actions[n_tl:]
+    r.actions.extend(best_tl[2])
     # Phase-search crossing through blown south doorway c15..16 (x=6776, dead=0 against conveyor) into BL!
-    st_bl_x, n_bl_x = r.env.em.get_state(), len(r.actions)
-    in_bl = False
+    st_bl_x, n_bl_x, hp_blx0 = r.env.em.get_state(), len(r.actions), r.hp()
+    best_blx: tuple[int, bytes, list[np.ndarray]] | None = None
     for wf2 in (90, 75, 105, 60, 120, 45, 135, 30, 150, 15, 165, 0, 180):
         r.env.em.set_state(st_bl_x)
         del r.actions[n_bl_x:]
@@ -1185,13 +965,18 @@ def _leg_12_3d_6f_torches_key3_to_4d(r: _Runner) -> str:
                 r.step(_steer_xy(6776 - lx, 1820 - ly, dead=0))
         if r.hp() > 0 and int(r.wram()[0x10]) != 0x12 and r.xy()[1] > 1790:
             r.wait_settled(180)
-            in_bl = True
-            break
-    if not in_bl:
+            if best_blx is None or r.hp() > best_blx[0]:
+                best_blx = (r.hp(), bytes(r.env.em.get_state()), list(r.actions[n_bl_x:]))
+            if r.hp() >= hp_blx0:
+                break
+    if best_blx is None:
         raise TimeoutError(f"0x003D TL: failed to enter BL through blown wall (hp={r.hp()} xy={r.xy()})")
+    r.env.em.set_state(best_blx[1])
+    del r.actions[n_bl_x:]
+    r.actions.extend(best_blx[2])
     # BL: Outer 0x66 is DOWN (c172==0) -> walk inside to (6736, 1924) -> flip switch -> lift Key #3 pot (5A5A) -> flip back -> 0x004D!
-    st_bl, n_bl = r.env.em.get_state(), len(r.actions)
-    entered_4d = False
+    st_bl, n_bl, hp_bl0 = r.env.em.get_state(), len(r.actions), r.hp()
+    best_bl: tuple[int, bytes, list[np.ndarray]] | None = None
     for wf3 in (0, 20, 40, 60, 80, 100):
         r.env.em.set_state(st_bl)
         del r.actions[n_bl:]
@@ -1209,10 +994,15 @@ def _leg_12_3d_6f_torches_key3_to_4d(r: _Runner) -> str:
             r.step("U", 2); r.step("B", 3); r.step("-", 25)
         r.path(((6704, 1924), (6704, 1988), (6776, 1988)), max_f=220, tol=2)
         if r.hp() > 0 and r.wait_room(0x004D, "D", max_f=360, align_x=6776):
-            entered_4d = True
-            break
-    if not entered_4d:
+            if best_bl is None or r.hp() > best_bl[0]:
+                best_bl = (r.hp(), bytes(r.env.em.get_state()), list(r.actions[n_bl:]))
+            if r.hp() >= hp_bl0:
+                break
+    if best_bl is None:
         raise TimeoutError(f"0x003D BL: failed to grab Key #3 and enter 0x004D (rm=0x{r.room():04X} hp={r.hp()} k={int(r.wram()[0xF36F])})")
+    r.env.em.set_state(best_bl[1])
+    del r.actions[n_bl:]
+    r.actions.extend(best_bl[2])
     return "3d_6f_torches_key3_to_4d"
 
 
@@ -1383,7 +1173,7 @@ def verify_ganons_tower_replay(
             ram = env.data.memory.blocks[0x7E0000]
             mode = int(ram[0x10])
             hp = int(ram[0xF36D])
-            if mode not in (0x19, 0x1A):
+            if mode in (0x07, 0x09):
                 min_hp = min(min_hp, hp)
             if mode == 0x12 or (mode in (0x07, 0x09) and hp <= 0):
                 deaths += 1

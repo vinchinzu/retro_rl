@@ -23,6 +23,12 @@ from alttp.dungeon.bosses import armos_knights
 from alttp.paths import GAME_DIR
 from alttp.primitives import active_ancillae, active_sprites, select_y_item
 from alttp.rollout import PlannedPress, PolicyGuard, strike_if_safe
+from alttp.routes.runtime import (
+    SessionCompat as _SessionCompat,
+    compat_session as _compat,
+    load_state_file,
+    save_state_file,
+)
 from alttp.routes.skills.beam import BeamSpec, WALK_CHORDS, _features, chord, play_beam
 from alttp.routes.skills.tas_follow import TasLeg, pad_action
 
@@ -32,27 +38,6 @@ DEFAULT_JOBS = 14
 
 
 # ---------------------------------------------------------------- helpers
-class _SessionCompat:
-    """Adapter ensuring ``_LegSession`` exposes ``recorded_actions()`` for ``play_beam``."""
-
-    def __init__(self, session: Any) -> None:
-        self._s = session
-
-    def recorded_actions(self) -> np.ndarray:
-        fn = getattr(self._s, "recorded_actions", None)
-        if callable(fn):
-            return fn()
-        acts = getattr(self._s, "actions", ())
-        if isinstance(acts, np.ndarray):
-            return acts
-        if not acts:
-            return np.zeros((0, 12), dtype=np.int8)
-        return np.stack(acts, axis=0).astype(np.int8, copy=True)
-
-    def __getattr__(self, name: str) -> Any:
-        return getattr(self._s, name)
-
-
 class _SessionEnvProxy:
     """Proxy forwarding ``env.step()`` to ``session.step()`` while keeping ``em`` direct.
 
@@ -70,23 +55,6 @@ class _SessionEnvProxy:
 
     def __getattr__(self, name: str) -> Any:
         return getattr(self._env, name)
-
-
-def _compat(session: Any) -> Any:
-    return session if hasattr(session, "recorded_actions") else _SessionCompat(session)
-
-
-def load_state_file(path: Path | str) -> bytes:
-    """Read a raw or gzip-compressed ``stable-retro`` ``.state`` checkpoint."""
-    raw = Path(path).read_bytes()
-    return gzip.decompress(raw) if raw[:2] == b"\x1f\x8b" else raw
-
-
-def save_state_file(path: Path | str, blob: bytes) -> None:
-    """Write a gzip-compressed ``stable-retro`` ``.state`` checkpoint."""
-    out = Path(path)
-    out.parent.mkdir(parents=True, exist_ok=True)
-    out.write_bytes(gzip.compress(blob, compresslevel=6))
 
 
 def load_slice_pads(slice_name: str, *, slice_dir: Path = SLICE_DIR) -> list[np.ndarray]:

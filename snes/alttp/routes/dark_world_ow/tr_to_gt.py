@@ -81,7 +81,7 @@ START_STATE = (
 )
 
 
-def _enter_door_simple(s: Any, want_room: int, *, max_frames: int = 160, reason: str = "enter") -> None:
+def _enter_door_simple(s: Any, want_room: int, *, max_frames: int = 360, reason: str = "enter") -> None:
     for _ in range(max_frames):
         r = s.wram()
         if int(r[0x10]) == 0x12 or int(r[0xF36D]) <= 0:
@@ -206,7 +206,7 @@ def play_t2g_01_47_to_tempered_sword(session: Any, *, jobs: int = DEFAULT_JOBS) 
         elif int(r[0x11]) != 0:
             s.step(chord("-"), reason="t2g_01_smith_w1")
         else:
-            s.step(chord("L" if k % 16 < 2 else ("A" if k % 16 in (4, 5) else "-")), reason="t2g_01_smith_ask1")
+            s.step(chord("U" if k % 16 < 2 else ("A" if k % 16 in (4, 5) else "-")), reason="t2g_01_smith_ask1")
     if int(s.wram()[0xF359]) not in (3, 4, 0xFF):
         raise RuntimeError(f"t2g_01: Smithy did not take sword (sw={int(s.wram()[0xF359])} fol={int(s.wram()[0xF3CC])} rup={_u16(s.wram(),0xF360)})")
     _walk_indoor(s, 632, 9680, tol=2, reason="t2g_01_smithy_out1")
@@ -219,7 +219,7 @@ def play_t2g_01_47_to_tempered_sword(session: Any, *, jobs: int = DEFAULT_JOBS) 
         _ow_cross(s, 0x22, (1012, 2344), "R", slash=False, reason="t2g_01_18_to_22")
         _ow_bfs_to(s, (1240, 2176), tol=4, max_frames=900, slash=False, reason="t2g_01_to_smithy2")
         _enter_door_simple(s, 0x0121, reason="t2g_01_in_smithy2")
-        _walk_indoor(s, 634, 9590, tol=2, reason="t2g_01_smithy_talk2")
+        _walk_indoor(s, 632, 9590, tol=2, reason="t2g_01_smithy_talk2")
         for k in range(500):
             r = s.wram()
             if int(r[0xF359]) >= 3 and int(r[0xF359]) != 0xFF and int(r[0x10]) == 7 and int(r[0x11]) == 0 and int(r[0x5D]) == 0:
@@ -229,7 +229,7 @@ def play_t2g_01_47_to_tempered_sword(session: Any, *, jobs: int = DEFAULT_JOBS) 
             elif int(r[0x11]) != 0:
                 s.step(chord("-"), reason="t2g_01_smith_w2")
             else:
-                s.step(chord("L" if k % 16 < 2 else ("A" if k % 16 in (4, 5) else "-")), reason="t2g_01_smith_ask2")
+                s.step(chord("U" if k % 16 < 2 else ("A" if k % 16 in (4, 5) else "-")), reason="t2g_01_smith_ask2")
         _walk_indoor(s, 632, 9680, tol=2, reason="t2g_01_smithy_out2")
         _exit_indoor_south(s, door_x=632, want_screen=0x22, min_y=2170, reason="t2g_01_exit_smithy2")
 
@@ -244,33 +244,43 @@ def play_t2g_02_super_bomb_pyramid_fairy(session: Any, *, jobs: int = DEFAULT_JO
     s = _compat(session)
     hp0, f0 = int(s.wram()[0xF36D]), s.frame_count
 
-    # 1. Flute #3 -> NW Portal -> DW 0x58 -> 0x73 rock -> 0x74 -> DW 0x6C Bomb Shop.
-    _flute_fly(s, 3, want_screen=0x18, reason="t2g_02_flute3")
-    _nw_portal_to_58(s, reason="t2g_02_nwp")
-    for tgt, xy, d in _58_TO_73_HOPS:
-        _ow_cross(s, tgt, xy, d, reason=f"t2g_02_to_{tgt:02x}")
-    _ow_bfs_to(s, (1696, 3312), tol=3, max_frames=900, reason="t2g_02_73_a")
-    for _ in range(85):
-        if _u16(s.wram(), 0x20) >= 3400:
+    # 1. Flute #4 (Link's House 0x2C) -> Castle Gate Portal (0x1B -> DW 0x5B) -> 0x65 -> 0x6D -> DW 0x6C Bomb Shop!
+    #    (Skips 7 screens vs NW Portal -> Village -> Swamp -> Bomb Shop; uses Hype Cave only if rupees < 100.)
+    _flute_fly(s, 4, want_screen=0x2C, reason="t2g_02_flute4")
+    _ow_bfs_to(
+        s, (2240, 2580),
+        stop_fn=lambda ram: int(ram[0x8A]) == 0x1B and int(ram[0x10]) == 0x09 and int(ram[0x11]) == 0,
+        tol=8, max_frames=900, reason="t2g_02_2c_to_1b",
+    )
+    _ow_bfs_to(
+        s, (2040, 1764),
+        stop_fn=lambda ram: int(ram[0x8A]) == 0x5B and int(ram[0x10]) == 0x09 and int(ram[0x11]) == 0,
+        tol=6, max_frames=1800, reason="t2g_02_1b_portal",
+    )
+    for _ in range(300):
+        r = s.wram()
+        if int(r[0x8A]) == 0x5B and int(r[0x10]) == 0x09 and int(r[0x11]) == 0:
             break
-        s.step(chord("D"), reason="t2g_02_73_to_rock")
-    for _ in range(10):
-        if _u16(s.wram(), 0x22) >= 1704:
-            break
-        s.step(chord("R"), reason="t2g_02_73_center")
-    _step_n(s, "D", 4, "t2g_02_73_face")
-    _lift_2x2_rock(s, "D", "t2g_02_73_rock")
-    _step_n(s, "D", 45, "t2g_02_73_past")
-    _ow_cross(s, 0x74, (2028, 3536), "R", reason="t2g_02_to_74")
-    # If rupees < 160, blow open Hype Cave on DW 0x74 (2440, 3200 -> IN 0x011E) and talk to 0xBB for +300 rupees!
-    if _u16(s.wram(), 0xF360) < 160 and int(s.wram()[0xF343]) >= 1:
+        s.step(chord("-"), reason="t2g_02_portal_wait")
+    _ow_cross(s, 0x65, (2540, 2224), "R", reason="t2g_02_5b_to_65")
+    _ow_cross(s, 0x6D, (2816, 2540), "D", reason="t2g_02_65_to_6d")
+    _equip_item(s, ITEM_HAMMER, reason="t2g_02_hammer_in")
+    _ow_bfs_to(s, (2816, 2808), tol=6, max_frames=900, reason="t2g_02_6d_pegs_in")
+    for i in range(4):
+        _step_n(s, "D", 14, f"t2g_02_pegin_d{i}")
+        _step_n(s, "Y", 4, f"t2g_02_pegin_h{i}")
+        _step_n(s, "-", 22, f"t2g_02_pegin_w{i}")
+    _step_n(s, "D", 24, "t2g_02_pegin_past")
+    _ow_cross(s, 0x6C, (2576, 2948), "L", reason="t2g_02_6d_to_6c")
+    if _u16(s.wram(), 0xF360) < 100 and int(s.wram()[0xF343]) >= 1:
+        _ow_cross(s, 0x74, (2288, 3044), "D", reason="t2g_02_6c_to_74")
         _ow_bfs_to(s, (2440, 3200), tol=4, max_frames=900, reason="t2g_02_hype_walk")
         _equip_item(s, 4, reason="t2g_02_hype_bombs")
         _step_n(s, "U", 10, "t2g_02_hype_face")
         _step_n(s, "Y", 4, "t2g_02_hype_place")
-        _step_n(s, "D", 16, "t2g_02_hype_back")
+        _step_n(s, "D", 28, "t2g_02_hype_back")
         _step_n(s, "-", 140, "t2g_02_hype_boom")
-        _enter_door_simple(s, 0x011E, max_frames=240, reason="t2g_02_in_hype")
+        _enter_door_simple(s, 0x011E, max_frames=360, reason="t2g_02_in_hype")
         _walk_indoor(s, 7552, 9078, tol=2, reason="t2g_02_hype_npc")
         _step_n(s, "U", 6, "t2g_02_hype_face_npc")
         r0 = _u16(s.wram(), 0xF360)
@@ -280,14 +290,14 @@ def play_t2g_02_super_bomb_pyramid_fairy(session: Any, *, jobs: int = DEFAULT_JO
                 break
             s.step(chord("A" if k % 6 == 0 else "-"), reason="t2g_02_hype_talk")
         _walk_indoor(s, 7544, 9168, tol=2, reason="t2g_02_hype_door")
-        _exit_indoor_south(s, door_x=7544, want_screen=0x74, min_y=3180, reason="t2g_02_hype_exit")
-    _ow_cross(s, 0x6C, (2288, 3076), "U", reason="t2g_02_to_6c")
+        _exit_indoor_south(s, door_x=7544, want_screen=0x74, min_y=3170, reason="t2g_02_hype_exit")
+        _ow_cross(s, 0x6C, (2288, 3076), "U", reason="t2g_02_to_6c")
 
     # 2. Enter Bomb Shop (DW 0x6C -> IN 0x011C) and buy Super Bomb (100r, follower == 13).
     _ow_bfs_to(s, (2232, 2816), tol=4, max_frames=900, reason="t2g_02_to_bombshop")
     _enter_door_simple(s, 0x011C, reason="t2g_02_in_bombshop")
-    _walk_indoor(s, 6288, 9124, tol=2, reason="t2g_02_sbomb_pos")
-    _step_n(s, "U", 6, "t2g_02_sbomb_face")
+    _walk_indoor(s, 6232, 9092, tol=2, reason="t2g_02_sbomb_pos")
+    _step_n(s, "U", 12, "t2g_02_sbomb_face")
     for k in range(360):
         r = s.wram()
         if int(r[0xF3CC]) == 13 and int(r[0x10]) == 7 and int(r[0x11]) == 0 and int(r[0x5D]) == 0:
@@ -298,60 +308,73 @@ def play_t2g_02_super_bomb_pyramid_fairy(session: Any, *, jobs: int = DEFAULT_JO
     _walk_indoor(s, 6264, 9168, tol=2, reason="t2g_02_bshop_door")
     _exit_indoor_south(s, door_x=6264, want_screen=0x6C, min_y=2808, reason="t2g_02_exit_bshop")
 
-    # 3. Escort Super Bomb (DW 0x6C -> DW 0x6B -> DW 0x5B -> east around Pyramid -> crack at (1912, 1984))!
-    # Never dash or hop ledges! Use BFS with sword defense.
-    _ow_cross(s, 0x6B, (2048, 2936), "L", reason="t2g_02_6c_to_6b")
-    _ow_cross(s, 0x5B, (1688, 2564), "U", reason="t2g_02_6b_to_5b")
-    _ow_bfs_to(s, (2528, 2192), tol=8, max_frames=2400, reason="t2g_02_5b_east")
-    _ow_bfs_to(s, (1912, 1996), tol=4, max_frames=2400, reason="t2g_02_5b_crack")
+    # 3. Escort Super Bomb via East Bridge (DW 0x6C -> DW 0x6D -> hammer 3 pegs -> DW 0x65 -> DW 0x5B -> crack (1904, 1994))!
+    _ow_cross(s, 0x6D, (2548, 2948), "R", reason="t2g_02_6c_to_6d")
+    _equip_item(s, ITEM_HAMMER, reason="t2g_02_hammer")
+    _ow_bfs_to(s, (2816, 2896), tol=3, max_frames=900, reason="t2g_02_6d_bridge")
+    for i in range(4):
+        _step_n(s, "U", 14, f"t2g_02_peg_u{i}")
+        _step_n(s, "Y", 4, f"t2g_02_peg_h{i}")
+        _step_n(s, "-", 22, f"t2g_02_peg_w{i}")
+    _step_n(s, "U", 24, "t2g_02_peg_past")
+    _ow_cross(s, 0x65, (2816, 2568), "U", reason="t2g_02_6d_to_65")
+    _ow_cross(s, 0x5B, (2568, 2224), "L", reason="t2g_02_65_to_5b")
+    _ow_bfs_to(s, (1904, 1994), tol=4, max_frames=2400, reason="t2g_02_5b_crack")
     # Face crack, drop/detonate Super Bomb (wait until follower == 0 and crack blows open!)
-    _step_n(s, "U", 6, "t2g_02_face_crack")
+    _step_n(s, "U", 8, "t2g_02_face_crack")
     _step_n(s, "A", 4, "t2g_02_drop_sbomb")
     _step_n(s, "R", 28, "t2g_02_step_back")
-    for _ in range(360):
+    for _ in range(420):
         r = s.wram()
-        if int(r[0xF3CC]) == 0 and int(r[0x10]) == 9 and int(r[0x11]) == 0 and (int(r[0xF280 + 0x5B]) & 0x20):
+        if int(r[0xF3CC]) == 0 and int(r[0x10]) == 9 and int(r[0x11]) == 0 and (int(r[0xF280 + 0x5B]) & 0x02):
             break
         s.step(chord("-"), reason="t2g_02_wait_boom")
     _step_n(s, "-", 30, "t2g_02_boom_settle")
 
     # 4. Enter Pyramid Fairy (IN 0x0116) -> throw Tempered Sword (sw -> 4) & Bow (bow -> 4)!
-    _ow_bfs_to(s, (1912, 1992), tol=4, max_frames=400, reason="t2g_02_to_fairy")
-    _enter_door_simple(s, 0x0116, reason="t2g_02_in_fairy")
+    _ow_bfs_to(s, (1904, 1994), tol=3, max_frames=400, reason="t2g_02_to_fairy")
+    _enter_door_simple(s, 0x0116, max_frames=360, reason="t2g_02_in_fairy")
     _walk_indoor(s, 3448, 9120, tol=2, reason="t2g_02_pond_walk")
 
-    def _throw_item(check_fn: Callable[[bytes | bytearray], bool], move_right: int, tag: str) -> None:
-        # Walk up to pond rim to open throw prompt
+    def _throw_item(check_fn: Callable[[bytes | bytearray], bool], left_presses: int, tag: str) -> None:
+        # Walk up to pond rim to open Box 1 ("-Mysterious Pond- Won't you throw something in?")
         for _ in range(60):
-            r = s.wram()
-            if int(r[0x10]) == 0x0E:
+            if int(s.wram()[0x10]) == 0x0E:
                 break
             s.step(chord("U"), reason=f"{tag}_rim")
-        # Advance initial "Throw something in?" dialogue -> select YES -> item toss menu
-        for k in range(180):
+        # Advance Box 1 -> select "Throw an item" -> wait for Box 1 close (0x0E -> 0x07)
+        for k in range(250):
             r = s.wram()
-            if int(r[0x10]) == 0x0E and int(r[0x11]) == 1:
+            s.step(chord("A" if k % 6 == 0 else "-"), reason=f"{tag}_yes")
+            if r[0x10] == 0x0E and s.wram()[0x10] == 0x07:
                 break
-            s.step(chord("A" if k % 4 == 0 else "-"), reason=f"{tag}_yes")
-        _step_n(s, "-", 12, f"{tag}_menu_w")
-        for _ in range(move_right):
-            _step_n(s, "R", 2, f"{tag}_sel")
-            _step_n(s, "-", 8, f"{tag}_sel_w")
-        # Confirm toss & dialogue ("Did you drop this?" -> YES!) until upgraded
-        for k in range(600):
+        # Wait for Box 2 ("Select an item using the Control Pad and throw it using the Y Button.") to draw
+        _step_n(s, "-", 80, f"{tag}_box2_draw")
+        for _ in range(left_presses):
+            _step_n(s, "L", 2, f"{tag}_sel")
+            _step_n(s, "-", 4, f"{tag}_sel_w")
+        _step_n(s, "Y", 3, f"{tag}_toss")
+        # Advance Fairy dialogue ("Did you drop this?" -> YES! -> item get!) until upgraded AND Link can walk south again!
+        upgraded = False
+        for k in range(1600):
             r = s.wram()
-            if check_fn(r) and int(r[0x10]) == 7 and int(r[0x11]) == 0 and int(r[0x5D]) == 0:
+            if check_fn(r):
+                upgraded = True
+            if upgraded and int(r[0x10]) == 7 and int(r[0x11]) == 0 and int(r[0x5D]) == 0 and _u16(r, 0x20) >= 9112:
                 return
-            s.step(chord("A" if k % 6 == 0 else "-"), reason=f"{tag}_done")
+            if int(r[0x10]) == 0x0E:
+                s.step(chord("A" if k % 6 == 0 else "-"), reason=f"{tag}_done")
+            elif upgraded and int(r[0x10]) == 7 and int(r[0x11]) == 0:
+                s.step(chord("D"), reason=f"{tag}_step_back")
+            else:
+                s.step(chord("-"), reason=f"{tag}_wait")
         raise RuntimeError(f"{tag}: Pyramid Fairy upgrade failed (sw={int(s.wram()[0xF359])} bow={int(s.wram()[0xF340])})")
 
-    # Throw Bow (slot 0 -> Silver Arrows bow == 4), then Sword (or vice versa)
+    # Throw Tempered Sword first (L*3 -> Gold Sword sw == 4), then Bow (L*0 -> Silver Arrows bow == 4)
+    _throw_item(lambda r: int(r[0xF359]) >= 4, 3, "t2g_02_gold_sword")
     _throw_item(lambda r: int(r[0xF340]) >= 4, 0, "t2g_02_silver_bow")
-    _walk_indoor(s, 3448, 9124, tol=2, reason="t2g_02_pond_back")
-    # Equip/toss Sword: check how many R presses reach Sword in toss menu (or press B if Sword is on B!)
-    _throw_item(lambda r: int(r[0xF359]) >= 4, 1, "t2g_02_gold_sword")
     _walk_indoor(s, 3448, 9170, tol=2, reason="t2g_02_fairy_door")
-    _exit_indoor_south(s, door_x=3448, want_screen=0x5B, min_y=1976, reason="t2g_02_exit_fairy")
+    _exit_indoor_south(s, door_x=3448, want_screen=0x5B, min_y=1964, reason="t2g_02_exit_fairy")
     return _leg_entry("t2g_02_super_bomb_pyramid_fairy", "sbomb_gold_silver", s.frame_count - f0, read_ram_summary(s.env.get_ram()), s.wram(), hp0)
 
 
@@ -365,7 +388,7 @@ def play_t2g_03_dm_7crystals_gt_000c(session: Any, *, jobs: int = DEFAULT_JOBS) 
     _ow_bfs_to(s, (2040, 2244), tol=6, max_frames=1200, reason="t2g_03_5b_mirror_spot")
     _use_mirror_to_lw(s, want_screen=0x1B, reason="t2g_03_mirror_1b")
     _ow_bfs_to(s, (2176, 2500), tol=8, max_frames=600, reason="t2g_03_flute_spot")
-    if int(s.wram()[0xF36D]) < int(s.wram()[0xF36C]):
+    if int(s.wram()[0xF36D]) < 80:
         _flute_fly(s, 2, want_screen=0x16, reason="t2g_03_flute2_heal")
         _enter_door_simple(s, 0x0109, reason="t2g_03_in_witch")
         _walk_indoor(s, 4768, 8640, tol=2, reason="t2g_03_sample_pos")
@@ -435,60 +458,137 @@ def play_t2g_03_dm_7crystals_gt_000c(session: Any, *, jobs: int = DEFAULT_JOBS) 
 
     _pick_best_hp(s, _05_bridge, (0, 15, 30, 45, 60, 80), int(s.wram()[0xF36D]), "t2g_03_05_bridge")
 
-    # Hop down south ledges on LW 0x05 to reach the lower east DW Portal rock at ~(3248, 616) -> DW 0x45!
+    # Hop down 2 south ledges on LW 0x05 (x=3272 -> y=376, x=3256 -> y=552) to lower east rock (3152, 928) -> DW 0x45!
     on_45 = lambda r: bool(r[0xF3CA]) and int(r[0x8A]) == 0x45 and int(r[0x10]) == 9 and int(r[0x11]) == 0
-    _ow_bfs_to(s, (3248, 616), stop_fn=on_45, tol=8, max_frames=1800, reason="t2g_03_05_to_portal_rock")
-    if not on_45(s.wram()):
-        _ow_bfs_to(s, (3376, 856), stop_fn=on_45, tol=8, max_frames=1200, reason="t2g_03_05_880")
-        _ow_bfs_to(s, (3521, 888), stop_fn=on_45, tol=8, max_frames=900, reason="t2g_03_05_3536")
-        for _ in range(300):
-            if on_45(s.wram()):
-                break
-            s.step(chord("-"), reason="t2g_03_wait_45")
-    if not on_45(s.wram()):
-        raise RuntimeError(f"t2g_03: failed reaching DW 0x45 ({read_ram_summary(s.env.get_ram())})")
 
-    # 3. DW 0x45: walk to (3440, 666) -> buy 10 Bombs at DW DM Shop (3496, 592 -> IN 0x0112) if bombs < 10.
-    _ow_bfs_to(s, (3440, 666), tol=8, max_frames=1200, reason="t2g_03_45_650")
-    if int(s.wram()[0xF343]) < 10 and _u16(s.wram(), 0xF360) >= 50:
-        _ow_bfs_to(s, (3496, 600), tol=4, max_frames=400, reason="t2g_03_to_dm_shop")
+    def _05_drop_to_45(sess: Any, w: int) -> None:
+        if w > 0:
+            _step_n(sess, "-", w, "t2g_03_05d_w")
+        _ow_bfs_to(sess, (3272, 260), tol=6, max_frames=700, dash=False, reason="t2g_03_05_hop1_pos")
+        _step_n(sess, "D", 100, "t2g_03_05_hop1")
+        _ow_bfs_to(sess, (3256, 376), tol=4, max_frames=300, dash=False, reason="t2g_03_05_hop2_pos")
+        _step_n(sess, "D", 140, "t2g_03_05_hop2")
+        _step_n(sess, "D", 50, "t2g_03_05_hop2_clear")
+        _ow_bfs_to(sess, (3152, 908), stop_fn=on_45, tol=4, max_frames=900, dash=False, reason="t2g_03_05_to_portal_rock")
+        if not on_45(sess.wram()):
+            _step_n(sess, "D", 14, "t2g_03_05_touch_rock")
+            _step_n(sess, "D+A", 4, "t2g_03_05_grab_rock")
+            _step_n(sess, "-", 28, "t2g_03_05_lift_rock")
+            _step_n(sess, "A", 4, "t2g_03_05_toss_rock")
+            _step_n(sess, "D", 32, "t2g_03_05_step_portal")
+            for _ in range(300):
+                if on_45(sess.wram()):
+                    break
+                sess.step(chord("-"), reason="t2g_03_wait_45")
+        if not on_45(sess.wram()):
+            raise RuntimeError(f"t2g_03: failed reaching DW 0x45 ({read_ram_summary(sess.env.get_ram())})")
+
+    _pick_best_hp(s, _05_drop_to_45, (0, 18, 36, 56, 80), int(s.wram()[0xF36D]) - 8, "t2g_03_05_drop_45")
+
+    # 3. DW 0x45: walk to (3440, 666) -> buy 10 Bombs + top-off Hearts to >=104 HP at DW DM Shop (IN 0x0112).
+    _ow_bfs_to(s, (3440, 666), tol=8, max_frames=1400, reason="t2g_03_45_650")
+    for visit in range(4):
+        need_bombs = int(s.wram()[0xF343]) < 10 and _u16(s.wram(), 0xF360) >= 50
+        need_hp = int(s.wram()[0xF36D]) < min(104, int(s.wram()[0xF36C])) and _u16(s.wram(), 0xF360) >= 10
+        if not (need_bombs or need_hp):
+            break
+        if visit == 0:
+            _ow_bfs_to(s, (3496, 600), tol=4, max_frames=400, reason="t2g_03_to_dm_shop")
+        else:
+            _step_n(s, "U", 24, f"t2g_03_reenter_dm_shop_{visit}")
         _enter_door_simple(s, 0x0112, reason="t2g_03_in_dm_shop")
-        _walk_indoor(s, 1452, 9080, tol=2, reason="t2g_03_buy_bombs_pos")
-        _step_n(s, "U", 6, "t2g_03_buy_bombs_face")
-        for k in range(180):
-            r = s.wram()
-            if int(r[0xF343]) >= 10 and int(r[0x10]) == 7 and int(r[0x11]) == 0 and int(r[0x5D]) == 0:
-                break
-            s.step(chord("A" if k % 6 == 0 else "-"), reason="t2g_03_buy_bombs")
+        if int(s.wram()[0xF343]) < 10 and _u16(s.wram(), 0xF360) >= 50:
+            _walk_indoor(s, 1452, 9080, tol=2, reason="t2g_03_buy_bombs_pos")
+            _step_n(s, "U", 6, "t2g_03_buy_bombs_face")
+            for k in range(200):
+                r = s.wram()
+                if int(r[0xF343]) >= 10 and int(r[0x10]) == 7 and int(r[0x11]) == 0 and int(r[0x5D]) == 0:
+                    break
+                s.step(chord("A" if k % 6 == 0 else "-"), reason="t2g_03_buy_bombs")
+        if int(s.wram()[0xF36D]) < int(s.wram()[0xF36C]) and _u16(s.wram(), 0xF360) >= 10:
+            hp_pre = int(s.wram()[0xF36D])
+            _walk_indoor(s, 1400, 9080, tol=2, reason="t2g_03_buy_heart_pos")
+            _step_n(s, "U", 6, "t2g_03_buy_heart_face")
+            for k in range(180):
+                r = s.wram()
+                if int(r[0xF36D]) > hp_pre and int(r[0x10]) == 7 and int(r[0x11]) == 0 and int(r[0x5D]) == 0:
+                    break
+                s.step(chord("A" if k % 6 == 0 else "-"), reason="t2g_03_buy_heart")
         _walk_indoor(s, 1400, 9170, tol=2, reason="t2g_03_dm_shop_door")
-        _exit_indoor_south(s, door_x=1400, want_screen=0x45, min_y=592, reason="t2g_03_dm_shop_exit")
+        _exit_indoor_south(s, door_x=1400, want_screen=0x45, min_y=560, reason="t2g_03_dm_shop_exit")
 
-    # 4. Super Bunny Cave: DW 0x45 (3448, 592) -> IN 0x00F8 -> IN 0x00E8 -> upper DW 0x45 (3512, 231).
+    # 4. Super Bunny Cave: DW 0x45 (3448, 600) -> 0x00F8 -> 0x00E8 -> drop1 -> push left block U ->
+    #    0x00E8 TL -> drop2 -> 0x00E8 TR -> drop3 -> 0x00E8 center -> south exit x=4472 -> upper DW 0x45 (3512, 250).
     _ow_bfs_to(s, (3448, 600), tol=4, max_frames=400, reason="t2g_03_to_sbc")
     _enter_door_simple(s, 0x00F8, reason="t2g_03_in_f8")
-    # 0x00F8: walk west/north to stairs at (4156, 8008) -> 0x00E8 (4162, 7489)
-    for wp in ((4344, 8080), (4156, 8080), (4156, 8008)):
-        _walk_indoor(s, wp[0], wp[1], tol=3, reason="t2g_03_f8_stairs")
-    for _ in range(240):
+    for wp in ((4344, 8096), (4280, 8084), (4264, 8072), (4240, 8064), (4160, 8064), (4160, 8048), (4152, 8048), (4152, 8032)):
+        _walk_indoor(s, wp[0], wp[1], tol=2, reason="t2g_03_f8_stairs")
+    for _ in range(360):
         r = s.wram()
         if _u16(r, 0xA0) == 0x00E8 and int(r[0x10]) == 7 and int(r[0x11]) == 0:
             break
         s.step(chord("U" if int(r[0x11]) == 0 else "-"), reason="t2g_03_f8_to_e8")
     if _u16(s.wram(), 0xA0) != 0x00E8:
         raise RuntimeError(f"t2g_03: failed reaching 0x00E8 (rm=0x{_u16(s.wram(),0xA0):04X})")
-    # 0x00E8 -> upper north exit to DW 0x45 (3512, 231)
-    for wp in ((4232, 7440), (4232, 7304), (4392, 7304), (4392, 7214)):
-        _walk_indoor(s, wp[0], wp[1], tol=4, reason="t2g_03_e8_walk")
-    for _ in range(240):
+    # Drop1 into 0x00F8 mid-north -> push left block UP -> climb TL stairs into 0x00E8 TL
+    for wp in ((4152, 7536), (4232, 7536), (4232, 7328)):
+        _walk_indoor(s, wp[0], wp[1], tol=3, reason="t2g_03_e8_pit1")
+    for _ in range(300):
         r = s.wram()
-        if not bool(r[0x1B]) and int(r[0x8A]) == 0x45 and int(r[0x10]) == 9 and int(r[0x11]) == 0:
+        if _u16(r, 0xA0) == 0x00F8 and int(r[0x10]) == 7 and int(r[0x11]) == 0 and int(r[0x5D]) == 0:
             break
-        s.step(chord("U" if int(r[0x11]) == 0 else "-"), reason="t2g_03_e8_exit")
+        s.step(chord("U" if int(r[0x11]) == 0 and _u16(r, 0xA0) == 0x00E8 else "-"), reason="t2g_03_sbc_drop1")
+    _walk_indoor(s, 4216, 7776, tol=2, reason="t2g_03_sbc_blk_align")
+    _step_n(s, "U", 80, "t2g_03_sbc_blk_push")
+    _walk_indoor(s, 4168, 7744, tol=3, reason="t2g_03_sbc_tl_stairs")
+    for _ in range(360):
+        r = s.wram()
+        if _u16(r, 0xA0) == 0x00E8 and int(r[0x10]) == 7 and int(r[0x11]) == 0:
+            break
+        s.step(chord("U" if int(r[0x11]) == 0 else "-"), reason="t2g_03_sbc_up_tl")
+    # Drop2 east of blocks in 0x00F8 -> climb TR stairs into 0x00E8 TR
+    _walk_indoor(s, 4168, 7232, tol=2, reason="t2g_03_sbc_pit2_align")
+    for _ in range(360):
+        r = s.wram()
+        if _u16(r, 0xA0) == 0x00F8 and int(r[0x10]) == 7 and int(r[0x11]) == 0 and int(r[0x5D]) == 0:
+            break
+        s.step(chord("R" if int(r[0x11]) == 0 and _u16(r, 0xA0) == 0x00E8 else "-"), reason="t2g_03_sbc_drop2")
+    _walk_indoor(s, 4400, 7744, tol=3, reason="t2g_03_sbc_tr_stairs")
+    for _ in range(360):
+        r = s.wram()
+        if _u16(r, 0xA0) == 0x00E8 and int(r[0x10]) == 7 and int(r[0x11]) == 0:
+            break
+        s.step(chord("U" if int(r[0x11]) == 0 else "-"), reason="t2g_03_sbc_up_tr")
+    # Drop3 in 0x00E8 TR -> 0x00F8 mid-right -> stairs (4344, 7856) -> 0x00E8 center -> south exit x=4472 -> Upper DW 0x45
+    for wp in ((4392, 7236), (4456, 7236), (4456, 7248), (4552, 7248), (4552, 7352)):
+        _walk_indoor(s, wp[0], wp[1], tol=4, reason="t2g_03_sbc_pit3")
+    for _ in range(300):
+        r = s.wram()
+        if _u16(r, 0xA0) == 0x00F8 and int(r[0x10]) == 7 and int(r[0x11]) == 0 and int(r[0x5D]) == 0:
+            break
+        s.step(chord("L" if int(r[0x11]) == 0 and _u16(r, 0xA0) == 0x00E8 else "-"), reason="t2g_03_sbc_drop3")
+    _walk_indoor(s, 4344, 7856, tol=2, reason="t2g_03_sbc_mid_stairs")
+    for _ in range(360):
+        r = s.wram()
+        if _u16(r, 0xA0) == 0x00E8 and int(r[0x10]) == 7 and int(r[0x11]) == 0:
+            break
+        s.step(chord("U" if int(r[0x11]) == 0 else "-"), reason="t2g_03_sbc_up_center")
+    for wp in ((4356, 7416), (4488, 7552), (4472, 7616)):
+        _walk_indoor(s, wp[0], wp[1], tol=4, reason="t2g_03_e8_walk")
+    _exit_indoor_south(s, door_x=4472, want_screen=0x45, min_y=200, reason="t2g_03_e8_exit")
 
-    # 5. Upper DW 0x45 (3512, 231) -> west into DW 0x43 -> 7-Crystal cutscene -> enter Ganon's Tower Lobby (IN 0x000C)!
-    _ow_cross(s, 0x43, (2564, 240), "L", reason="t2g_03_45_to_43")
-    _ow_bfs_to(s, (2302, 363), tol=6, max_frames=1400, reason="t2g_03_43_gt_front")
-    # Walk north onto the 7-Crystal GT seal / entrance, wait out 7-Crystal cutscene, enter IN 0x000C!
+    # 5. Upper DW 0x45 (3512, 250) -> west into DW 0x43 -> 7-Crystal cutscene -> enter Ganon's Tower Lobby (IN 0x000C)!
+    _step_n(s, "D", 14, "t2g_03_45_clear_door")
+
+    def _upper_45_to_gt_front(sess: Any, w: int) -> None:
+        if w > 0:
+            _step_n(sess, "-", w, "t2g_03_45_w")
+        _ow_bfs_to(sess, (3060, 192), tol=8, max_frames=900, reason="t2g_03_45_mid")
+        _ow_cross(sess, 0x43, (2568, 120), "L", reason="t2g_03_45_to_43")
+        _ow_bfs_to(sess, (2304, 196), tol=4, max_frames=900, reason="t2g_03_43_gt_front")
+
+    _pick_best_hp(s, _upper_45_to_gt_front, (0, 15, 30, 45, 65), int(s.wram()[0xF36D]), "t2g_03_45_to_gt")
+    # Step left onto (2298, 193) to trigger the 7-Crystal cutscene, wait for seal break (ow43 & 0x20), walk north into IN 0x000C!
     arrived_gt = lambda r: bool(r[0x1B]) and bool(r[0xF3CA]) and _u16(r, 0xA0) == 0x000C and int(r[0x10]) == 7 and int(r[0x11]) == 0
     for k in range(2400):
         r = s.wram()
@@ -496,11 +596,14 @@ def play_t2g_03_dm_7crystals_gt_000c(session: Any, *, jobs: int = DEFAULT_JOBS) 
             raise RuntimeError("t2g_03: Link died entering Ganon's Tower")
         if arrived_gt(r):
             return _leg_entry("t2g_03_dm_7crystals_gt_000c", "sbc_7crystals_gt_000c", s.frame_count - f0, read_ram_summary(s.env.get_ram()), s.wram(), hp0)
-        if int(r[0x10]) == 0x0E and int(r[0x11]) == 2:
+        if int(r[0x10]) == 0x0E:
             s.step(chord("A" if k % 4 == 0 else "-"), reason="t2g_03_7c_dlg")
         elif not bool(r[0x1B]) and int(r[0x10]) == 9 and int(r[0x11]) == 0 and int(r[0x5D]) == 0 and int(r[0x02E4]) == 0:
-            lx = _u16(r, 0x22)
-            s.step(chord("U+R" if lx < 2300 else ("U+L" if lx > 2304 else "U")), reason="t2g_03_enter_gt")
+            if (int(r[0xF280 + 0x43]) & 0x20) == 0 and _u16(r, 0x22) > 2298:
+                s.step(chord("L"), reason="t2g_03_7c_trigger")
+            else:
+                lx = _u16(r, 0x22)
+                s.step(chord("U+R" if lx < 2296 else ("U+L" if lx > 2300 else "U")), reason="t2g_03_enter_gt")
         else:
             s.step(chord("-"), reason="t2g_03_7c_cutscene")
     raise TimeoutError(f"t2g_03: failed entering Ganon's Tower 0x000C ({read_ram_summary(s.env.get_ram())})")
@@ -530,7 +633,9 @@ def verify_tr_to_gt_replay(
     env.em.set_state(load_state_file(start_state))
     deaths, min_hp, in_death = 0, 255, False
     t0 = time.monotonic()
-    with guard_clean_replay(env) as counters:
+    counters = {"state_loads": 0, "ram_writes": 0}
+    restore = guard_clean_replay(env, counters)
+    try:
         for i in range(len(arr)):
             env.step(arr[i])
             w = env.data.memory.blocks[0x7E0000]
@@ -554,7 +659,9 @@ def verify_tr_to_gt_replay(
         final["rupees"] = _u16(w, 0xF360)
         if save_final_state is not None:
             save_state_file(save_final_state, env.em.get_state())
-    env.close()
+    finally:
+        restore()
+        env.close()
     checks = {
         "zero_state_loads": counters["state_loads"] == 0,
         "zero_ram_writes": counters["ram_writes"] == 0,

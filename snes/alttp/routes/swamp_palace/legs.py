@@ -10,7 +10,6 @@ from __future__ import annotations
 
 import argparse
 from dataclasses import dataclass
-import gzip
 import json
 from pathlib import Path
 from typing import Any, Callable, Sequence
@@ -20,8 +19,19 @@ import numpy as np
 from alttp.paths import GAME_DIR
 from alttp.primitives import active_sprites
 from alttp.routes.light_world.tas_runner import MAX_WORKERS, SliceBundle, advance_dialogue, contract_satisfied, load_slice_bundle
-from alttp.routes.runtime import ControllerSession, make_alttp_env
-from alttp.routes.skills.beam import BeamSpec, WALK_CHORDS, chord, play_beam
+from alttp.routes.runtime import (
+    ControllerSession,
+    SessionCompat as _SessionCompat,
+    chord,
+    compat_session as _compat,
+    dir_chord as _dir_chord,
+    load_state_file,
+    make_alttp_env,
+    save_state_file,
+    steer_xy,
+    u16 as _u16,
+)
+from alttp.routes.skills.beam import BeamSpec, WALK_CHORDS, play_beam
 from alttp.routes.skills.tas_follow import Follow, TasLeg, _step, pad_action, play_tas_follow
 from alttp.splice.assemble import guard_clean_replay, read_ram_summary
 
@@ -37,55 +47,8 @@ _BOSS_PERIM = ((3124, 324), (3192, 324), (3260, 324), (3260, 374), (3260, 424), 
 _MOVE_CANDS = (("-", 0, 0), ("U", 0, -2), ("D", 0, 2), ("L", -2, 0), ("R", 2, 0), ("U+L", -2, -2), ("U+R", 2, -2), ("D+L", -2, 2), ("D+R", 2, 2))
 
 
-class _SessionCompat:
-    """Adapter ensuring ``_LegSession`` exposes ``recorded_actions()``."""
-
-    def __init__(self, session: Any) -> None:
-        self._s = session
-
-    def recorded_actions(self) -> np.ndarray:
-        fn = getattr(self._s, "recorded_actions", None)
-        if callable(fn):
-            return fn()
-        acts = getattr(self._s, "actions", ())
-        return acts if isinstance(acts, np.ndarray) else (np.zeros((0, 12), dtype=np.int8) if not acts else np.stack(acts, axis=0).astype(np.int8, copy=True))
-
-    def __getattr__(self, name: str) -> Any:
-        return getattr(self._s, name)
-
-
-def _compat(session: Any) -> Any:
-    return session if hasattr(session, "recorded_actions") else _SessionCompat(session)
-
-
-def load_state_file(path: Path | str) -> bytes:
-    """Read a raw or gzip-compressed ``stable-retro`` ``.state`` checkpoint."""
-    raw = Path(path).read_bytes()
-    return gzip.decompress(raw) if raw[:2] == b"\x1f\x8b" else raw
-
-
-def save_state_file(path: Path | str, blob: bytes) -> None:
-    """Write a gzip-compressed ``stable-retro`` ``.state`` checkpoint."""
-    out = Path(path)
-    out.parent.mkdir(parents=True, exist_ok=True)
-    out.write_bytes(gzip.compress(blob, compresslevel=6))
-
-
-def _u16(ram: bytes | bytearray, addr: int) -> int:
-    return int(ram[addr]) | (int(ram[addr + 1]) << 8)
-
-
 def _steer_xy(dx: int, dy: int, dead: int = 0) -> np.ndarray:
-    act = np.zeros(12, dtype=np.int8)
-    if dx < -dead: act[6] = 1
-    elif dx > dead: act[7] = 1
-    if dy < -dead: act[4] = 1
-    elif dy > dead: act[5] = 1
-    return act
-
-
-def _dir_chord(dx: int, dy: int) -> str:
-    return ("R" if dx > 0 else "L") if abs(dx) >= abs(dy) else ("D" if dy > 0 else "U")
+    return steer_xy(dx, dy, dead)
 
 
 def _equip_menu_env(env: Any, item_id: int) -> list[np.ndarray]:
@@ -331,7 +294,16 @@ def _boss_safe_move(lx: int, ly: int, tx: int, ty: int, core: Any, puffs: Sequen
     return chord(best_a)
 
 
-def _arrghus_trial(env: Any, start_blob: bytes, entry_wait: int) -> tuple[int, np.ndarray] | None:
+def _arrghus_trial(
+    env: Any,
+    start_blob: bytes,
+    entry_wait: int,
+    *,
+    min_core: int = 62,
+    min_puff: int = 28,
+    hook_cd_set: int = 20,
+    slash_cd_set: int = 10,
+) -> tuple[int, np.ndarray] | None:
     """Single clean Arrghus fight rollout from ``start_blob`` with ``entry_wait`` idle frames."""
     env.em.set_state(start_blob)
     used, max_hp0 = [], int(env.data.memory.blocks[0x7E0000][0xF36C])
@@ -371,7 +343,7 @@ def _arrghus_trial(env: Any, start_blob: bytes, entry_wait: int) -> tuple[int, n
                 dist, cdist = max(abs(dx), abs(dy)), (max(abs(int(core.x) - lx), abs(int(core.y) - ly)) if core else 999)
                 if dist <= 28 and cdist >= 42:
                     if slash_cd == 0:
-                        d = _dir_chord(dx, dy); emit(chord(d)); emit(chord(f"{d}+B")); emit(chord("B")); slash_cd = 10
+                        d = _dir_chord(dx, dy); emit(chord(d)); emit(chord(f"{d}+B")); emit(chord("B")); slash_cd = slash_cd_set
                     else:
                         emit(chord("-"))
                 elif cdist < 46:
@@ -383,22 +355,22 @@ def _arrghus_trial(env: Any, start_blob: bytes, entry_wait: int) -> tuple[int, n
                 continue
             cdist = max(abs(int(core.x) - lx), abs(int(core.y) - ly)) if core else 999
             pdist = min(max(abs(int(p.x) - lx), abs(int(p.y) - ly)) for p in puffs)
-            if cdist < 62 or pdist < 28:
-                tx, ty = _boss_orbit(lx, ly, core, puffs); emit(_boss_safe_move(lx, ly, tx, ty, core, puffs, min_core=62, min_puff=28)); continue
+            if cdist < min_core or pdist < min_puff:
+                tx, ty = _boss_orbit(lx, ly, core, puffs); emit(_boss_safe_move(lx, ly, tx, ty, core, puffs, min_core=min_core, min_puff=min_puff)); continue
             if hook_cd == 0:
                 shot_dir = next((_dir_chord(int(p.x) - lx, int(p.y) - ly) for p in puffs if (abs(int(p.x) - lx) <= 10 and 26 <= abs(int(p.y) - ly) <= 124) or (abs(int(p.y) - ly) <= 10 and 26 <= abs(int(p.x) - lx) <= 124)), None)
                 if shot_dir is not None:
-                    emit(chord(shot_dir), 2); emit(chord("Y"), 2); hook_cd = 20; continue
+                    emit(chord(shot_dir), 2); emit(chord("Y"), 2); hook_cd = hook_cd_set; continue
             p = min(puffs, key=lambda sp: min(abs(int(sp.x) - lx), abs(int(sp.y) - ly)))
             tx, ty = (int(p.x), ly) if abs(int(p.x) - lx) <= abs(int(p.y) - ly) else (lx, int(p.y))
-            emit(_boss_safe_move(lx, ly, tx, ty, core, puffs, min_core=60, min_puff=28)); continue
+            emit(_boss_safe_move(lx, ly, tx, ty, core, puffs, min_core=min_core - 2, min_puff=min_puff)); continue
 
         slot, dx, dy = int(core.slot), int(core.x) - lx, int(core.y) - ly
         dist = max(abs(dx), abs(dy))
         if int(ram[0x0F70 + slot]) > 0 or int(ram[0x0EF0 + slot]) > 0:
             tx, ty = _boss_orbit(lx, ly, core, ()); emit(_boss_safe_move(lx, ly, tx, ty, core, (), min_core=64))
         elif 16 <= dist <= 30 and slash_cd == 0:
-            d = _dir_chord(dx, dy); emit(chord(d)); emit(chord(f"{d}+B")); emit(chord("B")); slash_cd = 12
+            d = _dir_chord(dx, dy); emit(chord(d)); emit(chord(f"{d}+B")); emit(chord("B")); slash_cd = max(8, slash_cd_set)
         elif dist < 20:
             tx, ty = _boss_orbit(lx, ly, core, ()); emit(_boss_safe_move(lx, ly, tx, ty, core, (), min_core=36))
         else:
@@ -414,13 +386,14 @@ def _play_arrghus_0006(session: Any) -> tuple[str, int]:
     before = s.frame_count
     _equip_menu_item(s, ITEM_HOOKSHOT, reason="arrghus_equip_hook")
     start_blob, best = s.save_state(), None
-    for ew in (0, 6, 12, 18, 24, 32):
-        got = _arrghus_trial(s.env, start_blob, ew)
-        if got is not None:
-            cand = (got[0], -len(got[1]), got[1])
-            best = cand if (best is None or (cand[0], cand[1]) > (best[0], best[1])) else best
-            if got[0] >= 48:
-                break
+    for min_core, min_puff, hcd, scd in ((54, 24, 14, 7), (62, 28, 20, 10)):
+        for ew in (0, 6, 12, 18, 24, 32):
+            got = _arrghus_trial(s.env, start_blob, ew, min_core=min_core, min_puff=min_puff, hook_cd_set=hcd, slash_cd_set=scd)
+            if got is not None:
+                cand = (-len(got[1]), got[0], got[1])
+                best = cand if (best is None or (cand[0], cand[1]) > (best[0], best[1])) else best
+        if best is not None:
+            break
     s.load_state(start_blob)
     if best is None:
         raise TimeoutError("Arrghus clean controller failed across all entry timings")
@@ -455,18 +428,29 @@ def _solve_swamp_slice(
     chords = tuple(dict.fromkeys((*WALK_CHORDS, "A", "B", "U+B", "D+B", "L+B", "R+B", *extra_chords)))
     start_blob, hp0, sync_out = s.save_state(), int(s.wram()[0xF36D]), []
 
-    for shift in (0, 4, 8, 14, 22, 32, -1, 1, -2, 2):
-        acts = _run_tas_pass(s.env, start_blob, bundle, rows, hp0=hp0, allow_damage=allow_damage, max_frames=budget, shift=shift, equip_after_text=equip_after_text, sync_out=sync_out)
-        if acts is not None:
-            s.load_state(start_blob); s.step_actions(acts, reason=f"{slice_path.stem}_direct")
-            return "direct_skip_menu", s.frame_count - before
-
-    for iw in (0, 1):
-        for aw, ud in ((0, "L"), (0, "R"), (4, "L"), (4, "R"), (2, "L")):
-            acts = _run_tas_pass(s.env, start_blob, bundle, rows, hp0=hp0, allow_damage=allow_damage, max_frames=budget + 300, shift=iw, equip_after_text=equip_after_text, guided=True, align_walk=aw, unstick_dir=ud)
+    for allow_dmg_pass in ((False, True) if allow_damage else (False,)):
+        for shift in (0, 4, 8, 14, 22, 32, -1, 1, -2, 2):
+            acts = _run_tas_pass(s.env, start_blob, bundle, rows, hp0=hp0, allow_damage=allow_dmg_pass, max_frames=budget, shift=shift, equip_after_text=equip_after_text, sync_out=sync_out)
             if acts is not None:
-                s.load_state(start_blob); s.step_actions(acts, reason=f"{slice_path.stem}_guided")
-                return f"guided_{iw}_{aw}_{ud}", s.frame_count - before
+                s.load_state(start_blob); s.step_actions(acts, reason=f"{slice_path.stem}_direct")
+                return "direct_skip_menu", s.frame_count - before
+
+        best_g: tuple[int, int, str, np.ndarray] | None = None
+        for iw in (0, 1, 4, 8, 16):
+            for aw, ud in ((0, "L"), (0, "R"), (4, "L"), (4, "R"), (2, "L")):
+                acts = _run_tas_pass(s.env, start_blob, bundle, rows, hp0=hp0, allow_damage=allow_dmg_pass, max_frames=budget + 300, shift=iw, equip_after_text=equip_after_text, guided=True, align_walk=aw, unstick_dir=ud)
+                if acts is not None:
+                    hp_end = int(s.env.data.memory.blocks[0x7E0000][0xF36D])
+                    cand = (hp_end, -len(acts), f"guided_{iw}_{aw}_{ud}", acts)
+                    if best_g is None or (cand[0], cand[1]) > (best_g[0], best_g[1]):
+                        best_g = cand
+                    if hp_end >= hp0:
+                        break
+            if best_g is not None and best_g[0] >= hp0:
+                break
+        if best_g is not None:
+            s.load_state(start_blob); s.step_actions(best_g[3], reason=f"{slice_path.stem}_guided")
+            return best_g[2], s.frame_count - before
 
     sync_seed = (sync_out[0][1], sync_out[0][2], sync_out[0][3]) if sync_out and sync_out[0][0] >= 24 else None
     attempts = ([("seeded", sync_seed[0], sync_seed[2], rows[sync_seed[1]:])] if sync_seed else []) + [("full", start_blob, np.zeros((0, 12), dtype=np.int8), rows)]
@@ -594,24 +578,27 @@ def verify_swamp_replay(actions: np.ndarray, *, start_state: Path = START_STATE,
 def _run_cli() -> None:
     p = argparse.ArgumentParser(description="Build/run Swamp Palace clean legs")
     p.add_argument("--start", type=int, default=1); p.add_argument("--end", type=int, default=len(SWAMP_SPECS))
+    p.add_argument("--start-state", type=Path, default=START_STATE)
+    p.add_argument("--out-dir", type=Path, default=RECORDING_DIR)
     p.add_argument("--jobs", type=int, default=DEFAULT_JOBS); p.add_argument("--verify", action="store_true")
     args = p.parse_args()
-    RECORDING_DIR.mkdir(parents=True, exist_ok=True)
+    out_dir: Path = args.out_dir
+    out_dir.mkdir(parents=True, exist_ok=True)
     jobs = max(1, min(int(args.jobs), DEFAULT_JOBS))
 
     if args.verify:
-        full_acts = np.concatenate([np.load(RECORDING_DIR / f"{spec.slice_path.stem}.npz")["actions"] for spec in SWAMP_SPECS], axis=0)
-        np.savez_compressed(RECORDING_DIR / "swamp_full.npz", actions=full_acts)
-        res = verify_swamp_replay(full_acts, start_state=START_STATE, save_final_state=RECORDING_DIR / "swamp_done_ow7b.state")
-        (RECORDING_DIR / "summary.json").write_text(json.dumps(res, indent=2) + "\n", encoding="utf-8")
+        full_acts = np.concatenate([np.load(out_dir / f"{spec.slice_path.stem}.npz")["actions"] for spec in SWAMP_SPECS], axis=0)
+        np.savez_compressed(out_dir / "swamp_full.npz", actions=full_acts)
+        res = verify_swamp_replay(full_acts, start_state=args.start_state, save_final_state=out_dir / "swamp_done_ow7b.state")
+        (out_dir / "summary.json").write_text(json.dumps(res, indent=2) + "\n", encoding="utf-8")
         print("VERIFY:", json.dumps(res, indent=2), flush=True)
         if not res["ok"]:
             raise SystemExit(1)
         return
 
-    prog_path = RECORDING_DIR / "progress.json"
+    prog_path = out_dir / "progress.json"
     progress: dict[str, Any] = json.loads(prog_path.read_text(encoding="utf-8")) if prog_path.exists() else {"legs": {}}
-    prev_state = START_STATE if args.start <= 1 else (RECORDING_DIR / f"{SWAMP_SPECS[args.start - 2].slice_path.stem}.state")
+    prev_state = args.start_state if args.start <= 1 else (out_dir / f"{SWAMP_SPECS[args.start - 2].slice_path.stem}.state")
     env = make_alttp_env("NONE"); env.reset(); env.em.set_state(load_state_file(prev_state))
     session = ControllerSession(env)
     try:
@@ -621,8 +608,8 @@ def _run_cli() -> None:
             print(f"[swamp] leg {idx:02d}/{len(SWAMP_SPECS)} ({spec.name} / {stem}) ...", flush=True)
             strat, _ = _run_spec(session, spec, jobs=jobs)
             acts = session.recorded_actions()[before:]
-            np.savez_compressed(RECORDING_DIR / f"{stem}.npz", actions=acts)
-            save_state_file(RECORDING_DIR / f"{stem}.state", bytes(env.em.get_state()))
+            np.savez_compressed(out_dir / f"{stem}.npz", actions=acts)
+            save_state_file(out_dir / f"{stem}.state", bytes(env.em.get_state()))
             sm, wram = read_ram_summary(env.get_ram()), env.data.memory.blocks[0x7E0000]
             rec = {
                 "leg": idx, "name": spec.name, "slice": stem, "strategy": strat, "frames": int(len(acts)),

@@ -26,7 +26,15 @@ import numpy as np
 
 from alttp.paths import GAME_DIR
 from alttp.routes.light_world.tas_runner import load_slice_bundle, solve_tas_slice
-from alttp.routes.runtime import ControllerSession, make_alttp_env
+from alttp.routes.runtime import (
+    ControllerSession,
+    SessionCompat as _SessionCompat,
+    compat_session as _compat,
+    load_state_file,
+    make_alttp_env,
+    save_state_file,
+    u16 as _u16,
+)
 from alttp.routes.skills.beam import BeamSpec, WALK_CHORDS, _features, chord, play_beam
 from alttp.splice.assemble import guard_clean_replay, read_ram_summary
 
@@ -49,67 +57,8 @@ _KIKI_ESCORT_WPS: tuple[tuple[int, int], ...] = (
 )
 
 
-class _SessionCompat:
-    """Adapter ensuring ``_LegSession`` exposes ``ControllerSession`` methods."""
-
-    def __init__(self, session: Any) -> None:
-        self._s = session
-
-    def recorded_actions(self) -> np.ndarray:
-        fn = getattr(self._s, "recorded_actions", None)
-        if callable(fn):
-            return fn()
-        acts = getattr(self._s, "actions", ())
-        return acts if isinstance(acts, np.ndarray) else (np.zeros((0, 12), dtype=np.int8) if not acts else np.stack(acts, axis=0).astype(np.int8, copy=True))
-
-    @property
-    def frame_count(self) -> int:
-        fc = getattr(self._s, "frame_count", None)
-        return int(fc) if fc is not None else int(len(self.recorded_actions()))
-
-    def wram(self) -> bytes | bytearray:
-        fn = getattr(self._s, "wram", None)
-        return fn() if callable(fn) else self._s.env.data.memory.blocks[0x7E0000]
-
-    def save_state(self) -> bytes:
-        fn = getattr(self._s, "save_state", None)
-        return fn() if callable(fn) else bytes(self._s.env.em.get_state())
-
-    def load_state(self, blob: bytes) -> None:
-        fn = getattr(self._s, "load_state", None)
-        fn(blob) if callable(fn) else self._s.env.em.set_state(blob)
-
-    def step_actions(self, actions: Any, *, reason: str = "replay") -> None:
-        fn = getattr(self._s, "step_actions", None)
-        if callable(fn):
-            fn(actions, reason=reason)
-        else:
-            for row in np.asarray(actions, dtype=np.int8):
-                self._s.step(row, reason=reason)
-
-    def __getattr__(self, name: str) -> Any:
-        return getattr(self._s, name)
-
-
-def _compat(session: Any) -> Any:
-    return session if (hasattr(session, "recorded_actions") and hasattr(session, "wram") and hasattr(session, "step_actions")) else _SessionCompat(session)
-
 def _cap_jobs(jobs: int) -> int:
     return max(1, min(int(jobs), DEFAULT_JOBS))
-
-def load_state_file(path: Path | str) -> bytes:
-    """Read a raw or gzip-compressed ``stable-retro`` ``.state`` checkpoint."""
-    raw = Path(path).read_bytes()
-    return gzip.decompress(raw) if raw[:2] == b"\x1f\x8b" else raw
-
-def save_state_file(path: Path | str, blob: bytes) -> None:
-    """Write a gzip-compressed ``stable-retro`` ``.state`` checkpoint."""
-    out = Path(path)
-    out.parent.mkdir(parents=True, exist_ok=True)
-    out.write_bytes(gzip.compress(blob, compresslevel=6))
-
-def _u16(ram: bytes | bytearray, addr: int) -> int:
-    return int(ram[addr]) | (int(ram[addr + 1]) << 8)
 
 
 def _leg_entry(leg: str, strategy: str, frames: int, sm: dict[str, Any], hp_start: int) -> dict[str, Any]:

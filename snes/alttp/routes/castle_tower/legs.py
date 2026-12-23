@@ -13,7 +13,6 @@ Every ``play_ct_*`` callable accepts either
 from __future__ import annotations
 
 import argparse
-import gzip
 import json
 from pathlib import Path
 from typing import Any, Callable, Sequence
@@ -23,8 +22,17 @@ import numpy as np
 from alttp.paths import GAME_DIR
 from alttp.primitives import active_sprites
 from alttp.rollout import PlannedPress, PolicyGuard, strike_if_safe
-from alttp.routes.runtime import ControllerSession, make_alttp_env
-from alttp.routes.skills.beam import BeamSpec, WALK_CHORDS, _features, chord, play_beam
+from alttp.routes.runtime import (
+    ControllerSession,
+    SessionCompat as _SessionCompat,
+    chord,
+    compat_session as _compat,
+    load_state_file,
+    make_alttp_env,
+    s8 as _s8,
+    save_state_file,
+)
+from alttp.routes.skills.beam import BeamSpec, WALK_CHORDS, _features, play_beam
 from alttp.splice.assemble import guard_clean_replay, read_ram_summary
 
 SLICE_DIR = GAME_DIR / "tas" / "slices" / "cal_statue_100"
@@ -33,43 +41,6 @@ START_STATE = RECORDING_DIR / "castle_tower_dev_entry.state"
 DEFAULT_JOBS = 12
 _CT_ENEMIES = frozenset({0x41, 0x42, 0x43, 0x44, 0x45, 0x46, 0x47, 0x48, 0x49, 0x4A, 0x6A, 0x6F, 0x9B})
 
-
-# ---------------------------------------------------------------- helpers
-class _SessionCompat:
-    """Adapter ensuring ``_LegSession`` exposes ``recorded_actions()``."""
-
-    def __init__(self, session: Any) -> None:
-        self._s = session
-
-    def recorded_actions(self) -> np.ndarray:
-        fn = getattr(self._s, "recorded_actions", None)
-        if callable(fn):
-            return fn()
-        acts = getattr(self._s, "actions", ())
-        if isinstance(acts, np.ndarray):
-            return acts
-        return np.zeros((0, 12), dtype=np.int8) if not acts else np.stack(acts, axis=0).astype(np.int8, copy=True)
-
-    def __getattr__(self, name: str) -> Any:
-        return getattr(self._s, name)
-
-
-def _compat(session: Any) -> Any:
-    return session if hasattr(session, "recorded_actions") else _SessionCompat(session)
-
-def load_state_file(path: Path | str) -> bytes:
-    """Read a raw or gzip-compressed ``stable-retro`` ``.state`` checkpoint."""
-    raw = Path(path).read_bytes()
-    return gzip.decompress(raw) if raw[:2] == b"\x1f\x8b" else raw
-
-def save_state_file(path: Path | str, blob: bytes) -> None:
-    """Write a gzip-compressed ``stable-retro`` ``.state`` checkpoint."""
-    out = Path(path); out.parent.mkdir(parents=True, exist_ok=True)
-    out.write_bytes(gzip.compress(blob, compresslevel=6))
-
-def _s8(val: int) -> int:
-    v = int(val) & 0xFF
-    return v - 256 if v >= 128 else v
 
 def _make_guard(env: Any, *, horizon: int = 10, detours: tuple[int, ...] = (4, 8), reach: int = 28) -> tuple[PlannedPress, PolicyGuard]:
     holder = PlannedPress()

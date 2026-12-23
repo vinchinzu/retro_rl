@@ -9,7 +9,6 @@ and read-only WRAM inspection (zero RAM writes, zero state loads in replay).
 from __future__ import annotations
 
 import argparse
-import gzip
 import json
 from dataclasses import dataclass
 from pathlib import Path
@@ -19,8 +18,16 @@ import numpy as np
 
 from alttp.paths import GAME_DIR
 from alttp.routes.light_world.tas_runner import MAX_WORKERS, SliceBundle, advance_dialogue, contract_satisfied, load_slice_bundle
-from alttp.routes.runtime import ControllerSession, make_alttp_env
-from alttp.routes.skills.beam import chord
+from alttp.routes.runtime import (
+    ControllerSession,
+    SessionCompat as _SessionCompat,
+    chord,
+    compat_session as _compat,
+    load_state_file,
+    make_alttp_env,
+    save_state_file,
+    u16 as _u16,
+)
 from alttp.routes.skills.tas_follow import _step, pad_action
 from alttp.splice.assemble import guard_clean_replay, read_ram_summary
 
@@ -31,22 +38,6 @@ ITEM_BOW, ITEM_BOMBS, ITEM_LAMP, ITEM_HAMMER, ITEM_MIRROR = 1, 4, 11, 12, 20
 POD_BIG_KEY_MASK, CRYSTAL_1_MASK = 0x0200, 0x02
 
 
-class _SessionCompat:
-    """Adapter ensuring ``_LegSession`` exposes ``recorded_actions()``."""
-    def __init__(self, session: Any) -> None: self._s = session
-    def recorded_actions(self) -> np.ndarray:
-        fn = getattr(self._s, "recorded_actions", None)
-        if callable(fn): return fn()
-        acts = getattr(self._s, "actions", ())
-        return acts if isinstance(acts, np.ndarray) else (np.zeros((0, 12), dtype=np.int8) if not acts else np.stack(acts, axis=0).astype(np.int8, copy=True))
-    def __getattr__(self, name: str) -> Any: return getattr(self._s, name)
-
-def _compat(session: Any) -> Any: return session if hasattr(session, "recorded_actions") else _SessionCompat(session)
-def load_state_file(path: Path | str) -> bytes:
-    raw = Path(path).read_bytes(); return gzip.decompress(raw) if raw[:2] == b"\x1f\x8b" else raw
-def save_state_file(path: Path | str, blob: bytes) -> None:
-    out = Path(path); out.parent.mkdir(parents=True, exist_ok=True); out.write_bytes(gzip.compress(blob, compresslevel=6))
-def _u16(ram: bytes | bytearray, addr: int) -> int: return int(ram[addr]) | (int(ram[addr + 1]) << 8)
 def _xy(ram: bytes | bytearray) -> tuple[int, int]: return _u16(ram, 0x0022), _u16(ram, 0x0020)
 def _spr_xy(ram: bytes | bytearray, slot: int) -> tuple[int, int]:
     return int(ram[0x0D10 + slot]) | (int(ram[0x0D30 + slot]) << 8), int(ram[0x0D00 + slot]) | (int(ram[0x0D20 + slot]) << 8)

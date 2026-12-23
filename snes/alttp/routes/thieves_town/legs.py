@@ -12,7 +12,6 @@ from __future__ import annotations
 
 import argparse
 from dataclasses import dataclass
-import gzip
 import json
 from pathlib import Path
 from typing import Any, Callable, Sequence
@@ -22,8 +21,23 @@ import numpy as np
 from alttp.paths import GAME_DIR
 from alttp.primitives import active_sprites
 from alttp.routes.light_world.tas_runner import MAX_WORKERS, SliceBundle, advance_dialogue, contract_satisfied, load_slice_bundle
-from alttp.routes.runtime import ControllerSession, make_alttp_env
-from alttp.routes.skills.beam import BeamSpec, WALK_CHORDS, chord, play_beam
+from alttp.routes.runtime import (
+    ControllerSession,
+    SessionCompat as _SessionCompat,
+    chord,
+    compat_session as _compat,
+    load_state_file,
+    make_alttp_env,
+    s8 as _s8,
+    save_state_file,
+    steer_xy,
+    u16 as _u16,
+)
+
+
+def _steer_xy(dx: int, dy: int, dead: int = 0) -> np.ndarray:
+    return steer_xy(dx, dy, dead)
+from alttp.routes.skills.beam import BeamSpec, WALK_CHORDS, play_beam
 from alttp.routes.skills.tas_follow import Follow, TasLeg, _step, pad_action, play_tas_follow
 from alttp.splice.assemble import guard_clean_replay, read_ram_summary
 
@@ -42,29 +56,6 @@ _BLIND_PERIM = ((6444, 5428), (6520, 5428), (6596, 5428), (6596, 5494), (6596, 5
 _MOVE_CANDS = (("-", 0, 0), ("U", 0, -2), ("D", 0, 2), ("L", -2, 0), ("R", 2, 0), ("U+L", -2, -2), ("U+R", 2, -2), ("D+L", -2, 2), ("D+R", 2, 2))
 
 
-class _SessionCompat:
-    """Adapter ensuring ``_LegSession`` exposes ``recorded_actions()``."""
-    def __init__(self, session: Any) -> None: self._s = session
-    def recorded_actions(self) -> np.ndarray:
-        fn = getattr(self._s, "recorded_actions", None)
-        if callable(fn): return fn()
-        acts = getattr(self._s, "actions", ())
-        return acts if isinstance(acts, np.ndarray) else (np.zeros((0, 12), dtype=np.int8) if not acts else np.stack(acts, axis=0).astype(np.int8, copy=True))
-    def __getattr__(self, name: str) -> Any: return getattr(self._s, name)
-
-def _compat(session: Any) -> Any:
-    return session if hasattr(session, "recorded_actions") else _SessionCompat(session)
-
-def load_state_file(path: Path | str) -> bytes:
-    """Read a raw or gzip-compressed ``stable-retro`` ``.state`` checkpoint."""
-    raw = Path(path).read_bytes()
-    return gzip.decompress(raw) if raw[:2] == b"\x1f\x8b" else raw
-
-def save_state_file(path: Path | str, blob: bytes) -> None:
-    """Write a gzip-compressed ``stable-retro`` ``.state`` checkpoint."""
-    out = Path(path); out.parent.mkdir(parents=True, exist_ok=True)
-    out.write_bytes(gzip.compress(blob, compresslevel=6))
-
 def ensure_dev_start_state(*, force: bool = False) -> Path:
     """Create local dev start state from ``ThievesTownEntry.state`` fixing synthetic-pin bits once."""
     if START_STATE.exists() and not force: return START_STATE
@@ -79,17 +70,6 @@ def ensure_dev_start_state(*, force: bool = False) -> Path:
     finally:
         env.close()
     return START_STATE
-
-def _u16(ram: bytes | bytearray, addr: int) -> int: return int(ram[addr]) | (int(ram[addr + 1]) << 8)
-def _s8(v: int) -> int: return v - 256 if v >= 128 else v
-
-def _steer_xy(dx: int, dy: int, dead: int = 0) -> np.ndarray:
-    act = np.zeros(12, dtype=np.int8)
-    if dx < -dead: act[6] = 1
-    elif dx > dead: act[7] = 1
-    if dy < -dead: act[4] = 1
-    elif dy > dead: act[5] = 1
-    return act
 
 def _dir_chord(dx: int, dy: int) -> str:
     return ("R" if dx > 0 else "L") if abs(dx) >= abs(dy) else ("D" if dy > 0 else "U")

@@ -22,6 +22,11 @@ DOCS_DIR = GAME_DIR / "docs"
 REFS_DIR = GAME_DIR / "refs"
 MAPS_DIR = GAME_DIR / "maps"
 
+# Multi-seed patched ALTTPR corpus (gitignored under repo-root roms/).
+CORPUS_DIR = REPO_ROOT / "roms" / "alttp_rando"
+MANIFEST_PATH = CORPUS_DIR / "manifest.json"
+BASE_BPS_DIR = CORPUS_DIR / "base"
+
 # Japanese 1.0 only (samus.link xxHash32 seed SMZ3 = 0x534D5A33 → 0x8AC8FD15).
 SHARED_Z3_JP_ROM = REPO_ROOT / "roms" / "zelda3_jp.sfc"
 # Alias used by local setup; always JP.

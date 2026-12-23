@@ -28,14 +28,17 @@ from alttp.routes.dark_world_ow.pod_to_swamp import (
     DEFAULT_JOBS,
     _cap_jobs,
     _compat,
+    _exit_indoor_south,
     _heal_at_links_house,
     _leg_entry,
     _ow_cross,
     _ow_wps,
     _pick_best_hp,
+    _save_and_quit,
     _step_n,
     _u16,
     _use_mirror_to_lw,
+    _walk_indoor,
     load_state_file,
     save_state_file,
 )
@@ -77,19 +80,26 @@ _LAKE_HYLIA_TO_ISLAND_WPS: tuple[tuple[int, int], ...] = (
 
 
 def play_s2i_01_40_mirror_to_2c(session: Any, *, jobs: int = DEFAULT_JOBS) -> dict[str, Any]:
-    """Leg 1: Magic Mirror on ``OW 0x40`` -> ``LW 0x00 .. 0x2C`` + heal to full HP at Link's House."""
+    """Leg 1: Magic Mirror ``OW 0x40 -> LW 0x00`` -> Save & Quit Link's House (grab 3 heart pots -> ``OW 0x2C``)."""
     del jobs
     s = _compat(session)
     hp0, f0 = int(s.wram()[0xF36D]), s.frame_count
     _use_mirror_to_lw(s, want_screen=0x00, reason="s2i_01_mirror_00")
-    for tgt, xy, d in _00_TO_2C_HOPS:
-        if tgt == 0x2A:
-            # On 0x29 (Library), hop cleanly south over the ledge at (880, 2760) avoiding the bush at (928, 2704)!
-            _ow_wps(s, ((904, 2680), (880, 2760)), tol=8, max_frames=400, reason="s2i_01_29_clear_bush")
-        _ow_cross(s, tgt, xy, d, reason=f"s2i_01_to_{tgt:02x}")
-    max_hp = int(s.wram()[0xF36C])
-    _heal_at_links_house(s, min_hp=max_hp, reason="s2i_01_heal")
-    return _leg_entry("s2i_01_40_mirror_to_2c", "mirror_to_2c_heal", s.frame_count - f0, read_ram_summary(s.env.get_ram()), s.wram(), hp0)
+    _save_and_quit(s, choice=0, exit_door=False, reason="s2i_01_sq_lh")
+    # Grab the 3 heart pots (+24 HP -> ~80/88 HP) inside Link's House before exiting south to OW 0x2C.
+    _walk_indoor(s, 2344, 8588, tol=1, reason="s2i_01_pots_pos")
+    for k in range(210):
+        ram = s.wram()
+        if int(ram[0x10]) == 7 and int(ram[0x11]) == 0 and _u16(ram, 0x20) <= 8526:
+            break
+        lx = _u16(ram, 0x22)
+        mv = "U+R" if lx < 2343 else ("U+L" if lx > 2345 else "U")
+        s.step(chord(f"{mv}+A") if (k % 22 in (6, 7)) else chord(mv), reason="s2i_01_pots")
+    _step_n(s, "U", 16, "s2i_01_grab3")
+    for xy in ((2344, 8588), (2424, 8588), (2424, 8656)):
+        _walk_indoor(s, xy[0], xy[1], tol=2, reason="s2i_01_out")
+    _exit_indoor_south(s, door_x=2424, want_screen=0x2C, min_y=2808, reason="s2i_01_exit")
+    return _leg_entry("s2i_01_40_mirror_to_2c", "mirror_sq_lh_pots", s.frame_count - f0, read_ram_summary(s.env.get_ram()), s.wram(), hp0)
 
 
 def play_s2i_02_2c_to_35_island(session: Any, *, jobs: int = DEFAULT_JOBS) -> dict[str, Any]:
@@ -203,9 +213,10 @@ def verify_skull_to_ice_replay(
         for row in np.asarray(actions, dtype=np.int8):
             env.step(row)
             ram = env.data.memory.blocks[0x7E0000]
-            hp = int(ram[0xF36D])
-            min_hp = min(min_hp, hp)
-            if int(ram[0x0010]) == 0x12 or hp <= 0:
+            mode, hp = int(ram[0x0010]), int(ram[0xF36D])
+            if mode in (0x07, 0x09):
+                min_hp = min(min_hp, hp)
+            if mode == 0x12 or (mode in (0x07, 0x09) and hp <= 0):
                 deaths += 1
         wram, summary = env.data.memory.blocks[0x7E0000], read_ram_summary(env.get_ram())
         summary.update({

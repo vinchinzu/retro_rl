@@ -14,7 +14,6 @@ from __future__ import annotations
 
 import argparse
 from dataclasses import dataclass
-import gzip
 import json
 from pathlib import Path
 from typing import Any, Callable, Sequence
@@ -23,61 +22,32 @@ import numpy as np
 
 from alttp.paths import GAME_DIR
 from alttp.routes.light_world.tas_runner import MAX_WORKERS
-from alttp.routes.runtime import ControllerSession, make_alttp_env
-from alttp.routes.skills.beam import chord
+from alttp.routes.runtime import (
+    ControllerSession,
+    SessionCompat as _SessionCompat,
+    chord,
+    compat_session as _compat,
+    load_state_file,
+    make_alttp_env,
+    save_state_file,
+    steer_xy,
+    u16 as _u16,
+)
+
+
+def _steer_xy(dx: int, dy: int, dead: int = 0) -> np.ndarray:
+    return steer_xy(dx, dy, dead)
 from alttp.routes.skills.tas_follow import _step
 from alttp.splice.assemble import guard_clean_replay, read_ram_summary
 
 RECORDING_DIR = GAME_DIR / "recordings" / "skull_woods_c9_dev"
 START_STATE = RECORDING_DIR / "skull_woods_dev_entry.state"
 DEFAULT_JOBS = min(4, MAX_WORKERS)
-ITEM_HOOKSHOT, ITEM_BOMBS, ITEM_FIRE_ROD, ITEM_MIRROR = 3, 4, 6, 20
+ITEM_HOOKSHOT, ITEM_BOMBS, ITEM_FIRE_ROD, ITEM_LAMP, ITEM_MIRROR = 3, 4, 6, 11, 20
 SKULL_BIG_KEY_MASK, CRYSTAL_3_MASK = 0x0080, 0x40
 
 
-class _SessionCompat:
-    """Adapter ensuring ``_LegSession`` exposes ``recorded_actions()``."""
-
-    def __init__(self, session: Any) -> None:
-        self._s = session
-
-    def recorded_actions(self) -> np.ndarray:
-        fn = getattr(self._s, "recorded_actions", None)
-        if callable(fn):
-            return fn()
-        acts = getattr(self._s, "actions", ())
-        return acts if isinstance(acts, np.ndarray) else (
-            np.zeros((0, 12), dtype=np.int8) if not acts else np.stack(acts, axis=0).astype(np.int8, copy=True)
-        )
-
-    def __getattr__(self, name: str) -> Any:
-        return getattr(self._s, name)
-
-
-def _compat(session: Any) -> Any:
-    return session if hasattr(session, "recorded_actions") else _SessionCompat(session)
-
-
-def load_state_file(path: Path | str) -> bytes:
-    """Read a raw or gzip-compressed ``stable-retro`` ``.state`` checkpoint."""
-    raw = Path(path).read_bytes()
-    return gzip.decompress(raw) if raw[:2] == b"\x1f\x8b" else raw
-
-
-def save_state_file(path: Path | str, blob: bytes) -> None:
-    """Write a gzip-compressed ``stable-retro`` ``.state`` checkpoint."""
-    out = Path(path)
-    out.parent.mkdir(parents=True, exist_ok=True)
-    out.write_bytes(gzip.compress(blob, compresslevel=6))
-
-
-def _u16(ram: bytes | bytearray, addr: int) -> int: return int(ram[addr]) | (int(ram[addr + 1]) << 8)
 def _sxy(r: bytes | bytearray, i: int) -> tuple[int, int]: return int(r[0x0D10 + i]) | (int(r[0x0D30 + i]) << 8), int(r[0x0D00 + i]) | (int(r[0x0D20 + i]) << 8)
-
-def _steer_xy(dx: int, dy: int, dead: int = 0) -> np.ndarray:
-    act = np.zeros(12, dtype=np.int8)
-    act[6], act[7], act[4], act[5] = int(dx < -dead), int(dx > dead), int(dy < -dead), int(dy > dead)
-    return act
 
 def _hold(session: Any, name: str, n: int, reason: str = "hold") -> None:
     act = chord(name)
@@ -325,10 +295,10 @@ def _play_57_key1_to_ow40(session: Any, *, jobs: int = DEFAULT_JOBS) -> tuple[st
 
 
 def _search_wait(
-    s: Any, fn: Callable[[Any], None], waits: Sequence[int], *, target_hp: int | None = None, reason: str = "search",
+    s: Any, fn: Callable[[Any], None], waits: Sequence[int], *, target_hp: int | None = None, min_magic: int = 0, reason: str = "search",
 ) -> None:
     """Try small zero-death entry waits via rollback search and replay the chosen tape cleanly."""
-    blob, best_acts, best_hp, last_err = s.save_state(), None, -1, None
+    blob, best_acts, best_score, last_err = s.save_state(), None, (-1, -1), None
     for w in waits:
         s.load_state(blob)
         sub = ControllerSession(s.env)
@@ -348,10 +318,11 @@ def _search_wait(
             if died:
                 last_err = RuntimeError(f"{reason}: died (w={w})")
                 continue
-            hp = int(s.wram()[0xF36D])
-            if hp > best_hp:
-                best_hp, best_acts = hp, acts
-            if target_hp is None or hp >= target_hp:
+            hp, mag = int(s.wram()[0xF36D]), int(s.wram()[0xF36E])
+            score = (min(mag, min_magic), hp) if min_magic > 0 else (0, hp)
+            if score > best_score:
+                best_score, best_acts = score, acts
+            if (target_hp is None or hp >= target_hp) and mag >= min_magic:
                 break
         except Exception as exc:
             last_err = exc
@@ -366,7 +337,7 @@ def _play_ow40_to_sec2(session: Any, *, jobs: int = DEFAULT_JOBS) -> tuple[str, 
     del jobs
     s, before = _compat(session), session.frame_count
     _equip_menu_item(s, ITEM_HOOKSHOT, reason="04_eq_hs")
-    _search_wait(s, lambda sub: _ow40_ribcage_to_sec2(sub, "04_rib"), (0, 40), target_hp=int(s.wram()[0xF36D]), reason="04_rib")
+    _search_wait(s, lambda sub: _ow40_ribcage_to_sec2(sub, "04_rib"), (0, 16, 32, 48, 64, 80), target_hp=int(s.wram()[0xF36D]), reason="04_rib")
     return "ow40_to_57bl", s.frame_count - before
 
 
@@ -471,13 +442,11 @@ def _play_57_bigkey_to_ow40(session: Any, *, jobs: int = DEFAULT_JOBS) -> tuple[
     """Leg 05: 0x0057 BL statue pull -> 0x0057 TL Big Key ($F366 & 0x0080) -> OW 0x40 (584, 587)."""
     del jobs
     s, before = _compat(session), session.frame_count
-    _search_wait(s, _try_57_bigkey_to_ow40, (0, 35, 15, 50, 25, 45), reason="05_bigkey")
+    _search_wait(s, _try_57_bigkey_to_ow40, (0, 12, 24, 36, 48, 60, 75, 95), target_hp=48, reason="05_bigkey")
     return "statue_bigkey_ow40", s.frame_count - before
 
 
-def _play_ow40_to_north_hole(session: Any, *, jobs: int = DEFAULT_JOBS) -> tuple[str, int]:
-    """Leg 06: OW 0x40 (584, 587) -> reverse double ribcage -> cut 3x3 flowers -> North Hole (776, 528)."""
-    s, before = _compat(session), session.frame_count
+def _try_ow40_to_north_hole(s: Any) -> None:
     _walk_path(s, [(584, 616), (616, 504), (632, 496), (632, 324)], max_f=200, dead=2, reason="06_rev1")
     _hold(s, "R", 2, "06_sf"); _hold(s, "B", 4, "06_sl"); _hold(s, "-", 8, "06_sw")
     _walk_path(s, [(680, 324), (680, 504), (736, 504)], max_f=200, dead=2, reason="06_rev2")
@@ -486,19 +455,25 @@ def _play_ow40_to_north_hole(session: Any, *, jobs: int = DEFAULT_JOBS) -> tuple
         _walk_to(s, tx, 504, max_f=45, dead=2, reason="06_rx")
     _hold(s, "D", 2, "06_df"); _hold(s, "B", 3, "06_dc"); _hold(s, "-", 6, "06_dw")
     _enter_ow_portal(s, 776, 528, 0x0058, max_f=360, reason="06_drop")
+
+
+def _play_ow40_to_north_hole(session: Any, *, jobs: int = DEFAULT_JOBS) -> tuple[str, int]:
+    """Leg 06: OW 0x40 (584, 587) -> reverse double ribcage -> cut 3x3 flowers -> North Hole (776, 528)."""
+    del jobs
+    s, before = _compat(session), session.frame_count
+    _search_wait(s, _try_ow40_to_north_hole, (0, 16, 32, 48, 64), target_hp=int(s.wram()[0xF36D]), reason="06_north_hole")
     return "ow40_north_hole_58tr", s.frame_count - before
 
 
-def _grab_58tr_hearts(s: Any, reason: str) -> None:
+def _grab_58tr_hearts(s: Any, reason: str, *, return_center: bool = True) -> None:
     _lift_pot(s, "R", push_f=10, reason=f"{reason}_rp")
     _walk_path(s, [(4528, 2665), (4496, 2665), (4480, 2665)], max_f=50, dead=1, reason=f"{reason}_h1")
     _lift_pot(s, "L", push_f=10, reason=f"{reason}_lp")
-    _walk_path(s, [(4464, 2665), (4496, 2665)], max_f=50, dead=1, reason=f"{reason}_h2")
+    pts = [(4464, 2665), (4496, 2665)] if return_center else [(4464, 2665)]
+    _walk_path(s, pts, max_f=50, dead=1, reason=f"{reason}_h2")
 
 
-def _play_58_fire_rod_to_ow40(session: Any, *, jobs: int = DEFAULT_JOBS) -> tuple[str, int]:
-    """Leg 07: 0x0058 TR star flip + bomb wall -> TL lever -> BL Big Chest (Fire Rod) -> OW 0x40."""
-    s, before = _compat(session), session.frame_count
+def _try_58_fire_rod_to_ow40(s: Any) -> None:
     _wait_control(s, reason="07_wait")
     _grab_58tr_hearts(s, "07_p1")
     _lift_pot(s, "D", push_f=10, reason="07_bpot")
@@ -526,11 +501,18 @@ def _play_58_fire_rod_to_ow40(session: Any, *, jobs: int = DEFAULT_JOBS) -> tupl
         raise RuntimeError(f"07_58_fire_rod: Fire Rod missing ($F345={int(s.wram()[0xF345])})")
     # Magic Mirror warps back to 0x0058 TR (respawns pot-ring hearts!) until 72 HP, then exit via BR -> BL
     _equip_menu_item(s, ITEM_MIRROR, reason="07_eq_mir")
-    for _ in range(4):
-        _hold(s, "Y", 4, "07_mir"); _hold(s, "-", 25, "07_mir_w"); _wait_control(s, max_f=180, reason="07_mir_ctrl")
-        _grab_58tr_hearts(s, "07_p2")
-        if int(s.wram()[0xF36D]) >= 72:
+    for _ in range(5):
+        for _ in range(8):
+            _hold(s, "Y", 4, "07_mir")
+            _hold(s, "-", 12, "07_mir_w")
+            if int(s.wram()[0x11]) != 0 or int(s.wram()[0x10]) != 0x07:
+                break
+        _wait_control(s, max_f=180, reason="07_mir_ctrl")
+        _grab_58tr_hearts(s, "07_p2", return_center=False)
+        _hold(s, "-", 16, "07_p2_settle")
+        if int(s.wram()[0xF36D]) >= int(s.wram()[0xF36C]):
             break
+    _walk_to(s, 4496, 2665, max_f=40, dead=1, reason="07_p2_ctr")
     _lift_pot(s, "D", push_f=10, reason="07_bpot2")
     _hold(s, "D", 4, "07_sl2"); _hold(s, "B", 4, "07_b3"); _hold(s, "-", 10, "07_w3"); _hold(s, "B", 4, "07_b4"); _hold(s, "-", 10, "07_w4")
     _walk_path(s, [(4496, 2722), (4472, 2722), (4472, 2768)], max_f=120, dead=1, reason="07_to_br")
@@ -541,6 +523,13 @@ def _play_58_fire_rod_to_ow40(session: Any, *, jobs: int = DEFAULT_JOBS) -> tupl
     _hold(s, "L", 90, "07_enter_bl"); _wait_control(s, reason="07_bl_w")
     _walk_path(s, [(4216, 2976), (4216, 3016)], max_f=180, dead=2, reason="07_exit_walk")
     _exit_to_ow40(s, reason="07_out")
+
+
+def _play_58_fire_rod_to_ow40(session: Any, *, jobs: int = DEFAULT_JOBS) -> tuple[str, int]:
+    """Leg 07: 0x0058 TR star flip + bomb wall -> TL lever -> BL Big Chest (Fire Rod) -> OW 0x40."""
+    del jobs
+    s, before = _compat(session), session.frame_count
+    _search_wait(s, _try_58_fire_rod_to_ow40, (0, 16, 32, 48, 64), target_hp=56, reason="07_firerod")
     return "star_bomb_lever_firerod", s.frame_count - before
 
 
@@ -596,20 +585,22 @@ def _play_burn_skull_to_59(session: Any, *, jobs: int = DEFAULT_JOBS) -> tuple[s
     return "burn_skull_59", s.frame_count - before
 
 
-def _play_59_to_49(session: Any, *, jobs: int = DEFAULT_JOBS) -> tuple[str, int]:
-    """Leg 10: IN 0x0059 center bridge -> unlock north door (Key #2) -> IN 0x0049 BL."""
-    s, before = _compat(session), session.frame_count
+def _try_59_to_49(s: Any) -> None:
     _wait_control(s, reason="10_wait")
-    _hold(s, "-", 60, "10_phase")
     _dash(s, "U", 60, "D", settle=4, reason="10_dash")
     _walk_path(s, [(4728, 2860), (4720, 2860), (4720, 2744), (4728, 2744), (4728, 2624)], max_f=200, dead=1, reason="10_bridge")
     _enter_room(s, 0x0049, "U", max_f=160, reason="10_unlock")
+
+
+def _play_59_to_49(session: Any, *, jobs: int = DEFAULT_JOBS) -> tuple[str, int]:
+    """Leg 10: IN 0x0059 center bridge -> unlock north door (Key #2) -> IN 0x0049 BL."""
+    del jobs
+    s, before = _compat(session), session.frame_count
+    _search_wait(s, _try_59_to_49, (60, 0, 20, 40, 80, 100), target_hp=int(s.wram()[0xF36D]), reason="10_59_to_49")
     return "bridge_59_to_49", s.frame_count - before
 
 
-def _play_49_to_39(session: Any, *, jobs: int = DEFAULT_JOBS) -> tuple[str, int]:
-    """Leg 11: 0x0049 BL Hookshot skip -> East 4-torch Boots sprint -> 0x0049 TL -> IN 0x0039."""
-    s, before = _compat(session), session.frame_count
+def _try_49_to_39(s: Any) -> None:
     _wait_control(s, reason="11_wait")
     _equip_menu_item(s, ITEM_HOOKSHOT, reason="11_eq_hs")
     _walk_to(s, 4720, 2496, max_f=100, dead=1, reason="11_star")
@@ -617,7 +608,7 @@ def _play_49_to_39(session: Any, *, jobs: int = DEFAULT_JOBS) -> tuple[str, int]
     _lift_pot(s, "U", push_f=10, reason="11_pot1")
     _hold(s, "U", 4, "11_bf"); _hold(s, "U+Y", 6, "11_bhs"); _hold(s, "-", 20, "11_bw")
     for _ in range(3):
-        _walk_path(s, [(4720, 2448), (4744, 2436)], max_f=100, dead=1, reason="11_hs_pos")
+        _walk_path(s, [(4720, 2436), (4738, 2436)], max_f=100, dead=1, reason="11_hs_pos")
         _hold(s, "R", 4, "11_hs_f"); _hold(s, "R+Y", 6, "11_hs_fire"); _hold(s, "-", 40, "11_hs_zip")
         if _u16(s.wram(), 0x22) >= 4776:
             break
@@ -682,6 +673,13 @@ def _play_49_to_39(session: Any, *, jobs: int = DEFAULT_JOBS) -> tuple[str, int]
     _walk_path(s, [(4804, 2104), (4728, 2104)], max_f=150, dead=1, reason="11_curtain")
     _hold(s, "U", 14, "11_cf"); _hold(s, "B", 4, "11_cut"); _hold(s, "-", 14, "11_cw")
     _enter_room(s, 0x0039, "U", max_f=180, reason="11_to_39")
+
+
+def _play_49_to_39(session: Any, *, jobs: int = DEFAULT_JOBS) -> tuple[str, int]:
+    """Leg 11: 0x0049 BL Hookshot skip -> East 4-torch Boots sprint -> 0x0049 TL -> IN 0x0039."""
+    del jobs
+    s, before = _compat(session), session.frame_count
+    _search_wait(s, _try_49_to_39, (0, 12, 24, 36, 48), target_hp=int(s.wram()[0xF36D]), min_magic=64, reason="11_49_to_39")
     return "hs_4torch_49_to_39", s.frame_count - before
 
 
@@ -782,7 +780,7 @@ def _play_39_to_29(session: Any, *, jobs: int = DEFAULT_JOBS) -> tuple[str, int]
     """Leg 12: 0x0039 West key Gibdo -> unlock east door -> grab magic pot -> drop into 0x0029."""
     del jobs
     s, before = _compat(session), session.frame_count
-    _search_wait(s, _try_39_to_29, (0, 15, 45, 30, 60), reason="12_39_29")
+    _search_wait(s, _try_39_to_29, (0, 15, 45, 30, 60), target_hp=int(s.wram()[0xF36D]), reason="12_39_29")
     return "key3_39_to_mothula", s.frame_count - before
 
 
@@ -824,8 +822,8 @@ def _try_29_mothula(s: Any, *, dist: int = 52, cd_val: int = 20, spk_rad: float 
                     if ax or ay:
                         d = ("D" if by > ly else "U") if ax else ("R" if mx > lx else "L")
                         _hold(s, d, 2, "13_aim"); _hold(s, "Y", 3, "13_fire"); fire_cd = cd_val; continue
-                elif abs(lx - mx) <= 18 and 8 <= (ly - by) <= 28:
-                    _hold(s, "U", 2, "13_saim"); _hold(s, "B", 5, "13_slash"); fire_cd = 16; continue
+                elif abs(lx - mx) <= 18 and 8 <= abs(ly - by) <= 28:
+                    _hold(s, "U" if ly > by else "D", 2, "13_saim"); _hold(s, "B", 5, "13_slash"); fire_cd = 16; continue
                 elif abs(ly - by) <= 14 and 12 <= abs(lx - mx) <= 28:
                     _hold(s, "R" if mx > lx else "L", 2, "13_saim"); _hold(s, "B", 5, "13_slash"); fire_cd = 16; continue
             if mai < 2: tx, ty = 4992.0, 1400.0
@@ -844,10 +842,15 @@ def _play_29_mothula(session: Any, *, jobs: int = DEFAULT_JOBS) -> tuple[str, in
     """Leg 13: Mothula (0x0029) -> Heart Container -> Crystal 3 ($F37A & 0x40) -> OW 0x40."""
     del jobs
     s, before, blob, last_err = _compat(session), session.frame_count, session.save_state(), None
-    for dist, cd_val, spk_rad in ((52, 20, 52.0), (64, 20, 56.0), (44, 16, 56.0), (60, 18, 58.0), (56, 14, 54.0)):
+    for w, dist, cd_val, spk_rad in (
+        (0, 52, 20, 52.0), (0, 64, 20, 56.0), (0, 44, 16, 56.0), (0, 60, 18, 58.0), (0, 56, 14, 54.0),
+        (12, 52, 18, 56.0), (24, 56, 16, 56.0), (36, 48, 16, 54.0), (16, 64, 20, 58.0), (30, 52, 20, 56.0),
+    ):
         s.load_state(blob)
         sub = ControllerSession(s.env)
         try:
+            if w:
+                _hold(sub, "-", w, "13_w")
             _try_29_mothula(sub, dist=dist, cd_val=cd_val, spk_rad=spk_rad)
             s.load_state(blob)
             s.step_actions(sub.recorded_actions(), reason="13_mothula")

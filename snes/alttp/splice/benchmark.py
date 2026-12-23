@@ -38,7 +38,7 @@ from alttp.splice.assemble import (
     tape_sha256,
 )
 
-DEFAULT_CHECKPOINT_DIR = GAME_DIR / "scratch" / "splice_checkpoints"
+DEFAULT_CHECKPOINT_DIR = GAME_DIR / "recordings" / "splice_checkpoints"
 
 # Pendant bitmasks ($F374)
 PENDANT_WISDOM = 0x01   # Tower of Hera (Red)

@@ -16,20 +16,7 @@ from typing import Any, Callable, Sequence
 import numpy as np
 
 from alttp.ram import ROOM_FLAG_CHEST, SAVE_ROOM_COUNT
-from alttp.routes.runtime import ControllerSession, make_alttp_env, rollout_jobs
-
-# SNES-12 button order shared by every tape in retro_rl.
-_NAMES = ("B", "Y", "SELECT", "START", "UP", "DOWN", "LEFT", "RIGHT", "A", "X", "L", "R")
-_SHORT = {
-    "U": "UP",
-    "D": "DOWN",
-    "L": "LEFT",
-    "R": "RIGHT",
-    "SE": "SELECT",
-    "ST": "START",
-    "l": "L",
-    "r": "R",
-}
+from alttp.routes.runtime import ControllerSession, chord, make_alttp_env, rollout_jobs
 
 WALK_CHORDS: tuple[str, ...] = (
     "-", "U", "D", "L", "R", "U+L", "U+R", "D+L", "D+R",
@@ -44,27 +31,6 @@ DASH_CHORDS: tuple[str, ...] = WALK_CHORDS + (
 _TRANSITION_MODES = frozenset({0x06, 0x08, 0x0B, 0x0F, 0x10})
 _EXIT_GOALS = frozenset({"room_exit", "screen_exit", "enter_indoor", "exit_outdoor"})
 _PICKUP_GOALS = frozenset({"key", "big_key", "chest", "pendant", "crystal", "item"})
-
-
-def chord(text: str) -> np.ndarray:
-    """Parse ``"U+L+B"`` into a SNES-12 ``int8`` row; ``"-"``/``""`` is idle.
-
-    Short aliases: ``U, D, L, R`` (d-pad), ``SE`` (SELECT), ``ST`` (START),
-    ``l``/``r`` (L/R shoulders).
-    """
-    row = np.zeros(12, dtype=np.int8)
-    cleaned = text.strip()
-    if cleaned in ("", "-"):
-        return row
-    for part in cleaned.split("+"):
-        token = part.strip()
-        if not token:
-            continue
-        name = _SHORT.get(token, token)
-        if name not in _NAMES:
-            raise ValueError(f"unknown SNES button token {token!r} in chord {text!r}")
-        row[_NAMES.index(name)] = 1
-    return row
 
 
 @dataclass(frozen=True)

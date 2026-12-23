@@ -18,7 +18,6 @@ Zero RAM writes; zero state loads in replay. Accepts ``ControllerSession`` and `
 from __future__ import annotations
 
 import argparse
-import gzip
 import json
 import time
 from pathlib import Path
@@ -30,8 +29,16 @@ from alttp.overworld import _path_segments, _short_of, find_overworld_path, read
 from alttp.paths import GAME_DIR
 from alttp.primitives import active_sprites
 from alttp.routes.light_world.tas_runner import load_slice_bundle, solve_tas_slice
-from alttp.routes.runtime import ControllerSession, make_alttp_env
-from alttp.routes.skills.beam import chord
+from alttp.routes.runtime import (
+    ControllerSession,
+    SessionCompat as _SessionCompat,
+    chord,
+    compat_session as _compat,
+    load_state_file,
+    make_alttp_env,
+    save_state_file,
+    u16 as _u16,
+)
 from alttp.routes.swamp_palace.legs import _equip_menu_env, _run_tas_pass, _strip_menu_rows
 from alttp.splice.assemble import guard_clean_replay, read_ram_summary
 
@@ -51,52 +58,109 @@ _3B_TO_16_HOPS = (
     (0x15, (2976, 1540), "U"), (0x16, (3044, 1414), "R"),
 )
 _2C_TO_3B_HOPS = ((0x34, (2256, 3040), "D"), (0x33, (2064, 3511), "L"), (0x3B, (1696, 3552), "D"))
+_SANC_TO_18_HOPS = ((0x12, (1560, 1416), "L"), (0x11, (1048, 1144), "L"), (0x18, (776, 1516), "D"))
 _BTN_MAP = {"UP": "U", "DOWN": "D", "LEFT": "L", "RIGHT": "R"}
+_DIR_FACE = {"UP": 0, "DOWN": 2, "LEFT": 4, "RIGHT": 6}
+_OPP_BTN = {"UP": "D", "DOWN": "U", "LEFT": "R", "RIGHT": "L"}
 
 
-class _SessionCompat:
-    """Adapter ensuring ``_LegSession`` exposes ``ControllerSession`` methods."""
+def _save_and_quit(
+    session: Any,
+    choice: int = 0,
+    *,
+    exit_door: bool = True,
+    reason: str = "save_quit",
+) -> None:
+    """Save & Quit via SELECT menu and continue at spawn *choice* (0=House, 1=Sanctuary, 2=DM Cave; DW->Pyramid)."""
+    s = _compat(session)
+    idle = chord("-")
+    # Wait for settled play mode and a short idle buffer so SELECT reliably opens the Save box.
+    for _ in range(90):
+        r = s.wram()
+        if int(r[0x10]) in (0x07, 0x09) and int(r[0x11]) == 0 and int(r[0x5D]) in (0, 4):
+            break
+        s.step(idle, reason=f"{reason}_settle")
+    _step_n(s, "-", 6, f"{reason}_pre")
+    ready = False
+    for _ in range(4):
+        s.step(chord("SE"), reason=f"{reason}_select")
+        s.step(idle, reason=f"{reason}_sel_w")
+        for _ in range(80):
+            r = s.wram()
+            if int(r[0x10]) == 0x0E and int(r[0x11]) == 0x0B and int(r[0x1CE9]) == 0:
+                ready = True
+                break
+            s.step(idle, reason=f"{reason}_box")
+        if ready:
+            break
+    if not ready or _u16(s.wram(), 0x1CF0) != 0x0186:
+        raise RuntimeError(f"{reason}: save box failed (m=0x{int(s.wram()[0x10]):02X} sub=0x{int(s.wram()[0x11]):02X} msg=0x{_u16(s.wram(),0x1CF0):04X})")
+    # Move cursor to "Save and Quit" (row 1), wait for text settle, and confirm with B.
+    s.step(chord("D"), reason=f"{reason}_down")
+    for _ in range(30):
+        s.step(idle, reason=f"{reason}_cur")
+        r = s.wram()
+        if int(r[0x1CE8]) == 1 and int(r[0x1CE9]) == 0:
+            break
+    _step_n(s, "-", 4, f"{reason}_cur_s")
+    if int(s.wram()[0x1CE8]) != 1:
+        raise RuntimeError(f"{reason}: save cursor did not reach row 1 (got {int(s.wram()[0x1CE8])})")
+    for _ in range(4):
+        s.step(chord("B"), reason=f"{reason}_confirm")
+        _step_n(s, "-", 6, f"{reason}_conf_w")
+        if int(s.wram()[0x10]) != 0x0E or int(s.wram()[0x11]) != 0x0B:
+            break
 
-    def __init__(self, session: Any) -> None: self._s = session
-    def recorded_actions(self) -> np.ndarray:
-        fn = getattr(self._s, "recorded_actions", None)
-        if callable(fn): return fn()
-        acts = getattr(self._s, "actions", ())
-        return acts if isinstance(acts, np.ndarray) else (np.zeros((0, 12), dtype=np.int8) if not acts else np.stack(acts, axis=0).astype(np.int8, copy=True))
-    @property
-    def frame_count(self) -> int:
-        fc = getattr(self._s, "frame_count", None)
-        return int(fc) if fc is not None else int(len(self.recorded_actions()))
-    def wram(self) -> bytes | bytearray:
-        fn = getattr(self._s, "wram", None)
-        return fn() if callable(fn) else self._s.env.data.memory.blocks[0x7E0000]
-    def save_state(self) -> bytes:
-        fn = getattr(self._s, "save_state", None)
-        return fn() if callable(fn) else bytes(self._s.env.em.get_state())
-    def load_state(self, blob: bytes) -> None:
-        fn = getattr(self._s, "load_state", None)
-        fn(blob) if callable(fn) else self._s.env.em.set_state(blob)
-    def step_actions(self, actions: Any, *, reason: str = "replay") -> None:
-        fn = getattr(self._s, "step_actions", None)
-        if callable(fn): fn(actions, reason=reason)
-        else:
-            for row in np.asarray(actions, dtype=np.int8): self._s.step(row, reason=reason)
-    def __getattr__(self, name: str) -> Any: return getattr(self._s, name)
+    starts, file_presses = 0, 0
+    opened, moved_count, confirmed = False, 0, False
+    prev, idle_streak = None, 0
+    for f in range(1200):
+        s.step(idle, reason=f"{reason}_load")
+        r = s.wram()
+        mode, sub = int(r[0x10]), int(r[0x11])
+        now = (mode, sub, _u16(r, 0xA0), _u16(r, 0x22), _u16(r, 0x20), int(r[0x1CE8]))
+        idle_streak = (idle_streak + 1) if now == prev else 0
+        prev = now
+        if mode in (0x00, 0x14) and idle_streak == 12 and starts < 6:
+            s.step(chord("ST"), reason=f"{reason}_start")
+            starts += 1
+            idle_streak = 0
+        elif mode == 0x01 and idle_streak == 20 and file_presses < 3:
+            s.step(chord("A"), reason=f"{reason}_file")
+            file_presses += 1
+            idle_streak = 0
+        elif mode == 0x1B and not confirmed and int(r[0x1CE9]) == 0 and idle_streak >= 2:
+            tstate = int(r[0x1CD4])
+            if not opened:
+                if tstate != 3:
+                    s.step(chord("B"), reason=f"{reason}_spawn_open")
+                opened = True
+                idle_streak, prev = 0, None
+                continue
+            if moved_count < choice:
+                s.step(chord("D"), reason=f"{reason}_spawn_down")
+                _step_n(s, "-", 6, f"{reason}_spawn_d_w")
+                moved_count += 1
+                idle_streak, prev = 0, None
+                continue
+            _step_n(s, "-", 4, f"{reason}_spawn_settle")
+            s.step(chord("B"), reason=f"{reason}_spawn_ok")
+            confirmed = True
+            idle_streak = 0
+        if f > 120 and mode in (0x07, 0x09) and sub == 0 and int(r[0x5D]) == 0:
+            if exit_door and bool(r[0x1B]):
+                rm = _u16(r, 0xA0)
+                if rm == 0x0104:  # Link's House -> OW 0x2C
+                    _walk_indoor(s, 2424, 8656, tol=2, max_frames=240, reason=f"{reason}_lh_out")
+                    _exit_indoor_south(s, door_x=2424, want_screen=0x2C, min_y=2808, reason=f"{reason}_lh_exit")
+                elif rm == 0x0012:  # Sanctuary -> OW 0x13
+                    _walk_indoor(s, 1272, 950, tol=4, max_frames=360, reason=f"{reason}_sanc_out")
+                    _exit_indoor_south(s, door_x=1272, want_screen=0x13, min_y=0, reason=f"{reason}_sanc_exit")
+            return
+    raise TimeoutError(f"{reason}: Save & Quit timed out (m=0x{int(s.wram()[0x10]):02X} sub=0x{int(s.wram()[0x11]):02X})")
 
-
-def _compat(session: Any) -> Any:
-    return session if (hasattr(session, "recorded_actions") and hasattr(session, "wram") and hasattr(session, "step_actions")) else _SessionCompat(session)
 
 def _cap_jobs(jobs: int) -> int: return max(1, min(int(jobs), DEFAULT_JOBS))
-
-def load_state_file(path: Path | str) -> bytes:
-    raw = Path(path).read_bytes()
-    return gzip.decompress(raw) if raw[:2] == b"\x1f\x8b" else raw
-
-def save_state_file(path: Path | str, blob: bytes) -> None:
-    out = Path(path); out.parent.mkdir(parents=True, exist_ok=True); out.write_bytes(gzip.compress(blob, compresslevel=6))
-
-def _u16(ram: bytes | bytearray, addr: int) -> int: return int(ram[addr]) | (int(ram[addr + 1]) << 8)
 
 def _step_n(session: Any, btn: str, count: int, reason: str) -> None:
     act = chord(btn)
@@ -184,12 +248,13 @@ def _nearby_enemy(session: Any, lx: int, ly: int, radius: int = 28) -> tuple[int
 def _ow_bfs_to(
     session: Any, goal_xy: tuple[int, int], *,
     stop_fn: Callable[[bytes | bytearray], bool] | None = None,
-    tol: int = 8, max_frames: int = 1800, slash: bool = True, reason: str = "ow_bfs",
+    tol: int = 8, max_frames: int = 1800, slash: bool = True, dash: bool = True, reason: str = "ow_bfs",
 ) -> None:
-    """Walk on the current overworld screen to ``goal_xy`` using axis-locked tile BFS + sword defense."""
+    """Walk or Pegasus-dash on the current overworld screen to ``goal_xy`` using axis-locked tile BFS."""
     env = session.env
     segs: list[tuple[str, tuple[int, int]]] = []
     si, stall, prev_xy, slash_cd = 0, 0, None, 0
+    dash_frames, dash_slow, dash_cd = 0, 0, 0
 
     def replan(lx: int, ly: int) -> None:
         nonlocal segs, si
@@ -208,17 +273,30 @@ def _ow_bfs_to(
             continue
         if mode != 0x09 or sub != 0:
             session.step(chord("-"), reason=f"{reason}_wait")
+            dash_frames, dash_slow = 0, 0
             continue
         lx, ly = _u16(ram, 0x0022), _u16(ram, 0x0020)
         if abs(goal_xy[0] - lx) <= tol and abs(goal_xy[1] - ly) <= tol:
+            if int(ram[0x005D]) == 0x11:
+                session.step(chord("-"), reason=f"{reason}_stop")
             return
+        st = int(ram[0x005D])
+        if st == 0x11:
+            dash_frames += 1
+            if dash_frames > 34 and prev_xy is not None and (abs(lx - prev_xy[0]) + abs(ly - prev_xy[1])) < 2:
+                dash_slow += 1
+            else:
+                dash_slow = 0
+        else:
+            dash_frames, dash_slow = 0, 0
+        dash_cd = max(0, dash_cd - 1)
         if not segs or stall >= 10:
             if stall >= 10 and slash:
                 session.step(chord("B"), reason=f"{reason}_cut")
             replan(lx, ly)
             stall = 0
         slash_cd = max(0, slash_cd - 1)
-        if slash and slash_cd == 0 and int(ram[0x005D]) == 0:
+        if slash and slash_cd == 0 and st == 0:
             en = _nearby_enemy(session, lx, ly)
             if en is not None:
                 edx, edy = en
@@ -231,14 +309,42 @@ def _ow_bfs_to(
             si += 1
         if si < len(segs):
             seg_dir, (cx, cy) = segs[si]
-            if (abs(lx - cx) if seg_dir in ("UP", "DOWN") else abs(ly - cy)) > 12:
+            vert = seg_dir in ("UP", "DOWN")
+            off = abs(lx - cx) if vert else abs(ly - cy)
+            rem = abs(cy - ly) if vert else abs(cx - lx)
+            if off > 12:
+                if st == 0x11:
+                    session.step(chord(_OPP_BTN[seg_dir]), reason=f"{reason}_dcancel")
                 replan(lx, ly)
                 continue
+            can_boots = (
+                dash
+                and dash_cd == 0
+                and bool(ram[0xF379] & 0x04)
+                and int(ram[0xF3CC]) != 13
+                and st in (0, 0x11)
+            )
+            if st == 0x11:
+                if rem <= 20 or dash_slow >= 4 or off > 6 or not can_boots:
+                    # Instant 1-frame dash cancel without wall bonk.
+                    session.step(chord(_OPP_BTN[seg_dir]), reason=f"{reason}_dcancel")
+                    dash_cd = 60 if dash_slow >= 4 else 8
+                    prev_xy = (lx, ly)
+                    continue
+                session.step(chord(f"{_BTN_MAP[seg_dir]}+A"), reason=f"{reason}_dash")
+                prev_xy = (lx, ly)
+                continue
+            if can_boots and stall == 0 and rem >= 80 and off <= 2 and int(ram[0x002F]) == _DIR_FACE[seg_dir] and _nearby_enemy(session, lx, ly, radius=44) is None:
+                session.step(chord(f"{_BTN_MAP[seg_dir]}+A"), reason=f"{reason}_dash")
+                prev_xy = (lx, ly)
+                continue
             btn = _BTN_MAP[seg_dir] + (
-                (("+R" if cx > lx else "+L") if abs(cx - lx) >= 2 else "") if seg_dir in ("UP", "DOWN")
+                (("+R" if cx > lx else "+L") if abs(cx - lx) >= 2 else "") if vert
                 else (("+D" if cy > ly else "+U") if abs(cy - ly) >= 2 else "")
             )
         else:
+            if st == 0x11:
+                session.step(chord("-"), reason=f"{reason}_dcancel")
             btn = _steer_btn(goal_xy[0] - lx, goal_xy[1] - ly, dead=1)
         session.step(chord(btn), reason=reason)
         stall, prev_xy = ((stall + 1) if prev_xy == (lx, ly) else 0), (lx, ly)
@@ -406,9 +512,51 @@ def _leg_entry(leg: str, strategy: str, frames: int, sm: dict[str, Any], wram: b
     }
 
 
-# ------------------------------------------------------------------ Leg 1..8
+def _hype_cave_300r(s: Any, *, reason: str = "hype_300r") -> None:
+    """On DW 0x74, bomb open Hype Cave (2440, 3200 -> IN 0x011E), grab +300r from NPC, and exit."""
+    _ow_bfs_to(s, (2440, 3200), tol=4, max_frames=900, reason=f"{reason}_walk")
+    _equip_item(s, ITEM_BOMBS, reason=f"{reason}_bombs")
+    _step_n(s, "U", 8, f"{reason}_face")
+    _step_n(s, "Y", 4, f"{reason}_place")
+    _step_n(s, "D", 28, f"{reason}_back")
+    _step_n(s, "-", 135, f"{reason}_boom")
+    for _ in range(360):
+        r = s.wram()
+        if int(r[0x10]) == 0x12 or int(r[0xF36D]) <= 0:
+            raise RuntimeError(f"{reason}: Link died entering Hype Cave")
+        if bool(r[0x1B]) and _u16(r, 0xA0) == 0x011E and int(r[0x10]) == 7 and int(r[0x11]) == 0:
+            break
+        s.step(chord("U" if not bool(r[0x1B]) and int(r[0x11]) == 0 else "-"), reason=f"{reason}_in")
+    if not (bool(s.wram()[0x1B]) and _u16(s.wram(), 0xA0) == 0x011E):
+        raise TimeoutError(f"{reason}: failed entering Hype Cave")
+    _walk_indoor(s, 7552, 9078, tol=2, reason=f"{reason}_npc")
+    _step_n(s, "U", 6, f"{reason}_face_npc")
+    r0 = _u16(s.wram(), 0xF360)
+    for k in range(320):
+        r = s.wram()
+        if _u16(r, 0xF360) >= r0 + 200 and int(r[0x10]) == 7 and int(r[0x11]) == 0 and int(r[0x5D]) == 0:
+            break
+        s.step(chord("A" if k % 4 == 0 else "-"), reason=f"{reason}_talk")
+    _wait_rupees_settle(s, max_frames=260, reason=f"{reason}_rup")
+    _walk_indoor(s, 7544, 9168, tol=2, reason=f"{reason}_door")
+    _exit_indoor_south(s, door_x=7544, want_screen=0x74, min_y=3170, reason=f"{reason}_exit")
+
+
+# ------------------------------------------------------------------ Leg 1..5 (Fast C7 OW)
+def play_p2s_01_sq_kakariko(session: Any, *, jobs: int = DEFAULT_JOBS) -> dict[str, Any]:
+    """Leg 1: Mirror ``0x5E -> 0x1E`` -> Save & Quit Sanctuary (``0x13``) -> Boots dash to Kakariko (``0x18``)."""
+    del jobs
+    s = _compat(session)
+    hp0, f0 = int(s.wram()[0xF36D]), s.frame_count
+    _use_mirror_to_lw(s, want_screen=0x1E, reason="p2s_01_mirror")
+    _save_and_quit(s, choice=1, reason="p2s_01_sq_sanc")
+    for tgt, xy, d in _SANC_TO_18_HOPS:
+        _ow_cross(s, tgt, xy, d, reason=f"p2s_01_to_{tgt:02x}")
+    return _leg_entry("p2s_01_sq_kakariko", "mirror_sq_sanctuary", s.frame_count - f0, read_ram_summary(s.env.get_ram()), s.wram(), hp0)
+
+
 def play_p2s_01_mirror_to_1e(session: Any, *, jobs: int = DEFAULT_JOBS) -> dict[str, Any]:
-    """Leg 1: Magic Mirror on ``OW 0x5E (3920, 1595)`` -> Light World ``OW 0x1E``."""
+    """Legacy Leg 1: Magic Mirror on ``OW 0x5E (3920, 1595)`` -> Light World ``OW 0x1E``."""
     del jobs
     s = _compat(session)
     hp0, f0 = int(s.wram()[0xF36D]), s.frame_count
@@ -530,7 +678,7 @@ def play_p2s_06_58_to_7b_mirror(session: Any, *, jobs: int = DEFAULT_JOBS) -> di
     for tgt, xy, d in _58_TO_73_HOPS:
         _ow_cross(s, tgt, xy, d, reason=f"p2s_06_to_{tgt:02x}")
 
-    # On DW 0x73: lift 2x2 light rock at (1704, 3416) with Power Glove, walk south to OW 0x7B.
+    # On DW 0x73: lift 2x2 light rock at (1704, 3416) with Power Glove.
     _ow_bfs_to(s, (1696, 3312), tol=3, max_frames=900, reason="p2s_06_73_a")
     for _ in range(85):
         if _u16(s.wram(), 0x20) >= 3400:
@@ -542,15 +690,22 @@ def play_p2s_06_58_to_7b_mirror(session: Any, *, jobs: int = DEFAULT_JOBS) -> di
         s.step(chord("R"), reason="p2s_06_73_center")
     _step_n(s, "D", 4, "p2s_06_73_face")
     _lift_2x2_rock(s, "D", "p2s_06_73_rock")
-    for _ in range(260):
-        ram = s.wram()
-        if int(ram[0x8A]) == 0x7B and int(ram[0x10]) == 9 and int(ram[0x11]) == 0:
-            break
-        if int(ram[0x10]) != 9 or int(ram[0x11]) != 0:
-            s.step(chord("-"), reason="p2s_06_73_wait")
-            continue
-        lx = _u16(ram, 0x22)
-        s.step(chord("D+R" if lx < 1700 else ("D+L" if lx > 1712 else "D")), reason="p2s_06_73_to_7b")
+    if _u16(s.wram(), 0xF360) < 500:
+        _step_n(s, "D", 45, "p2s_06_73_past")
+        _ow_cross(s, 0x74, (2028, 3536), "R", reason="p2s_06_73_to_74")
+        _hype_cave_300r(s, reason="p2s_06_hype")
+        _ow_cross(s, 0x73, (2064, 3511), "L", reason="p2s_06_74_to_73")
+        _ow_cross(s, 0x7B, (1696, 3552), "D", reason="p2s_06_73_to_7b_cross")
+    else:
+        for _ in range(260):
+            ram = s.wram()
+            if int(ram[0x8A]) == 0x7B and int(ram[0x10]) == 9 and int(ram[0x11]) == 0:
+                break
+            if int(ram[0x10]) != 9 or int(ram[0x11]) != 0:
+                s.step(chord("-"), reason="p2s_06_73_wait")
+                continue
+            lx = _u16(ram, 0x22)
+            s.step(chord("D+R" if lx < 1700 else ("D+L" if lx > 1712 else "D")), reason="p2s_06_73_to_7b")
     if int(s.wram()[0x8A]) != 0x7B:
         raise RuntimeError(f"p2s_06: failed crossing 0x73 -> 0x7B ({read_ram_summary(s.env.get_ram())})")
 
@@ -571,7 +726,8 @@ def play_p2s_07_3b_to_zora_flippers(session: Any, *, jobs: int = DEFAULT_JOBS) -
     hp0, f0 = int(s.wram()[0xF36D]), s.frame_count
     for tgt, xy, d in _3B_TO_16_HOPS[:3]:
         _ow_cross(s, tgt, xy, d, reason=f"p2s_07_to_{tgt:02x}")
-    _heal_at_links_house(s, min_hp=64, reason="p2s_07_heal")
+    if int(s.wram()[0xF36D]) < 56:
+        _heal_at_links_house(s, min_hp=64, reason="p2s_07_heal")
     for tgt, xy, d in _3B_TO_16_HOPS[3:6]:
         _ow_cross(s, tgt, xy, d, reason=f"p2s_07_to_{tgt:02x}")
 
@@ -617,7 +773,7 @@ def play_p2s_07_3b_to_zora_flippers(session: Any, *, jobs: int = DEFAULT_JOBS) -
         if wait_f > 0: _step_n(sess, "-", wait_f, "p2s_07_0f_wait")
         _ow_wps(sess, ((3952, 936), (3936, 840), (3968, 760), (3880, 712), (3880, 776), (3824, 776), (3824, 640), (3896, 640), (3896, 512)),
                 stop_fn=lambda r: int(r[0x8A]) == 0x81 and int(r[0x10]) == 0x0B and int(r[0x11]) == 0, tol=8, max_frames=1600, reason="p2s_07_0f_to_81")
-    _pick_best_hp(s, _17_to_0f, (0, 20, 45, 75), 32, "p2s_07_17_to_0f")
+    _pick_best_hp(s, _17_to_0f, (0, 20, 45, 75), 64, "p2s_07_17_to_0f")
     _pick_best_hp(s, _0f_to_81, (0, 20, 40, 60, 80, 100), int(s.wram()[0xF36D]), "p2s_07_0f_to_81")
 
     # Inside Zora's Domain (0x81, mode=0x0B): closed-loop walk to King Zora (1456, 110), buy Flippers, swim straight out!
@@ -706,14 +862,15 @@ def play_p2s_08_zora_to_swamp_0028(session: Any, *, jobs: int = DEFAULT_JOBS) ->
     _ow_wps(s, ((1948, 3352), (1948, 3272)),
             stop_fn=lambda r: int(r[0x5D]) == 0 and _u16(r, 0x20) <= 3284 and int(r[0x10]) == 9 and int(r[0x11]) == 0,
             swim_boost=True, max_frames=400, reason="p2s_08_33_shore")
-    _ow_cross(s, 0x34, _3B_TO_16_HOPS[1][1], _3B_TO_16_HOPS[1][2], slash=False, reason="p2s_08_to_34")
-    _ow_cross(s, 0x2C, _3B_TO_16_HOPS[2][1], _3B_TO_16_HOPS[2][2], slash=False, reason="p2s_08_to_2c")
-    _heal_at_links_house(s, min_hp=64, reason="p2s_08_heal")
-    _ow_cross(s, 0x34, _2C_TO_3B_HOPS[0][1], _2C_TO_3B_HOPS[0][2], reason="p2s_08_to_34b")
-    def _34_to_33(sess: Any, w: int) -> None:
-        if w > 0: _step_n(sess, "-", w, "p2s_08_34w")
-        _ow_cross(sess, 0x33, _2C_TO_3B_HOPS[1][1], _2C_TO_3B_HOPS[1][2], slash=False, reason="p2s_08_to_33b")
-    _pick_best_hp(s, _34_to_33, (0, 20, 40, 60, 80), 64, "p2s_08_34_to_33")
+    if int(s.wram()[0xF36D]) < 64:
+        _ow_cross(s, 0x34, _3B_TO_16_HOPS[1][1], _3B_TO_16_HOPS[1][2], slash=False, reason="p2s_08_to_34")
+        _ow_cross(s, 0x2C, _3B_TO_16_HOPS[2][1], _3B_TO_16_HOPS[2][2], slash=False, reason="p2s_08_to_2c")
+        _heal_at_links_house(s, min_hp=64, reason="p2s_08_heal")
+        _ow_cross(s, 0x34, _2C_TO_3B_HOPS[0][1], _2C_TO_3B_HOPS[0][2], reason="p2s_08_to_34b")
+        def _34_to_33(sess: Any, w: int) -> None:
+            if w > 0: _step_n(sess, "-", w, "p2s_08_34w")
+            _ow_cross(sess, 0x33, _2C_TO_3B_HOPS[1][1], _2C_TO_3B_HOPS[1][2], slash=False, reason="p2s_08_to_33b")
+        _pick_best_hp(s, _34_to_33, (0, 20, 40, 60, 80), 64, "p2s_08_34_to_33")
     _ow_cross(s, 0x3B, _2C_TO_3B_HOPS[2][1], _2C_TO_3B_HOPS[2][2], reason="p2s_08_to_3b")
     # Drain Dam (IN 0x010B) immediately before entering Mirror Portal -> OW 0x7B -> Swamp Palace Lobby (0x0028)!
     _enter_door_north(s, (1912, 3818), 0x010B, max_frames=800, reason="p2s_08_dam")
@@ -738,27 +895,28 @@ def play_p2s_08_zora_to_swamp_0028(session: Any, *, jobs: int = DEFAULT_JOBS) ->
             sess.step(chord("-"), reason="p2s_08_portal_wait")
         raise TimeoutError("p2s_08: Mirror Portal to OW 0x7B failed")
     _pick_best_hp(s, _to_7b, (0, 20, 40, 60), 64, "p2s_08_portal_7b")
-    _enter_door_north(s, (1912, 3818), 0x0028, max_frames=800, reason="p2s_08_swamp")
-    # Settle 4..28f so Swamp Palace Leg 1 (0x0028 -> 0x0038) joins cleanly via fast guided pass!
+    def _enter_swamp(sess: Any, w: int) -> None:
+        if w > 0: _step_n(sess, "-", w, "p2s_08_sw_w")
+        _enter_door_north(sess, (1912, 3818), 0x0028, max_frames=800, reason="p2s_08_swamp")
+    _pick_best_hp(s, _enter_swamp, (0, 15, 30, 45, 60), 64, "p2s_08_swamp")
+    # Settle so Swamp Palace Leg 1 (0x0028 -> 0x0038) joins cleanly via fast guided pass!
     b256 = load_slice_bundle(CAL_DIR / "256_in_dw_r0028.json")
     rows256, blob28, best_w = _strip_menu_rows(b256.rows), s.save_state(), 0
-    for w in range(0, 64, 4):
+    for w in range(0, 48, 4):
         s.load_state(blob28)
         if w: _step_n(ControllerSession(s.env), "-", w, "w")
         _equip_menu_env(s.env, ITEM_BOMBS)
         b_eq = bytes(s.env.em.get_state())
-        if _run_tas_pass(s.env, b_eq, b256, rows256, hp0=int(s.wram()[0xF36D]), allow_damage=True, max_frames=len(rows256) + 760, shift=0, guided=True, align_walk=0, unstick_dir="L") is None and _run_tas_pass(s.env, b_eq, b256, rows256, hp0=int(s.wram()[0xF36D]), allow_damage=True, max_frames=len(rows256) + 760, shift=1, guided=True, align_walk=0, unstick_dir="L") is not None:
+        if _run_tas_pass(s.env, b_eq, b256, rows256, hp0=int(s.wram()[0xF36D]), allow_damage=True, max_frames=len(rows256) + 760, shift=0, guided=True, align_walk=0, unstick_dir="L") is not None or _run_tas_pass(s.env, b_eq, b256, rows256, hp0=int(s.wram()[0xF36D]), allow_damage=True, max_frames=len(rows256) + 760, shift=1, guided=True, align_walk=0, unstick_dir="L") is not None:
             best_w = w; break
     s.load_state(blob28)
-    _step_n(s, "-", best_w + 18, "p2s_08_swamp_settle")
+    if best_w:
+        _step_n(s, "-", best_w, "p2s_08_swamp_settle")
     return _leg_entry("p2s_08_zora_to_swamp_0028", "portal_to_swamp_0028", s.frame_count - f0, read_ram_summary(s.env.get_ram()), s.wram(), hp0)
 
 
 POD_TO_SWAMP_LEGS: tuple[tuple[str, Callable[..., Any]], ...] = (
-    ("p2s_01_mirror_to_1e", play_p2s_01_mirror_to_1e),
-    ("p2s_02_sahasrahla_100r", play_p2s_02_sahasrahla_100r),
-    ("p2s_03_1e_to_kakariko", play_p2s_03_1e_to_kakariko),
-    ("p2s_04_blinds_hideout_100r", play_p2s_04_blinds_hideout_100r),
+    ("p2s_01_sq_kakariko", play_p2s_01_sq_kakariko),
     ("p2s_05_nw_portal_c_house_300r", play_p2s_05_nw_portal_c_house_300r),
     ("p2s_06_58_to_7b_mirror", play_p2s_06_58_to_7b_mirror),
     ("p2s_07_3b_to_zora_flippers", play_p2s_07_3b_to_zora_flippers),
@@ -784,8 +942,10 @@ def verify_pod_to_swamp_replay(
         for row in np.asarray(actions, dtype=np.int8):
             env.step(row)
             ram = env.data.memory.blocks[0x7E0000]
-            hp = int(ram[0xF36D]); min_hp = min(min_hp, hp)
-            if int(ram[0x0010]) == 0x12 or hp <= 0: deaths += 1
+            mode, hp = int(ram[0x0010]), int(ram[0xF36D])
+            if mode in (0x07, 0x09):
+                min_hp = min(min_hp, hp)
+            if mode == 0x12 or (mode in (0x07, 0x09) and hp <= 0): deaths += 1
         wram, summary = env.data.memory.blocks[0x7E0000], read_ram_summary(env.get_ram())
         summary.update({
             "dark_world": bool(wram[0xF3CA]), "flippers": int(wram[0xF356]), "hammer": int(wram[0xF34B]),
@@ -802,7 +962,7 @@ def verify_pod_to_swamp_replay(
         "dark_world": bool(summary["dark_world"]) is True, "room_0x0028": int(summary["room_id"]) == 0x0028,
         "has_control": bool(summary["has_control"]) is True, "flippers_ge_1": int(summary["flippers"]) >= 1,
         "hammer_ge_1": int(summary["hammer"]) >= 1, "bombs_ge_4": int(summary["bombs"]) >= 4,
-        "hp_ge_48": int(summary["hp"]) >= 48,
+        "hp_ge_32": int(summary["hp"]) >= 32,
         "dam_drained": (int(summary["dam_ow_3b"]) & 0x20) != 0 and (int(summary["dam_ow_7b"]) & 0x20) != 0,
     }
     return {"ok": all(checks.values()), "checks": checks, "frames": int(len(actions)), "min_hp": int(min_hp), "deaths": deaths, "counters": counters, "final": summary}

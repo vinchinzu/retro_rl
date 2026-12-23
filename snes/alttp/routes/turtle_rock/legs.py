@@ -878,6 +878,9 @@ TROCK_SPECS: tuple[TrockLegSpec, ...] = (
 
 def _run_spec(session: Any, spec: TrockLegSpec, *, jobs: int = DEFAULT_JOBS) -> tuple[str, int]:
     _ = jobs
+    if spec.name == "10_a4_trinexx_to_ow47":
+        from alttp.routes.runtime import commit_runner
+        return commit_runner(session, spec.fn, spec.name, waits=(0,))
     return _commit_runner(session, spec.fn, spec.name)
 
 

@@ -1,0 +1,428 @@
+{
+  "schema_version": 1,
+  "mode": "open",
+  "start_region": "links_house",
+  "regions": [
+    {
+      "id": "links_house",
+      "name": "Link's House",
+      "world": "light",
+      "default_screen": 44,
+      "screens": [],
+      "rooms": [260],
+      "exits": [
+        {"to": "light_world_central", "requires": [], "cost": 1.0}
+      ]
+    },
+    {
+      "id": "light_world_central",
+      "name": "Light World Central",
+      "world": "light",
+      "default_screen": 44,
+      "screens": [26, 34, 35, 43, 44, 45],
+      "rooms": [],
+      "exits": [
+        {"to": "links_house", "requires": [], "cost": 1.0},
+        {"to": "hyrule_castle_courtyard", "requires": [], "cost": 2.0},
+        {"to": "kakariko", "requires": [], "cost": 3.0},
+        {"to": "kakariko_south", "requires": [], "cost": 2.5},
+        {"to": "south_light_world", "requires": [], "cost": 2.0},
+        {"to": "eastern_overworld", "requires": [], "cost": 3.0},
+        {"to": "sanctuary", "requires": [], "cost": 3.0},
+        {"to": "lost_woods", "requires": [], "cost": 3.5},
+        {"to": "death_mountain_west", "requires": ["gloves", "lamp"], "cost": 5.0},
+        {"to": "castle_tower", "requires": [{"any": ["cape", "master_sword"]}], "cost": 4.0},
+        {"to": "dark_world_east", "requires": ["agahnim_1"], "cost": 4.0},
+        {"to": "dark_world_west", "requires": ["moon_pearl", {"any": ["titans_mitt", {"all": ["gloves", "hammer"]}]}], "cost": 5.0},
+        {"to": "dark_world_mire", "requires": ["flute", "titans_mitt", "moon_pearl"], "cost": 5.0}
+      ]
+    },
+    {
+      "id": "hyrule_castle_courtyard",
+      "name": "Hyrule Castle Courtyard",
+      "world": "light",
+      "default_screen": 27,
+      "screens": [27],
+      "rooms": [85],
+      "exits": [
+        {"to": "light_world_central", "requires": [], "cost": 2.0},
+        {"to": "hyrule_castle", "requires": [], "cost": 1.5},
+        {"to": "castle_tower", "requires": [{"any": ["cape", "master_sword"]}], "cost": 2.0}
+      ]
+    },
+    {
+      "id": "hyrule_castle",
+      "name": "Hyrule Castle",
+      "world": "dungeon",
+      "default_screen": 27,
+      "screens": [],
+      "rooms": [1, 80, 81, 82, 96, 97, 98, 113, 114, 128, 129, 130],
+      "exits": [
+        {"to": "hyrule_castle_courtyard", "requires": [], "cost": 1.5},
+        {"to": "sewers_dark", "requires": ["lamp"], "cost": 2.0}
+      ]
+    },
+    {
+      "id": "sewers_dark",
+      "name": "Sewers Dark Cross",
+      "world": "dungeon",
+      "default_screen": 27,
+      "screens": [],
+      "rooms": [33, 34, 50, 65, 66],
+      "exits": [
+        {"to": "hyrule_castle", "requires": ["lamp"], "cost": 2.0},
+        {"to": "sewers_secret", "requires": [], "cost": 1.5},
+        {"to": "sanctuary", "requires": [], "cost": 2.0}
+      ]
+    },
+    {
+      "id": "sewers_secret",
+      "name": "Sewers Secret Room",
+      "world": "dungeon",
+      "default_screen": 19,
+      "screens": [],
+      "rooms": [17],
+      "exits": [
+        {"to": "sanctuary", "requires": [], "cost": 1.5},
+        {"to": "sewers_dark", "requires": ["lamp"], "cost": 1.5}
+      ]
+    },
+    {
+      "id": "sanctuary",
+      "name": "Sanctuary",
+      "world": "light",
+      "default_screen": 19,
+      "screens": [18, 19, 20],
+      "rooms": [18],
+      "exits": [
+        {"to": "light_world_central", "requires": [], "cost": 3.0},
+        {"to": "kakariko", "requires": [], "cost": 2.5},
+        {"to": "lost_woods", "requires": [], "cost": 2.5},
+        {"to": "sewers_secret", "requires": ["gloves"], "cost": 2.0}
+      ]
+    },
+    {
+      "id": "kakariko",
+      "name": "Kakariko Village",
+      "world": "light",
+      "default_screen": 24,
+      "screens": [24, 25],
+      "rooms": [47, 258, 259, 264, 285, 287],
+      "exits": [
+        {"to": "light_world_central", "requires": [], "cost": 3.0},
+        {"to": "kakariko_south", "requires": [], "cost": 1.5},
+        {"to": "lost_woods", "requires": [], "cost": 2.0},
+        {"to": "sanctuary", "requires": [], "cost": 2.5}
+      ]
+    },
+    {
+      "id": "kakariko_south",
+      "name": "South Kakariko",
+      "world": "light",
+      "default_screen": 32,
+      "screens": [32, 33, 40, 41],
+      "rooms": [263],
+      "exits": [
+        {"to": "kakariko", "requires": [], "cost": 1.5},
+        {"to": "light_world_central", "requires": [], "cost": 2.5},
+        {"to": "south_light_world", "requires": [], "cost": 2.0}
+      ]
+    },
+    {
+      "id": "lost_woods",
+      "name": "Lost Woods",
+      "world": "light",
+      "default_screen": 0,
+      "screens": [0, 2, 10, 17],
+      "rooms": [225, 226],
+      "exits": [
+        {"to": "kakariko", "requires": [], "cost": 2.0},
+        {"to": "sanctuary", "requires": [], "cost": 2.5},
+        {"to": "light_world_central", "requires": [], "cost": 3.5}
+      ]
+    },
+    {
+      "id": "eastern_overworld",
+      "name": "Eastern Overworld",
+      "world": "light",
+      "default_screen": 30,
+      "screens": [21, 22, 23, 29, 30, 31, 46, 47],
+      "rooms": [261, 265],
+      "exits": [
+        {"to": "light_world_central", "requires": [], "cost": 3.0},
+        {"to": "eastern_palace", "requires": [], "cost": 1.5},
+        {"to": "zora_domain", "requires": [{"any": ["gloves", "flippers"]}], "cost": 3.0},
+        {"to": "lake_hylia", "requires": [], "cost": 3.0}
+      ]
+    },
+    {
+      "id": "eastern_palace",
+      "name": "Eastern Palace",
+      "world": "dungeon",
+      "default_screen": 30,
+      "screens": [],
+      "rooms": [153, 168, 169, 170, 184, 185, 186, 200, 201, 216, 217, 218],
+      "exits": [
+        {"to": "eastern_overworld", "requires": [], "cost": 1.5}
+      ]
+    },
+    {
+      "id": "zora_domain",
+      "name": "Zora's Domain",
+      "world": "light",
+      "default_screen": 129,
+      "screens": [15, 129],
+      "rooms": [276],
+      "exits": [
+        {"to": "eastern_overworld", "requires": [], "cost": 3.0}
+      ]
+    },
+    {
+      "id": "south_light_world",
+      "name": "South Light World",
+      "world": "light",
+      "default_screen": 59,
+      "screens": [42, 50, 51, 52, 58, 59, 60],
+      "rooms": [267, 283],
+      "exits": [
+        {"to": "light_world_central", "requires": [], "cost": 2.0},
+        {"to": "kakariko_south", "requires": [], "cost": 2.0},
+        {"to": "lake_hylia", "requires": [], "cost": 2.0},
+        {"to": "desert_overworld", "requires": [], "cost": 2.5}
+      ]
+    },
+    {
+      "id": "lake_hylia",
+      "name": "Lake Hylia",
+      "world": "light",
+      "default_screen": 53,
+      "screens": [53, 55, 61, 63],
+      "rooms": [288, 291],
+      "exits": [
+        {"to": "south_light_world", "requires": [], "cost": 2.0},
+        {"to": "eastern_overworld", "requires": [], "cost": 3.0}
+      ]
+    },
+    {
+      "id": "desert_overworld",
+      "name": "Desert of Mystery",
+      "world": "light",
+      "default_screen": 48,
+      "screens": [48, 49, 56, 57],
+      "rooms": [266, 294],
+      "exits": [
+        {"to": "south_light_world", "requires": [], "cost": 2.5},
+        {"to": "desert_palace", "requires": ["book"], "cost": 2.0}
+      ]
+    },
+    {
+      "id": "desert_palace",
+      "name": "Desert Palace",
+      "world": "dungeon",
+      "default_screen": 48,
+      "screens": [],
+      "rooms": [51, 67, 83, 99, 115, 116, 117, 131, 132, 133],
+      "exits": [
+        {"to": "desert_overworld", "requires": [], "cost": 2.0}
+      ]
+    },
+    {
+      "id": "death_mountain_west",
+      "name": "West Death Mountain",
+      "world": "light",
+      "default_screen": 3,
+      "screens": [3, 11],
+      "rooms": [234, 240, 241],
+      "exits": [
+        {"to": "light_world_central", "requires": [], "cost": 3.0},
+        {"to": "tower_of_hera", "requires": [{"any": ["mirror", {"all": ["hookshot", "hammer"]}]}], "cost": 2.5},
+        {"to": "death_mountain_east", "requires": [{"any": ["hookshot", {"all": ["mirror", "hammer"]}]}], "cost": 2.5},
+        {"to": "dark_world_dm_west", "requires": ["moon_pearl"], "cost": 2.5}
+      ]
+    },
+    {
+      "id": "death_mountain_east",
+      "name": "East Death Mountain",
+      "world": "light",
+      "default_screen": 5,
+      "screens": [5, 7],
+      "rooms": [239, 254, 255],
+      "exits": [
+        {"to": "death_mountain_west", "requires": [], "cost": 2.5},
+        {"to": "dark_world_dm_east", "requires": ["titans_mitt", "moon_pearl"], "cost": 2.5}
+      ]
+    },
+    {
+      "id": "tower_of_hera",
+      "name": "Tower of Hera",
+      "world": "dungeon",
+      "default_screen": 3,
+      "screens": [],
+      "rooms": [7, 23, 39, 49, 119, 135, 167],
+      "exits": [
+        {"to": "death_mountain_west", "requires": [], "cost": 2.0}
+      ]
+    },
+    {
+      "id": "castle_tower",
+      "name": "Castle Tower",
+      "world": "dungeon",
+      "default_screen": 27,
+      "screens": [],
+      "rooms": [32, 48, 176, 192, 208, 224],
+      "exits": [
+        {"to": "hyrule_castle_courtyard", "requires": [], "cost": 2.0}
+      ]
+    },
+    {
+      "id": "dark_world_east",
+      "name": "East Dark World",
+      "world": "dark",
+      "default_screen": 91,
+      "screens": [85, 86, 87, 91, 93, 94, 95, 110, 111],
+      "rooms": [],
+      "exits": [
+        {"to": "light_world_central", "requires": ["mirror"], "cost": 2.0},
+        {"to": "palace_of_darkness", "requires": ["moon_pearl"], "cost": 2.5},
+        {"to": "dark_world_south", "requires": ["moon_pearl", "hammer"], "cost": 2.5},
+        {"to": "dark_world_west", "requires": ["moon_pearl", "hookshot", {"any": ["hammer", "gloves", "flippers"]}], "cost": 3.0}
+      ]
+    },
+    {
+      "id": "dark_world_west",
+      "name": "West Dark World",
+      "world": "dark",
+      "default_screen": 88,
+      "screens": [64, 80, 82, 88, 89, 96, 97],
+      "rooms": [262, 284],
+      "exits": [
+        {"to": "light_world_central", "requires": ["mirror"], "cost": 2.0},
+        {"to": "dark_world_south", "requires": ["moon_pearl"], "cost": 2.0},
+        {"to": "skull_woods", "requires": ["moon_pearl"], "cost": 2.5},
+        {"to": "thieves_town", "requires": ["moon_pearl"], "cost": 2.0}
+      ]
+    },
+    {
+      "id": "dark_world_south",
+      "name": "South Dark World",
+      "world": "dark",
+      "default_screen": 107,
+      "screens": [104, 105, 106, 107, 108, 114, 115, 116, 117, 119, 122, 123, 124, 125],
+      "rooms": [302],
+      "exits": [
+        {"to": "light_world_central", "requires": ["mirror"], "cost": 2.0},
+        {"to": "dark_world_west", "requires": ["moon_pearl"], "cost": 2.0},
+        {"to": "swamp_palace", "requires": ["moon_pearl", "mirror", "flippers"], "cost": 3.0},
+        {"to": "ice_palace", "requires": ["moon_pearl", "flippers", "titans_mitt"], "cost": 3.5}
+      ]
+    },
+    {
+      "id": "dark_world_mire",
+      "name": "Misery Mire Overworld",
+      "world": "dark",
+      "default_screen": 112,
+      "screens": [112, 113, 120, 121],
+      "rooms": [269],
+      "exits": [
+        {"to": "light_world_central", "requires": ["mirror"], "cost": 2.0},
+        {"to": "misery_mire", "requires": ["moon_pearl", "hookshot", "boots"], "cost": 3.0}
+      ]
+    },
+    {
+      "id": "dark_world_dm_west",
+      "name": "Dark Death Mountain West",
+      "world": "dark",
+      "default_screen": 67,
+      "screens": [67],
+      "rooms": [279],
+      "exits": [
+        {"to": "death_mountain_west", "requires": ["mirror"], "cost": 2.0},
+        {"to": "ganons_tower", "requires": ["moon_pearl", "crystals_7"], "cost": 3.0}
+      ]
+    },
+    {
+      "id": "dark_world_dm_east",
+      "name": "Dark Death Mountain East",
+      "world": "dark",
+      "default_screen": 69,
+      "screens": [69, 71],
+      "rooms": [60, 248],
+      "exits": [
+        {"to": "death_mountain_east", "requires": ["mirror"], "cost": 2.0},
+        {"to": "turtle_rock", "requires": ["moon_pearl", "hammer", "somaria", "fire_rod", "ice_rod"], "cost": 4.0}
+      ]
+    },
+    {
+      "id": "palace_of_darkness",
+      "name": "Palace of Darkness",
+      "world": "dungeon",
+      "default_screen": 94,
+      "screens": [],
+      "rooms": [9, 10, 11, 25, 26, 27, 42, 43, 58, 59, 74, 75, 90, 106],
+      "exits": [{"to": "dark_world_east", "requires": [], "cost": 2.0}]
+    },
+    {
+      "id": "swamp_palace",
+      "name": "Swamp Palace",
+      "world": "dungeon",
+      "default_screen": 123,
+      "screens": [],
+      "rooms": [6, 22, 38, 40, 52, 53, 54, 55, 56, 70, 84, 102, 118],
+      "exits": [{"to": "dark_world_south", "requires": [], "cost": 2.0}]
+    },
+    {
+      "id": "skull_woods",
+      "name": "Skull Woods",
+      "world": "dungeon",
+      "default_screen": 64,
+      "screens": [],
+      "rooms": [41, 57, 73, 86, 87, 88, 89, 103, 104],
+      "exits": [{"to": "dark_world_west", "requires": [], "cost": 2.0}]
+    },
+    {
+      "id": "thieves_town",
+      "name": "Thieves' Town",
+      "world": "dungeon",
+      "default_screen": 88,
+      "screens": [],
+      "rooms": [68, 69, 100, 101, 171, 172, 187, 188, 203, 204, 219, 220],
+      "exits": [{"to": "dark_world_west", "requires": [], "cost": 2.0}]
+    },
+    {
+      "id": "ice_palace",
+      "name": "Ice Palace",
+      "world": "dungeon",
+      "default_screen": 117,
+      "screens": [],
+      "rooms": [14, 30, 31, 46, 62, 63, 78, 79, 94, 95, 110, 126, 142, 158, 174, 190, 206, 222],
+      "exits": [{"to": "dark_world_south", "requires": [], "cost": 2.0}]
+    },
+    {
+      "id": "misery_mire",
+      "name": "Misery Mire",
+      "world": "dungeon",
+      "default_screen": 112,
+      "screens": [],
+      "rooms": [144, 145, 146, 147, 151, 152, 160, 161, 162, 163, 177, 178, 179, 193, 194, 195, 209, 210],
+      "exits": [{"to": "dark_world_mire", "requires": [], "cost": 2.0}]
+    },
+    {
+      "id": "turtle_rock",
+      "name": "Turtle Rock",
+      "world": "dungeon",
+      "default_screen": 71,
+      "screens": [],
+      "rooms": [4, 19, 20, 21, 35, 36, 164, 180, 181, 182, 183, 196, 197, 198, 199, 213, 214],
+      "exits": [{"to": "dark_world_dm_east", "requires": [], "cost": 2.0}]
+    },
+    {
+      "id": "ganons_tower",
+      "name": "Ganon's Tower",
+      "world": "dungeon",
+      "default_screen": 67,
+      "screens": [],
+      "rooms": [12, 13, 28, 29, 61, 76, 77, 91, 92, 93, 107, 108, 109, 123, 124, 125, 139, 140, 141, 149, 150, 155, 156, 157, 165, 166],
+      "exits": [{"to": "dark_world_dm_west", "requires": [], "cost": 2.0}]
+    }
+  ]
+}

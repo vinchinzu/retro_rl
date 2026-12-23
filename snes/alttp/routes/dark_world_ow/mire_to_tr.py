@@ -43,6 +43,8 @@ from alttp.routes.dark_world_ow.pod_to_swamp import (
     _compat,
     _direct_tas,
     _equip_item,
+    _exit_indoor_south,
+    _walk_indoor,
     _heal_at_links_house,
     _leg_entry,
     _lift_2x2_rock,
@@ -50,6 +52,7 @@ from alttp.routes.dark_world_ow.pod_to_swamp import (
     _ow_cross,
     _ow_wps,
     _pick_best_hp,
+    _save_and_quit,
     _step_n,
     _u16,
     _use_mirror_to_lw,
@@ -175,49 +178,9 @@ def play_m2t_01_70_to_4f_quake(session: Any, *, jobs: int = DEFAULT_JOBS) -> dic
     if int(s.wram()[0xF349]) >= 1:
         return _leg_entry("m2t_01_70_to_4f_quake", "already_owned", 0, read_ram_summary(s.env.get_ram()), s.wram(), hp0)
 
-    # Step south into open ground on DW 0x70 so Mirror lands on walkable LW 0x30 desert.
-    _ow_wps(s, ((288, 3350), (272, 3368), (272, 3416), (296, 3418), (296, 3500)), tol=6, max_frames=600, reason="m2t_01_70_clear")
-    _use_mirror_to_lw(s, want_screen=0x30, reason="m2t_01_mirror_30")
-    _step_n(s, "D", 8, "m2t_01_mirror_settle")
-
-    # Flute #3 to Kakariko (0x18) -> NW Portal (0x10 -> DW 0x50) -> Village of Outcasts (0x58).
-    _flute_fly(s, 3, 0x18, reason="m2t_01_flute3")
-    for tgt, xy, d in _18_TO_10E_HOPS:
-        _ow_cross(s, tgt, xy, d, reason=f"m2t_01_to_{tgt:02x}")
-    _equip_item(s, ITEM_HAMMER, reason="m2t_01_equip_hammer")
-    if not _direct_tas(s, "306_ow_lw_s10.json", shifts=(0, 1, -1, 2, -2, 4), max_frames=850, reason="m2t_01_306"):
-        raise RuntimeError(f"m2t_01: 306_ow_lw_s10 NW portal failed ({read_ram_summary(s.env.get_ram())})")
-    _exit_50_to_58(s, reason="m2t_01_50")
-
-    # 0x58 -> 0x69 -> 0x6A -> 0x72 -> 0x73 -> lift 2x2 rock -> 0x74 -> 0x6C -> 0x6D.
-    for tgt, xy, d in _58_TO_73_HOPS:
-        _ow_cross(s, tgt, xy, d, reason=f"m2t_01_to_{tgt:02x}")
-    _ow_bfs_to(s, (1696, 3312), tol=3, max_frames=900, reason="m2t_01_73_a")
-    for _ in range(85):
-        if _u16(s.wram(), 0x20) >= 3400:
-            break
-        s.step(chord("D"), reason="m2t_01_73_to_rock")
-    for _ in range(10):
-        if _u16(s.wram(), 0x22) >= 1704:
-            break
-        s.step(chord("R"), reason="m2t_01_73_center")
-    _step_n(s, "D", 4, "m2t_01_73_face")
-    _lift_2x2_rock(s, "D", "m2t_01_73_rock")
-    _step_n(s, "D", 45, "m2t_01_73_past")
-    for tgt, xy, d in ((0x74, (2028, 3536), "R"), (0x6C, (2288, 3076), "U"), (0x6D, (2532, 2952), "R")):
-        _ow_cross(s, tgt, xy, d, reason=f"m2t_01_to_{tgt:02x}")
-
-    # DW 0x6D: Hammer the 3 purple pegs at (2816, 2880..2816) -> 0x65 -> 0x5D.
-    _equip_item(s, ITEM_HAMMER, reason="m2t_01_6d_hammer")
-    _ow_wps(s, ((2804, 2952), (2816, 2880)), tol=4, max_frames=400, reason="m2t_01_6d_pegs")
-    for _ in range(4):
-        if _u16(s.wram(), 0x20) <= 2816:
-            break
-        _step_n(s, "U", 8, "m2t_01_6d_face")
-        _step_n(s, "Y", 4, "m2t_01_6d_ham")
-        _step_n(s, "-", 22, "m2t_01_6d_w")
-        _step_n(s, "U", 16, "m2t_01_6d_step")
-    _ow_cross(s, 0x65, (2624, 2568), "U", reason="m2t_01_6d_to_65")
+    # DW Save & Quit (6.1s!) -> spawns on DW Pyramid 0x5B -> east to 0x65 -> 0x5D (skips 10 DW screens + NW Portal!).
+    _save_and_quit(s, choice=0, reason="m2t_01_sq_pyramid")
+    _ow_cross(s, 0x65, (2540, 2224), "R", reason="m2t_01_5b_to_65")
     _ow_cross(s, 0x5D, (2625, 2054), "U", reason="m2t_01_65_to_5d")
 
     # DW 0x5D: cross intact south bridge -> slash bush & lift skull at x=2976 -> 0x55 -> 0x56.
@@ -297,10 +260,23 @@ def play_m2t_02_4f_heal_to_07(session: Any, *, jobs: int = DEFAULT_JOBS) -> dict
     _use_mirror_to_lw(s, want_screen=0x0F, reason="m2t_02_mirror_0f")
     _step_n(s, "R", 8, "m2t_02_mirror_settle")
 
-    # Full heal at Link's House (Flute #4) before Death Mountain climb & Turtle Rock.
-    _flute_fly(s, 4, 0x2C, reason="m2t_02_flute4")
-    max_hp = int(s.wram()[0xF36C])
-    _heal_at_links_house(s, min_hp=max_hp, reason="m2t_02_heal")
+    # Full HP+Magic heal in ONE visit at Witch's Hut Free Sample (Flute #2 -> LW 0x16 -> IN 0x0109)!
+    if int(s.wram()[0xF36D]) < int(s.wram()[0xF36C]) or int(s.wram()[0xF36E]) < 128:
+        _flute_fly(s, 2, 0x16, reason="m2t_02_flute2_witch")
+        for _ in range(240):
+            r = s.wram()
+            if bool(r[0x1B]) and _u16(r, 0xA0) == 0x0109 and int(r[0x10]) == 7 and int(r[0x11]) == 0:
+                break
+            s.step(chord("U" if int(r[0x11]) == 0 else "-"), reason="m2t_02_in_witch")
+        _walk_indoor(s, 4768, 8640, tol=2, reason="m2t_02_sample_pos")
+        _step_n(s, "U", 6, "m2t_02_sample_face")
+        for k in range(360):
+            r = s.wram()
+            if int(r[0xF36D]) >= int(r[0xF36C]) and int(r[0x10]) == 7 and int(r[0x11]) == 0:
+                break
+            s.step(chord("A" if k % 6 == 0 else "-"), reason="m2t_02_sample_drink")
+        _walk_indoor(s, 4728, 8656, tol=2, reason="m2t_02_witch_door")
+        _exit_indoor_south(s, door_x=4728, want_screen=0x16, min_y=1340, reason="m2t_02_witch_exit")
 
     # Flute #1 -> Death Mountain LW 0x03 -> DW 0x43 -> Mirror -> upper LW 0x03 (4-stage boulder dodge!).
     _flute_fly(s, 1, 0x03, reason="m2t_02_flute1")
@@ -467,9 +443,10 @@ def verify_mire_to_tr_replay(
         for row in np.asarray(actions, dtype=np.int8):
             env.step(row)
             ram = env.data.memory.blocks[0x7E0000]
-            hp = int(ram[0xF36D])
-            min_hp = min(min_hp, hp)
-            if int(ram[0x0010]) == 0x12 or hp <= 0:
+            mode, hp = int(ram[0x0010]), int(ram[0xF36D])
+            if mode in (0x07, 0x09):
+                min_hp = min(min_hp, hp)
+            if mode == 0x12 or (mode in (0x07, 0x09) and hp <= 0):
                 deaths += 1
         wram, summary = env.data.memory.blocks[0x7E0000], read_ram_summary(env.get_ram())
         summary.update({

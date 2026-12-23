@@ -40,7 +40,7 @@ _CHUNK_CFGS: tuple[tuple[int, tuple[int, int], float, float, float], ...] = (
 
 def leg_15_be_switch_to_8e(r: _Runner) -> str:
     """0x00BE -> 0x00BF (c172=1 + magic) -> 0x004F Fairy Fountain (80 HP) -> 0x009E -> 0x009F -> 0x00AF -> 0x00AE -> 0x008E."""
-    r.step("-", 60)
+    r.step("-", 8)
     r.walk_direct(7544, 5832, tol=2, max_f=150)
     for _ in range(180):
         if r.xy()[1] >= 5960 and int(r.wram()[0x11]) == 0:
@@ -570,7 +570,7 @@ def _rollout_p2_chunk(
     eyes, _, _, _ = _boss_state(r)
     rem_hp = sum(e[6] for e in eyes)
     hp_now = r.hp()
-    score = -1e9 if hp_now <= 0 else (hp_now * 50.0 + min_hp * 20.0 - rem_hp * 18.0 - len(eyes) * 40.0)
+    score = -1e9 if hp_now < 20 else (hp_now * 16.0 + min_hp * 8.0 - rem_hp * 55.0 - len(eyes) * 120.0)
     return r.tape(), bytes(env.em.get_state()), score, (len(eyes) == 0 and hp_now > 0), hp_now, rem_hp
 
 
